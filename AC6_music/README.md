@@ -1,16 +1,10 @@
 # AC6-通用音频资源包
 
-这是 AC6 主包的独立音频资源依赖。只需启用主包。资源包不注册游戏回调，也不自行播放。请将两个文件夹并排放在 Forts 的 data/mods 下。
-
-**版权拥有者保留所有权利。** 音乐作品、编曲及录音不适用本仓库的 MIT 代码许可证。
-
-All rights reserved by the respective copyright holders. The MIT license excludes the music, arrangements and recordings.
-
-Все права сохраняются за соответствующими правообладателями. Лицензия MIT не распространяется на музыку, аранжировки и звукозаписи.
+这是本机 AC6 主包的被动资源依赖。只需启用主包。资源包不注册游戏回调，也不自行播放。请将两个文件夹并排放在 Forts 的 data/mods 下。
 
 ## 对局与曲目调用
 
-主包进入非回放对局时从头循环播放 **任务 01A · FIRES OF LIBERATION**。该曲按本模组的指定配置选择。切换视角或雷达不会重启音轨。对局结算或退出时停止。
+主包出击时从头循环播放 **任务 01A · FIRES OF LIBERATION**。该曲按本模组的指定配置选择。F、R、V、M 不重复开音轨。对局结算或退出时停止。
 
 主包可调用 `AC6Music.play("01B")` 切换并循环，调用 `AC6Music.play("RESULT", false)` 播放一次，调用 `AC6Music.stop()` 停止。播放键由 `catalog.lua` 映射到相对文件名。
 
@@ -18,7 +12,7 @@ All rights reserved by the respective copyright holders. The MIT license exclude
 
 文件名连续编号。播放器序号和列表类型参照提供的中文版截图。破折号表示附加资源或未核定原版序号。专辑曲号与播放器序号分开保留。
 
-原唱片集为 **ACE COMBAT 6 Fires of Liberation Original Soundtrack**。打包的 39 首源曲合计 141.18 MiB，输出 40 个 MP3 共 111.44 MiB，减少 29.74 MiB。保留原始 MPEG 音频帧，删除内嵌封面和标签，未重新编码。
+原唱片集为 **ACE COMBAT 6 Fires of Liberation Original Soundtrack**。打包的 42 首源曲合计 149.74 MiB，输出 43 个 MP3 共 117.71 MiB，减少 32.03 MiB。保留原始 MPEG 音频帧，删除内嵌封面和标签，未重新编码。
 
 | 文件名 | 播放器序号 | 列表类型 | 播放键 | 原标题 | 艺术家 | 碟号 | # |
 |---|---:|---|---|---|---|---:|---:|
@@ -62,6 +56,9 @@ All rights reserved by the respective copyright holders. The MIT license exclude
 | 38.mp3 | 37 | 在线 | ONLINE | ON LINE | 中鶴潤一 | 02 | 22 |
 | 39.mp3 | — | 游戏结束 · 任务失败 | FAILED | MISSION FAILED | 中西哲一 | 02 | 23 |
 | 40.mp3 | — | 游戏结束 · 通关 | CLEAR | GAME CLEAR | 小林啓樹 | 03 | 13 |
+| 41.mp3 | 23 | 剧情菜单 1 | CAMPAIGN_MENU1 | CAMPAIGN MENU 1 | 中西哲一 | 01 | 3 |
+| 42.mp3 | 24 | 剧情菜单 2 | CAMPAIGN_MENU2 | CAMPAIGN MENU 2 | 中西哲一 | 02 | 1 |
+| 43.mp3 | 38 | 练习 · 去重生 | PRACTICE | TOWARD REVIVAL | 中鶴潤一 | 01 | 13 |
 
 15A、15B 来自同一首 CHANDELIER，按约 02:29 的 MP3 帧边界拆分。拼接两个文件可还原该曲全部音频帧。[关卡分段资料](https://acecombat.wiki.gg/wiki/Chandelier_%28AC6%29)
 
@@ -69,26 +66,23 @@ All rights reserved by the respective copyright holders. The MIT license exclude
 
 | 播放器序号 | 列表类型 | 本包处理 |
 |---|---|---|
-| 23、24 | 剧情菜单 1、2 | 已排除，过场留给后续 MP4 |
-| 38 | 练习 | 未确认独立曲目，不指定替代音频 |
-| 39、40 | 游戏结束 1、2 | 没有名为 GAME OVER 的源文件。任务失败和通关按文件原名独立收录，不猜测对应序号 |
+| 23、24 | 剧情菜单 1、2 | 对应 41.mp3 与 42.mp3，旧版文件编号保留 |
+| 38 | 练习 | 标题为「去重生」，对应 43.mp3 |
+| 39、40 | 游戏结束 1、2 | 由主包提供音效。本包的 39.mp3 和 40.mp3 为独立的专辑曲目 |
 
 ### 未收录的源文件
 
-仅记录来源信息，原始文件均保留。下表包含剧情、片尾、剧情菜单和未确认用途的曲目。
+仅记录来源信息，H 盘文件均保留。下表包含剧情、片尾和未确认用途的曲目。
 
 | 碟号 | # | 原文件名 | 艺术家 |
 |---:|---:|---|---|
-| 01 | 3 | CAMPAIGN MENU 1.mp3 | 中西哲一 |
 | 01 | 8 | THE BROKEN BRIDGE.mp3 | 髙田龍一（MONACA) |
 | 01 | 9 | THE WARTIME EVACUATION.mp3 | 小林啓樹 |
 | 01 | 10 | BEING LEFT BEHIND.mp3 | 髙田龍一（MONACA) |
 | 01 | 11 | THE MAN WHO HAS BROKEN WINGS.mp3 | 髙田龍一（MONACA) |
 | 01 | 12 | THE EMPTY CASTLE.mp3 | 髙田龍一（MONACA) |
-| 01 | 13 | TOWARD REVIVAL.mp3 | 中鶴潤一 |
 | 01 | 19 | MELISSA AND LUDMILA.mp3 | 髙田龍一（MONACA) |
 | 01 | 21 | HIS ANALYSIS.mp3 | 髙田龍一（MONACA) |
-| 02 | 1 | CAMPAIGN MENU 2.mp3 | 中西哲一 |
 | 02 | 5 | ON THE FIELD OF EMMERIA.mp3 | 髙田龍一（MONACA) |
 | 02 | 9 | VOYCHEK AND PASTERNAK.mp3 | 髙田龍一（MONACA) |
 | 02 | 11 | THE SUN,THE SKY AND MY GIRL.mp3 | 髙田龍一（MONACA) |

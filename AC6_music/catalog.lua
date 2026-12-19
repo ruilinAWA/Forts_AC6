@@ -40,4 +40,7 @@ AC6MusicTracks = {
     ["ONLINE"] = "music/38.mp3",
     ["FAILED"] = "music/39.mp3",
     ["CLEAR"] = "music/40.mp3",
+    ["CAMPAIGN_MENU1"] = "music/41.mp3",
+    ["CAMPAIGN_MENU2"] = "music/42.mp3",
+    ["PRACTICE"] = "music/43.mp3",
 }
