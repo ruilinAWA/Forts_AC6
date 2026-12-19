@@ -1,0 +1,244 @@
+-- Perspective projection and articulation in body space. The chase view
+-- uses a longer virtual lens than the terrain to keep the jet in frame.
+local M,D=AC6Mesh,AC6Draw
+local abs,sin,cos,max,min,floor=math.abs,math.sin,math.cos,math.max,math.min,math.floor
+local P,F=M.points,M.faces
+-- Offline mesh export/baking runs without the orbit and chase assets.
+local vertices,faces=M.orbitPoints or P,M.orbitFaces or F
+local palette={}
+local paint={
+    {122,136,144},{143,154,159},{76,94,105},{96,114,125},
+    {133,139,141},{30,43,55},{45,107,139},{81,91,99},
+    {30,25,27},{255,107,38},{48,61,74},{197,206,208},{205,108,43}}
+M.paint=paint
+for i,col in ipairs(paint) do
+    local ramp={}
+    palette[i]=ramp
+    for j=0,63 do
+        local k=.45+j/73
+        local spec=max(0,j-43)*(i==7 and 8 or 3)
+        ramp[j]=Colour(min(255,floor(col[1]*k+spec)),min(255,floor(col[2]*k+spec)),
+            min(255,floor(col[3]*k+spec+max(0,20-j)*.42)),255)
+    end
+end
+local function hinge(name,a)
+    local part=M.parts[name]
+    part.s,part.c=sin(a),cos(a)
+    part.angle=a
+    part.depth=nil
+end
+local function pose(p)
+    local pitch,roll,yaw=max(-1,min(1,p.pitch/.94)),p.roll/2.45,max(-1,min(1,p.yaw/.57))
+    local brake=max(0,-p.throttle)
+    for s=-1,1,2 do
+        hinge("Stabilator"..s,.36*pitch+s*.205*roll)
+        hinge("Flaperon"..s,s*.35*roll-.10*brake)
+        hinge("Brake"..s.."_1",.98*brake)
+        hinge("Brake"..s.."_-1",-.98*brake)
+    end
+    hinge("Rudder",-.44*yaw)
+end
+local sweep=math.atan(.71/2.07)
+local uy,uz=cos(sweep),-sin(sweep)
+local function rotate(part,x,y,z)
+    if part.axis=="x" then return x,part.c*y-part.s*z,part.s*y+part.c*z end
+    -- Rotate around the actual swept hinge connecting both rudder pins.
+    local dot=(uy*y+uz*z)*(1-part.c)
+    return part.c*x+part.s*(uy*z-uz*y),part.c*y+part.s*uz*x+dot*uy,
+        part.c*z-part.s*uy*x+dot*uz
+end
+local list={}
+local function further(a,b)
+    if a.depth==b.depth then return a.id<b.id end
+    return a.depth>b.depth
+end
+local navL=Colour(255,62,43,255)
+local navR=Colour(60,255,209,255)
+local white=Colour(255,248,227,255)
+local neutral=Colour(255,255,255,255)
+local function lamp(v,c,r)
+    local a=max(2,floor(r*v.scale+.5))
+    D.sprite(1,v.u-floor(a*.5),v.v-floor(a*.5),a,a,-62,c)
+end
+-- Draw the projected store axis with a tapered width, avoiding a pair
+-- of intersecting planes and their flicker at grazing angles.
+local function storeStrip(a,b)
+    local dx,dy=b.sx-a.sx,b.sy-a.sy
+    local len=math.sqrt(dx*dx+dy*dy)
+    local r=max(1,.083*a.scale)
+    if len<=r then
+        lamp(a,palette[3][26],.16)
+        return
+    end
+    local x,y=-dy*r/len,dx*r/len
+    local ax,ay=floor(a.sx+x+.5),floor(a.sy+y+.5)
+    local bx,by=floor(a.sx-x+.5),floor(a.sy-y+.5)
+    local cx,cy=floor(b.sx-.52*x+.5),floor(b.sy-.52*y+.5)
+    local ex,ey=floor(b.sx+.52*x+.5),floor(b.sy+.52*y+.5)
+    D.tri(ax,ay,bx,by,cx,cy,-61,palette[12][23])
+    D.tri(ax,ay,cx,cy,ex,ey,-61,palette[12][37])
+end
+-- Each strip of deflections shares a fixed rectangle. No remapping of
+-- subsequent control IDs when a surface changes its angle or disappears.
+local layers=AC6Layers
+if layers then
+    for _,layer in ipairs(layers) do
+        local name,steps=layer[1],layer[4]
+        local ids={}
+        for j=0,steps do
+            ids[j]=D.texture("f16/"..name..(steps==0 and "" or j))
+        end
+        layer.ids=ids
+        layer.joint=layer[9] and M.parts[layer[9]] or M.parts.Brake1_1
+    end
+end
+local function chase(p)
+    local k=min(D.h,D.w*.71)/1440
+    local cx,cy=D.cx,D.h*.733
+    for i=1,#layers do
+        local a=layers[i]
+        local j=0
+        if a[4]>0 then
+            j=floor((a.joint.angle-a[2])*a[4]/(a[3]-a[2])+.5)
+            j=max(0,min(a[4],j))
+        end
+        if not a.mount or not p.weapons or p.weapons.loaded[a.mount] then
+            D.sprite(a.ids[j],floor(cx+a[5]*k+.5),floor(cy+a[6]*k+.5),
+                floor(a[7]*k+.5),floor(a[8]*k+.5),-61,neutral)
+        end
+    end
+    local b=M.burner
+    b.u,b.v,b.scale=cx+AC6Burner[1]*k,cy+AC6Burner[2]*k,AC6Burner[3]*k
+    if p.afterburner then
+        local w=floor(1.92*b.scale+.5)
+        D.sprite(8,floor(b.u-w*.5+.5),floor(b.v-w*.5+.5),w,w,-62,white)
+    end
+    M.visible=0
+end
+local cached={}
+local function same(k,x)
+    local changed=cached[k]~=x
+    cached[k]=x
+    return not changed
+end
+function D.jet(p,cam)
+    local sa,ca,sb,cb,t=cam.sa,cam.ca,cam.sb,cam.cb,cam.mix
+    if layers and t==0 then
+        -- Rotation of the chase boom affects the world and the nose HUD.
+        -- The body-local layers have one stable rear viewpoint.
+        pose(p)
+        cached[5]=0
+        D.airspace(false)
+        chase(p)
+        D.retain()
+        return
+    end
+    -- Do not invalidate the pose for subpixel input decay or translation.
+    local reuse=same(1,floor(sa*4000+.5))
+    reuse=same(2,floor(ca*4000+.5)) and reuse
+    reuse=same(3,floor(sb*4000+.5)) and reuse
+    reuse=same(4,floor(cb*4000+.5)) and reuse
+    reuse=same(5,t) and reuse
+    reuse=same(6,floor(p.roll*200+.5)) and reuse
+    reuse=same(7,floor(p.pitch*300+.5)) and reuse
+    reuse=same(8,floor(p.yaw*300+.5)) and reuse
+    reuse=same(9,floor(max(0,-p.throttle)*300+.5)) and reuse
+    reuse=same(10,p.afterburner) and reuse
+    reuse=same(11,D.w) and reuse
+    reuse=same(12,D.h) and reuse
+    reuse=same(13,p.weapons and p.weapons.mountMask or 63) and reuse
+    if D.airspace(reuse) then return end
+    local zoom=min(D.h,D.w*.71)
+    local focus=(1.44-(.025+.121*abs(sb))*t)*zoom
+    local range=17.6+8.1*t
+    local cx,cy=D.cx,D.h*(.733-.197*t)
+    local offset=.172*(1-t)*zoom
+    pose(p)
+    for i=1,#vertices do
+        local v=vertices[i]
+        local x,y,z=v.x,v.y,v.z
+        local h=v.joint
+        if h.axis then
+            x,y,z=rotate(h,x-h.x,y-h.y,z-h.z)
+            x,y,z=x+h.x,y+h.y,z+h.z
+        end
+        local depth=ca*z-sa*x
+        local d=cb*depth-sb*y
+        local k=1/(range+d)
+        v.sx=cx+focus*(ca*x+sa*z)*k
+        v.sy=cy-(focus*(cb*y+sb*depth)+offset*d)*k
+        v.u,v.v=floor(v.sx+.5),floor(v.sy+.5)
+        v.d,v.scale=d,focus*k
+    end
+    local n=0
+    local vx,vy,vz=sa*cb,sb,-ca*cb
+    for i=1,#faces do
+        local tri=faces[i]
+        local a,b,c=tri[1],tri[2],tri[3]
+        local area=(b.sx-a.sx)*(c.sy-a.sy)-(b.sy-a.sy)*(c.sx-a.sx)
+        if area>.6 or (tri[8] and area<-.6) then
+            local x,y,z=tri[5],tri[6],tri[7]
+            if a.joint.axis then x,y,z=rotate(a.joint,x,y,z) end
+            if area<0 then x,y,z=-x,-y,-z end
+            local material=tri[4]
+            local light=-.34*x+.81*y-.47*z
+            local shade=19+7*y+20*max(0,light)+6*light
+            if material==7 then
+                local view=x*vx+y*vy+z*vz
+                shade=12+max(0,y)*13+max(0,1-view)*24+max(0,2*light*view+.34*vx-.81*vy+.47*vz)^8*42
+            elseif material==9 then
+                if p.afterburner then material,shade=10,51 else shade=14 end
+            elseif material==5 or material==8 then
+                shade=18+max(0,light)*42
+            end
+            tri.color=palette[material][min(63,max(0,floor(shade+.5)))]
+            local z=a.d+b.d+c.d
+            local group=tri.section
+            if group=="brake" then
+                -- Details on these small panels share one depth key.
+                local h=a.joint
+                if not h.depth then h.depth=z end
+                z=h.depth
+            elseif group=="store" then z=z+5*sb+.53*(1-t)
+            elseif group=="canopy" then z=z-3.8*sb-.38*(1-t)
+            elseif group=="intake" then z=z+1.12*sb
+            elseif group=="fin" then z=z-.65*sb
+            end
+            tri.depth=z
+            n=n+1
+            list[n]=tri
+        end
+    end
+    if M.stores then
+        for i=1,#M.stores do
+            local obj=M.stores[i]
+            if not p.weapons or p.weapons.loaded[obj.mount] then
+                obj.depth=1.5*(obj[1].d+obj[2].d)+(obj.section=="store" and 4*sb or -.3)
+                n=n+1
+                list[n]=obj
+            end
+        end
+    end
+    for i=#list,n+1,-1 do list[i]=nil end
+    table.sort(list,further)
+    local tri=D.tri
+    for i=1,n do
+        local f=list[i]
+        local a,b,c=f[1],f[2],f[3]
+        if c then tri(a.u,a.v,b.u,b.v,c.u,c.v,-61,f.color)
+        else storeStrip(a,b) end
+    end
+    M.visible=n
+    lamp(M.beacon,white,.048)
+    if sb>-.14 then
+        lamp(M.lights[-1],navL,.063)
+        lamp(M.lights[1],navR,.063)
+    end
+    if p.afterburner and ca*cb>.6 then
+        local b=M.burner
+        local w=floor(1.92*b.scale+.5)
+        local h=floor(w*ca*cb+.5)
+        D.sprite(8,b.u-floor(w*.5),b.v-floor(h*.5),w,h,-62,white)
+    end
+    D.retain()
+end

@@ -1,0 +1,41 @@
+# Forts AC6 contributor guide
+
+## Where to work
+
+- [AC6_main](AC6_main/) contains the Lua 5.1 flight simulation, cooperative mission, rendering assets and offline tools. Start with [script.lua](AC6_main/script.lua) for lifecycle callbacks and [coop.lua](AC6_main/coop.lua) for multiplayer.
+- [AC6_music](AC6_music/) is a passive resource pack. [catalog.lua](AC6_music/catalog.lua) maps playback keys to 40 numbered MP3s. [audio.lua](AC6_main/audio.lua) in the main package owns playback. Preserve the metadata archive in [the music README](AC6_music/README.md).
+- Keep the [English](README.md), [Chinese](README.zh-CN.md) and [Russian](README.ru.md) player guides in sync when controls, installation or mission behavior changes. The [flight manual](AC6_main/README.md) contains additional technical detail in Chinese.
+
+## Simulation boundaries
+
+1. Keep replicated input in the Forts script event path. Use `Update(frame)` for multiplayer state. Use `OnUpdate` for rendering, input transmission and local audio. Screen size and camera movement must not change hits or spawn order.
+2. Client 0 leads. Other players have separate flight controls, seeker state and ammunition, including players on the same fort. Keep one shared mission clock, enemy health table and score. Resolve lethal hits once.
+3. Keep 120 Hz flight steps independent of display rate. After changes to targeting or damage, exercise different cameras, simultaneous hits, respawns and both reinforcement waves.
+4. Keep Workshop dependency `3858208257` in the distributed main mod. A developer can override it in a separate local installation. Avoid committing generated Workshop IDs, cache files, test images or private source recordings.
+
+## Run the checks
+
+Use Python 3.10 or newer with Pillow, NumPy and a build of lupa that provides `lupa.lua51`. Put FFmpeg on PATH or set `FFMPEG` to the executable path. Some asset generators use Windows fonts. Run these commands in PowerShell from the repository root.
+
+```powershell
+Set-Location AC6_main
+python -m pip install Pillow numpy lupa
+foreach ($suite in 'check', 'check_bay', 'check_combat', 'check_weapons', 'check_loadout', 'check_radar', 'check_mission', 'check_session', 'check_coop', 'check_music') {
+    python "tools/$suite.py"
+    if ($LASTEXITCODE -ne 0) { throw $suite }
+}
+```
+
+For a release check, stay in `AC6_main` and run the following commands.
+
+```powershell
+./tools/package_main.ps1
+python tools/check_release.py
+python tools/check_coop.py --release
+```
+
+The packager writes to `.build/AC6_main` under the repository root and verifies copied files. Keep the passive music pack separate. The offline checks simulate three clients. For live verification, join the same Steam lobby from two machines, check leader and wing labels, destroy a shared target and confirm that only the crashed pilot respawns.
+
+## Assets and rights
+
+Keep the original [MIT license](LICENSE) for project code. The copyright holders reserve all rights in the music, arrangements, recordings and other third-party assets. Preserve the rights notices when editing the documentation. The tools for importing audio require separate local source material. Never commit private originals or embed credentials in paths or scripts.

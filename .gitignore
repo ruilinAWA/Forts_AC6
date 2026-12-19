@@ -1,0 +1,36 @@
+# Local checks, packaging and exported models
+/ac6_check/
+/AC6_main/ac6_check/
+/.build/
+/AC6_main/*.glb
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Workshop identity and versions are written by the Forts uploader
+/AC6_*/publishedfileid.lua
+/AC6_*/itemversion.lua
+
+# Private source recordings and local editor files
+*.mp4
+*.mkv
+*.mov
+*.wav
+*.flac
+*.mp3
+!/AC6_main/media/*.mp3
+!/AC6_music/music/*.mp3
+*.log
+*.tmp
+*.bak
+*.swp
+~$*
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

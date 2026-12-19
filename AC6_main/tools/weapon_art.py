@@ -1,0 +1,161 @@
+"""Original flight HUD and small effects. Run offline, never during play."""
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from pathlib import Path
+from math import sin,cos,pi
+import random
+out=Path(__file__).resolve().parents[1]/'media'
+S=3
+green=(106,255,157,244)
+dark=(8,55,45,186)
+def start(w,h):
+    global img,d
+    img=Image.new('RGBA',(w*S,h*S))
+    d=ImageDraw.Draw(img)
+def line(points,col=green,width=1.6):
+    xy=[(int(u*S),int(v*S)) for u,v in points]
+    d.line(xy,fill=dark,width=round((width+1.3)*S),joint='curve')
+    d.line(xy,fill=col,width=round(width*S),joint='curve')
+def text(s,x,y,size=29,color=green):
+    d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
+           fill=color,stroke_width=2,stroke_fill=dark)
+def save(name):
+    img.save(out/('hud_w_'+name+'.png'),optimize=True)
+for mode,label in enumerate(('WPN1 :MISSILE','WPN2 :XMA4'),1):
+    start(300,40)
+    text(label,150+len(label)*8.8,19,32)
+    save('wpn'+str(mode))
+for mode in (1,2):
+    start(470,184)
+    # Wing planform, centre spine, canopy, tailplanes and inlet.
+    for sign in (-1,1):
+        def shape(coords):
+            line([(112+sign*u, y) for u,y in coords],width=1.35)
+        shape([(0,15),(3,20),(5,42),(9,53),(13,77),(44,100),(46,92),
+               (47,113),(12,111),(11,126),(27,141),(26,153),(7,151),(6,159),(0,159)])
+        shape([(0,27),(3,40),(0,56)])
+        shape([(6,52),(7,123),(4,148),(4,157)])
+        shape([(10,85),(36,103),(10,103)])
+        shape([(13,110),(38,110)])
+        shape([(0,98),(2,108),(0,151)])
+        shape([(12,116),(18,116)])
+    for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),('XMA4',''),('DMG','000%')]):
+        y=15+37*i
+        text(title+':',359,y)
+        if value: text(value,455,y)
+    y=15+37*(mode+1)
+    line([(363,y-16),(464,y-16),(464,y+16),(363,y+16),(363,y-16)],width=2)
+    save('mssl' if mode==1 else 'xma4')
+for ready in (0,1):
+    start(26,100)
+    poly=[(13,2),(17,13),(17,19),(25,26),(17,25),(17,77),(22,88),
+          (22,96),(16,96),(16,99),(10,99),(10,96),(4,96),(4,88),(9,77),
+          (9,25),(1,26),(9,19),(9,13)]
+    d.polygon([(x*S,y*S) for x,y in poly],fill=(93,243,152,199) if ready else (9,67,59,80))
+    line(poly+[poly[0]],green if ready else (94,176,134,200),1.25)
+    save('ready' if ready else 'empty')
+red=(255,255,255,255)
+for name in ('target','lock','special','secondary'):
+    start(50,50)
+    if name=='target':
+        d.rectangle((2*S,2*S,48*S,48*S),outline=(0,255,0,255),width=5)
+    else:
+        line([(2,2),(48,2),(48,48),(2,48),(2,2)],red)
+    if name=='lock':
+        line([(25,8),(42,25),(25,42),(8,25),(25,8)],red,2)
+    elif name in ('special','secondary'):
+        for i in (-1,1):
+            line([(25+i*6,25),(25+i*18,25)],red,2)
+            line([(25,25+i*6),(25,25+i*18)],red,2)
+        line([(25+5*cos(i*pi/12),25+5*sin(i*pi/12)) for i in range(25)],red,2)
+    save(name)
+start(26,26)
+d.rectangle((S,S,25*S,25*S),outline=(69,170,255,218),width=5)
+save('friendly_air')
+start(26,24)
+line([(1,12),(7,2),(19,2),(25,12),(19,22),(7,22),(1,12)],(69,170,255,189),1.6)
+save('friend')
+start(14,8)
+line([(1,7),(7,1),(13,7)],width=2)
+save('primary')
+for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60)]:
+    start(w,24)
+    text(label,2+13.2*len(label),11,24)
+    save(name)
+red=(255,121,113,250)
+start(44,22)
+for i,c in enumerate('TGT'):
+    text(c,13+15*i,10,21,(255,255,255,255))
+save('tgt')
+for name,title,w,color in [('level','AUTO PILOT',210,green),('high_g','HIGH G',132,green),
+                            ('caution','CAUTION',156,red)]:
+    start(w,40)
+    d.rectangle((S,S,(w-1)*S,39*S),outline=color,width=round(2.5*S))
+    d.text((w*S//2,19*S),title,font=ImageFont.truetype('consolab.ttf',31*S),
+           anchor='mm',fill=color)
+    save(name)
+# Fixed concentric reticle and twelve outer ticks.
+start(80,80)
+d.ellipse((5*S,5*S,75*S,75*S),outline=green,width=2*S)
+d.arc((10*S,10*S,70*S,70*S),-90,202,fill=green,width=S)
+for i in range(12):
+    a=i*pi/6
+    d.line([((40+r*cos(a))*S,(40+r*sin(a))*S) for r in (35,39)],fill=green,width=2*S)
+d.ellipse((38*S,38*S,42*S,42*S),fill=green)
+save('gunsight')
+start(66,34)
+d.polygon([(x*S,y*S) for x,y in [(1,19),(23,13),(19,1),(30,11),(33,7),(36,11),
+          (47,1),(43,13),(65,19),(39,22),(45,29),(34,26),(21,29),(27,22)]],
+          fill=(48,61,76,255),outline=(190,212,227,230),width=3)
+d.ellipse((30*S,16*S,36*S,22*S),fill=(255,190,104,255))
+save('drone')
+tile=Image.new('RGBa',(66*S,66*S))
+tile.paste(img.convert('RGBa'),(0,16*S))
+for i in range(1,36):
+    tile.rotate(-10*i,Image.Resampling.BILINEAR).convert('RGBA').save(out/f'hud_w_drone{i}.png')
+for n,title,w in [('hit','HIT',86),('kill','DESTROYED',188),('clear','STAGE CLEAR',220)]:
+    start(w,40)
+    d.rectangle((2*S,2*S,(w-2)*S,38*S),fill=(5,55,37,155))
+    line([(2,2),(w-2,2),(w-2,38),(2,38),(2,2)],green,2.5)
+    text(title,w/2+len(title)*7.7,19,28)
+    save(n)
+for rank in 'SAB':
+    start(104,30)
+    text('RANK '+rank,95,14,26)
+    save('rank_'+rank.lower())
+for angle in range(24):
+    start(64,64)
+    dx,dy=30*cos(angle*pi/24),30*sin(angle*pi/24)
+    pts=[((32-dx)*S,(32-dy)*S),((32+dx)*S,(32+dy)*S)]
+    d.line(pts,fill=(255,255,255,112),width=10)
+    img=img.filter(ImageFilter.GaussianBlur(3))
+    ImageDraw.Draw(img).line(pts,fill=(255,255,255,245),width=4)
+    save('ray'+str(angle))
+# Feathered smoke, with round caps to join segments in a turn.
+for angle in range(48):
+    start(48,48)
+    dx,dy=19*cos(angle*pi/48),19*sin(angle*pi/48)
+    pts=[((24-dx)*S,(24-dy)*S),((24+dx)*S,(24+dy)*S)]
+    d.line(pts,fill=(255,255,255,228),width=11)
+    img=img.filter(ImageFilter.GaussianBlur(5))
+    img=Image.merge('RGBA',(*[Image.new('L',img.size,255)]*3,img.getchannel('A')))
+    save('trail'+str(angle))
+# Soft particles at the joins of medium-distance segments.
+start(40,40)
+for i in range(20,0,-1):
+    d.ellipse(((20-i)*S,(20-i)*S,(20+i)*S,(20+i)*S),
+              fill=(242,248,255,round(195*(1-(i/20)**2)**2)))
+save('exhaust')
+for name in ('spark','blast'):
+    start(76,76)
+    r=random.Random(249)
+    for i in range(36,0,-1):
+        col=(255,92+int(156*(1-i/36)),38+int(198*(1-i/36)**2),int(255*(1-i/36)**1.3))
+        d.ellipse(((38-i)*S,(38-i)*S,(38+i)*S,(38+i)*S),fill=col)
+    if name=='blast':
+        for j in range(60):
+            a=r.random()*2*pi
+            b=r.random()*32
+            d.line([(38*S,38*S),((38+cos(a)*b)*S,(38+sin(a)*b)*S)],fill=(255,189,95,210),width=2)
+        img=img.filter(ImageFilter.GaussianBlur(2))
+    ImageDraw.Draw(img).ellipse((33*S,33*S,43*S,43*S),fill=(255,255,224,255))
+    save(name)

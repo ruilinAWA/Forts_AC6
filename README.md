@@ -1,0 +1,45 @@
+**English** · [简体中文](README.zh-CN.md) · [Русский](README.ru.md)
+
+# Forts AC6
+
+Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human squadron in the same mission. This unofficial fan project currently covers the opening battle, including the bridge, river channels, airfield and two reinforcement waves.
+
+![Three F-16Cs flying over Gracemeria Bay](AC6_main/preview.jpg)
+
+## Install
+
+| Folder | Contents | Steam Workshop |
+| --- | --- | --- |
+| [AC6_main](AC6_main/) | Flight controls, aircraft, terrain, radar, weapons and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
+| [AC6_music](AC6_music/) | 40 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
+
+**Steam Workshop.** Subscribe to both items. Enable **Ace Combat 6** in the Misc category and start a new match. Disable any older AC6 test build. The main mod loads the audio pack and loops *Fires of Liberation* for Mission 01A.
+
+**Local installation.** Copy both folders side by side into `Forts/data/mods/`. For a fully local setup, change `Include = {"3858208257"}` to `Include = {"AC6_music"}` in the installed copy of [AC6_main/mod.lua](AC6_main/mod.lua). Use the same version and dependency setting on every computer. Enable only one copy of the main mod.
+
+## Fly together
+
+Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
+
+The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the red **TGT** contacts to call in four F/A-18Fs, then four Rafale Ms. Clearing all 24 targets leaves the squad in flight. The retreat sequence is still in development.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| A / D · W / S · Q / E | Roll left/right · pitch down/up · yaw left/right |
+| Shift / Ctrl | Accelerate / brake |
+| Hold Q + E | Level the aircraft while retaining manual control |
+| Hold Ctrl + Shift | High G. Accelerate in straight flight and trade speed for tighter turns. |
+| V · hold C and move the mouse | Change camera · look around |
+| X · R | Cycle visible targets · switch radar and map scales |
+| Tab · 1 / 2 | Toggle weapons · select MSSL / XMA4 |
+| Left mouse · right mouse or Space | Fire the cannon · launch the selected missile |
+
+On radar, blue marks allies, green marks regular enemies and red marks objectives. Missile rectangles are white for your shots, blue for squadmates and green for hostile launches. Cannon rounds are omitted.
+
+## Development and rights
+
+See [developer notes](AGENT.md) and the [detailed flight guide in Chinese](AC6_main/README.md). Three simulated clients have been tested offline. Live Steam multiplayer still needs verification.
+
+The [MIT license](LICENSE) covers the project's original code. **All rights reserved by the respective copyright holders** for the music, arrangements, recordings and other third-party assets. The code license grants no redistribution rights to those assets.

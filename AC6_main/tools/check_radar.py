@@ -1,0 +1,178 @@
+"""Run with Lua 5.1 from the AC6 directory. No Forts game process required."""
+from pathlib import Path
+exec(Path('tools/check.py').read_text().split("snap('launch')")[0])
+lua.execute('dofile("tools/training.lua") OnRestart() run(1)')
+lua.execute("""
+local w,d=AC6Weapons,AC6Draw
+local step=w.step
+function w.step(p,k,scene)
+    pilot=p
+    step(p,k,scene)
+end
+local function tap(k)
+    assert(OnKey(k,true)) assert(OnKey(k,false)) run(2)
+end
+run(20)
+local s=pilot.weapons
+assert(active("hud_r_scope") and active("hud_r_mission") and active("hud_r_charge"))
+assert(active("hud_r_standby") and active("hud_r_destroyed"))
+local small=active("hud_r_scope").size.x
+OnKey("R",true) OnKey("R",true) run(3)
+assert(s.radar==2 and active("hud_r_sheet9").size.x>small)
+OnKey("R",false)
+tap("R") assert(s.radar==3 and active("hud_r_overview"))
+tap("R") assert(s.radar==1 and active("hud_r_scope"))
+tap("v") assert(active("hud_r_scope"))
+tap("v") assert(active("hud_r_scope"))
+tap("v")
+local a=s.targets[1]
+assert(w.damage(pilot,a,4,"player") and not w.damage(pilot,a,3,"ally"))
+assert(pilot.score==200 and s.charge==1 and not s.feed[1].ally)
+assert(not w.damage(pilot,s.targets[2],1,"player"))
+assert(w.damage(pilot,s.targets[2],2,"ally"))
+s.friends={{x=pilot.x+100,z=pilot.z+400,vx=40,vz=0}}
+s.wing="cover"
+run(2)
+local player,ally=active("hud_r_b52"),active("hud_r_mir")
+assert(player.color[2]>player.color[3] and ally.color[3]>ally.color[2])
+assert(active("hud_r_cover") and s.charge==2 and #s.feed==2 and pilot.score==400)
+assert(ally.pos.y<player.pos.y)
+tap("r")
+AC6Bay.reset(pilot) w.respawn(pilot)
+s=pilot.weapons
+assert(s.radar==2 and s.charge==2 and #s.feed==2)
+assert(not w.damage(pilot,a,3,"ally"))
+run(425) assert(#s.feed==0 and s.charge==2 and not active("hud_r_mir"))
+OnRestart() run(20)
+s=pilot.weapons
+assert(s.radar==1 and s.charge==0 and pilot.score==0)
+for _,id in ipairs({3,2,4,1}) do
+    tap("X")
+    assert(s.selected.id==id,"wrong nearest unused target")
+end
+print("Radar cycle, score, charge, kill sources, lifecycle and switch history passed")
+do
+    local training=AC6Mission
+    dofile('mission01.lua')
+    local p={score=0}
+    AC6Bay.reset(p) w.reset(p)
+    local s=p.weapons
+    local clear={shot=function() return 1 end}
+    -- Exercise the real rack and UH-9 launch paths, then isolate the view.
+    w.step(p,{tap=true,launch=1},clear)
+    w.step(p,{launch=2},clear)
+    assert(#s.shots==3)
+    local h=s.targets[43]
+    s.tick=h.offset
+    AC6Mission.attack(h,s,clear)
+    assert(#s.enemyMissiles==1)
+    local a=s.enemyMissiles[1]
+    local function render(mode)
+        s.radar=mode
+        d.begin() AC6Radar.hud(p) d.finish()
+        local white,green=0,0
+        local map=active(mode==1 and "hud_r_scope" or mode==2 and "hud_r_sheet9" or "hud_r_overview")
+        for _,o in pairs(controls) do
+            if o.show and o.file and o.file:find("/hud_r_missile") then
+                local c=o.color
+                if c[1]==255 and c[2]==255 and c[3]==255 then white=white+1
+                else assert(c[2]>c[1] and c[2]>c[3]) green=green+1 end
+                assert(o.pos.x>=map.pos.x and o.pos.y>=map.pos.y)
+                assert(o.pos.x+o.size.x<=map.pos.x+map.size.x and o.pos.y+o.size.y<=map.pos.y+map.size.y)
+            end
+        end
+        assert(white==2 and green==#s.enemyMissiles)
+    end
+    for mode=1,3 do render(mode) end
+    s.tick=s.tick+32 AC6Mission.updateMissiles(s)
+    assert(math.abs(a.x-a.ox-.5*a.dx)<.00001 and math.abs(a.z-a.oz-.5*a.dz)<.00001)
+    s.tick=s.tick+32 AC6Mission.updateMissiles(s)
+    assert(#s.enemyMissiles==0)
+    s.shots[1].fx,s.shots[1].fz=0,1
+    s.shots[3].fx,s.shots[3].fz=0,1
+    p.heading=90
+    render(1) assert(active("hud_r_missile9"))
+    render(2) assert(active("hud_r_missile0"))
+    w.respawn(p)
+    assert(#p.weapons.shots==0 and #p.weapons.enemyMissiles==0)
+    AC6Mission=training
+    print("Player/hostile missile contacts, cannon exclusion, orientation, map edges and lifetime passed")
+end
+
+-- Feed X a camera facing +Z with targets deliberately in a different
+-- distance order in world space, at the reticle and at true screen centre.
+local p={score=0}
+AC6Flight.reset(p)
+w.reset(p)
+s=p.weapons
+local scene={shot=function() return 1 end}
+local function place(i,u,v,dist)
+    local t=s.targets[i]
+    t.x,t.y,t.z=u*d.h*dist/d.focal,p.y+((d.cy-d.h*.5)-v*d.h)*dist/d.focal,dist
+    t.vx,t.vz=0,0
+end
+local function advance(n)
+    for i=1,n do w.step(p,{},scene) end
+end
+local function cycle()
+    w.press(p,{},"x") advance(1)
+end
+place(1,0,0,600)
+place(2,0,-.035,450)
+place(3,0,.005,1900)
+place(4,.95,0,1100)
+advance(28) assert(s.selected.id==1)
+cycle() assert(s.selected.id==3)
+cycle() assert(s.selected.id==2)
+cycle() assert(s.selected.id==1)
+place(2,0,0,-500)
+place(3,0,0,33000)
+cycle() assert(s.selected.id==1)
+place(4,.7,0,11000)
+cycle() assert(s.selected.id==4 and s.selected.visible and not s.selected.inRange and not s.selected.locked)
+-- In-range auxiliaries cannot acquire when the primary is out of range.
+w.press(p,{},"2")
+place(4,0,0,22001) advance(60)
+assert(s.selected.id==4 and #s.salvo==0 and not s.targets[1].secondary)
+place(4,0,0,950)
+advance(32) assert(#s.salvo==1 and s.salvo[1]==s.selected)
+advance(32) assert(#s.salvo==2 and s.targets[1].secondary)
+place(4,0,0,22001) advance(8)
+assert(#s.salvo==0 and not s.targets[1].secondary)
+print("True centre, full-screen selection, distance independence and primary lock gating passed")
+-- A distant target at the HUD edge is selectable before reaching MSSL range.
+w.reset(p) s=p.weapons
+place(1,0,0,2000) place(2,.7,0,12500)
+place(3,0,0,-1000) place(4,0,0,-900)
+advance(32) cycle() advance(40)
+assert(s.selected.id==2 and not s.selected.locked)
+place(2,.7,0,4000) advance(40)
+assert(s.selected.id==2 and s.selected.locked)
+-- Reverse both table and range order. Mix pitch and yaw, and put a
+-- seventh contact right on the nose but outside the weapon envelope.
+w.reset(p) s=p.weapons
+for i=5,7 do s.targets[i]={id=i,health=3,kind="air"} end
+local function at(i,angle,range,vertical)
+    local t=s.targets[i]
+    local h=math.rad(angle)
+    t.x=vertical and 0 or range*math.sin(h)
+    t.y=p.y+(vertical and range*math.sin(h) or 0)
+    t.z=range*math.cos(h)
+    t.vx,t.vz=0,0
+end
+for i=1,6 do at(i,7-i,3000*i,i%2==0) end
+at(7,0,22500)
+w.press(p,{},"2") advance(70)
+for j=1,4 do assert(s.salvo[j].id==7-j) end
+for i=1,6 do at(i,7-i,3000*(7-i),i%2==0) end
+advance(70)
+for j=1,4 do assert(s.salvo[j].id==7-j) end
+at(1,1.5,21000,false)
+advance(36)
+assert(s.salvo[1].id==6 and s.salvo[2].id==1 and not s.targets[3].secondary)
+cycle() advance(60)
+assert(s.manual and s.selected.id==7 and #s.salvo==0)
+at(7,9,18000,false) advance(64)
+assert(s.salvo[1].id==7 and s.salvo[2].id==6 and s.salvo[3].id==1 and s.salvo[4].id==5)
+print("MSSL preselection and XMA4 angular priority, range reversal and manual primary passed")
+""")
