@@ -1,4 +1,5 @@
 -- Data only. The main AC6 mod owns the playback channel.
+-- AC6的音频数据表
 AC6MusicTracks = {
     ["01A"] = "music/1.mp3",
     ["01B"] = "music/2.mp3",
