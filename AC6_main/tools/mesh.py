@@ -11,9 +11,9 @@ lua.execute("""
 AC6Draw={w=1920,h=1080,cx=960,airspace=function() return false end,
     retain=function() end, sprite=function() end, tri=function() end}
 function Colour(...) return {...} end
-dofile("f16.lua")
-dofile("airframe.lua")
-dofile("flight.lua")
+dofile("scripts/f16.lua")
+dofile("scripts/airframe.lua")
+dofile("scripts/flight.lua")
 """)
 g=lua.globals()
 mesh=g.AC6Mesh

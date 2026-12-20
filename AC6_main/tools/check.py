@@ -7,10 +7,12 @@ out=Path(tempfile.gettempdir())/'ac6_check'
 out.mkdir(exist_ok=True)
 lua=LuaRuntime(unpack_returned_tuples=True)
 g=lua.globals()
+g.packaged=Path.cwd().parent.name==".build"
 lua.execute("""
 path='.'
 local raw=dofile
 function dofile(s)
+    if packaged and path=="." and s:sub(1,15)=="mods/AC6_music/" then return raw("../../"..s:sub(6)) end
     if s:sub(1,5)=="mods/" then return raw("../"..s:sub(6)) end
     if s~='scripts/forts.lua' then return raw(s) end
 end
@@ -59,6 +61,8 @@ layoutReady=true
 function GetControlFrame() return frame or 3 end
 function SetControlFrame(v) frame=v end
 dofile('script.lua')
+-- Flight regression fixtures start in the sortie. check_menu exercises the actual front end.
+AC6Menu.home=function() AC6Music.startMatch() end
 Load(true)
 function run(n,dt)
     dt=dt or 1/60
@@ -83,7 +87,7 @@ def snap(name):
             part=t.resize((r-l,b-u),box=(l*t.width/w,u*t.height/h,r*t.width/w,b*t.height/h))
             x,y=x+l,y+u
         else:part=t.resize((w,h))
-        if '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/bay/' in c.file:
+        if '/menu/' in c.file or '/crash/' in c.file or '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/bay/' in c.file:
             from PIL import ImageChops
             part=ImageChops.multiply(part,Image.new('RGBA',part.size,tuple(c.color[i] for i in range(1,5))))
         elif not any('/'+i+'.png' in c.file for i in ['clear','jet','flame','cockpit','sun']):
@@ -660,7 +664,13 @@ for i=1,n do
     local bg=controls.ac6_slot_1
     assert(bg.file:find("/bay/sea/air") or bg.file=="./media/solid.png")
     assert(bg.pos.x<=0 and bg.pos.y<=0 and bg.pos.x+bg.size.x>=d.w and bg.pos.y+bg.size.y>=d.h)
-    local jetStart=math.max(sceneCount,320)
+    local jetStart=sceneCount
+    if mode==1 then
+        while jetStart<used and not controls["ac6_slot_"..(jetStart+1)].show do
+            jetStart=jetStart+1
+        end
+        assert(jetStart<used and (sceneCount>224 or jetStart<=288))
+    end
     local fg=mode==1 and controls["ac6_slot_"..(jetStart+1)] or active("cockpit") or active("vee")
     assert(fg and fg.serial>controls.ac6_slot_1.serial)
     for index=1,used do
@@ -691,6 +701,30 @@ end
 local pool=0
 for id in pairs(controls) do pool=pool+1 end
 print("Stress test",n,"frames, mean active",math.floor(sum/n),"peak",peak,"pool",pool)
+-- Exercise expansion, contraction, and a menu between two spans of scenery.
+local ink=Colour(255,255,255,255)
+d.begin()
+d.finish() -- discard the retained F-16 before testing with a single marker
+for _,world in ipairs({143,206,224,225,251,292,327,129,352,20,0,144,214,225,210}) do
+    d.begin()
+    for i=1,world do d.sprite(1,i,0,1,1,-44,ink) end
+    if world==0 then
+        d.sprite(1,0,0,1,1,-44,ink)
+        assert(d.finish()==1)
+    else
+        if not d.airspace(true) then
+            d.sprite(7,0,0,1,1,-44,ink)
+            d.retain()
+        end
+        local last=d.finish()
+        if world==143 or world==206 or world==224 then assert(last==225) end
+        assert(last>world and controls['ac6_slot_'..last]==active('jet'))
+        for id,o in pairs(controls) do
+            local j=tonumber(id:match('^ac6_slot_(%d+)$'))
+            if j then assert(o.show==(j<=world or j==last),id) end
+        end
+    end
+end
 AC6Draw.destroy()
 """)
 

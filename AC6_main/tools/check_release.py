@@ -2,11 +2,19 @@
 from pathlib import Path
 from PIL import Image
 import os
+import re
 source=Path.cwd()
 pack=source.parent/'.build/AC6_main'
 music=source.parent/'AC6_music'
 assert (music/'catalog.lua').exists()
 os.chdir(pack)
+entry = Path("script.lua").read_text(encoding="utf-8")
+modules = set(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', entry))
+assert modules and all(p.startswith("scripts/") and Path(p).is_file() for p in modules)
+assert modules == {p.as_posix() for p in Path("scripts").glob("*.lua")}
+assert not ({p.name for p in Path(".").glob("*.lua")} -
+            {"script.lua","mod.lua","displayname.lua","itemversion.lua","publishedfileid.lua"})
+print(len(modules),"nested modules found, root entries preserved")
 with Image.open('preview.jpg') as im:
     assert im.width*9==im.height*16 and im.format=='JPEG'
     im.verify()

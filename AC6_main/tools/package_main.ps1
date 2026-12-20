@@ -1,9 +1,11 @@
 # Publishable file set only. Leave Workshop-generated metadata in place.
+param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $source = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $target = Join-Path (Split-Path -Parent $source) '.build\AC6_main'
 if ((Split-Path -Leaf $source) -ne 'AC6_main') { throw "Expected the AC6 development folder" }
 if (-not (Test-Path -LiteralPath $target)) {
+    if ($CheckOnly) { throw 'Release folder not installed' }
     New-Item -ItemType Directory -Path $target | Out-Null
 }
 if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) {
@@ -17,14 +19,61 @@ foreach ($item in @('script.lua','mod.lua','preview.jpg')) {
 }
 $files['displayname.lua'] = Join-Path $source 'displayname.lua'
 $sourceText = Get-Content -LiteralPath $files['script.lua'] -Raw
-foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/([a-z0-9_]+\.lua)"\)')) {
-    $name = $entry.Groups[1].Value
+foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z0-9_]+\.lua)"\)')) {
+    $name = $entry.Groups[1].Value.Replace('/','\')
     $files[$name] = Join-Path $source $name
+    if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-if (-not $files.ContainsKey('coop.lua')) { throw 'Missing multiplayer module' }
+foreach ($module in @('coop','combat_ai','orders','video','hangar','hangar_catalog','menu')) {
+    if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
+}
+function Test-RetiredAsset([string]$relative) {
+    # Keep archived generator output in development only. Match the old
+    # flat menu separately from its localized replacements and hangar.
+    switch -Regex ($relative.Replace('\','/')) {
+        '^media/(sky|cumulus|hud_w_clear|hud_w_rank_[abs])\.png$' { return $true }
+        '^media/bay/(beam|city|facade|skyline|trees|water)\d+\.png$' { return $true }
+        '^media/menu/(hangar|jet([2-9]|1[0-5])|brief|buttons|confirm|help|hint|locked|mssl|next|no|online|prev|records|select|songlist|stats|world|xma4|yes)\.png$' { return $true }
+        '^media/menu/(bgm|caption|maplevel|records|song|title|val)\d+\.png$' { return $true }
+        '^media/menu/(audio|campaign|difficulty|gallery|loadout|main|options|prep)(_head|\d+[hs]?)\.png$' { return $true }
+        '^media/menu/ui/(zh|en|ru)/(confirm|credits|help[12][12]|prep_head|loadout_head|val(11|12|2[0-6])|main[56](line|h|s)?|loadout[12](line|h|s)?)\.png$' { return $true }
+        '^media/menu/ui/(zh|en|ru)/(campaign4|prep4|gallery[1-6])line\.png$' { return $true }
+        '^media/menu/ui/(en|ru)/(aircraft\d+|brief|fly|hangar|preview|world)\.png$' { return $true }
+        '^media/menu/ui/zh/(chartlabels|leave|retry|return)\.png$' { return $true }
+        '^media/menu/m01/zh/(area|bay|bridge|coords|forces|goal|head[01]|level2|stamp|title|weather)\.png$' { return $true }
+        '^media/menu/hangar_ui/plan1\.png$' { return $true }
+    }
+    return $false
+}
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -Recurse) {
-    if ($file.Extension -eq '.png' -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3')) {
+    if (Test-RetiredAsset $file.FullName.Substring($source.Length+1)) { continue }
+    # The old frame sequence also contains six PNG overlays. Never ship either.
+    if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
+    $briefing = $file.FullName -match '[\\/]menu[\\/]m01[\\/]line[0-5]\.mp3$'
+    $movie = $file.Extension -eq '.ogv'
+    if ($file.Extension -eq '.png' -or $movie -or $briefing -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
         $files[$file.FullName.Substring($source.Length+1)] = $file.FullName
+    }
+}
+if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy crash frames must stay outside the mod'}
+foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fire2','failed') {
+    if (-not $files.ContainsKey("media\crash\$sprite.png")) { throw "Missing impact sprite: $sprite" }
+}
+foreach ($sprite in 'hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud_w_alert_xma4','hud_r_alert_scope') {
+    if (-not $files.ContainsKey("media\$sprite.png")) {throw "Missing HUD alert sprite: $sprite"}
+}
+foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png')) {
+    if (-not $files.ContainsKey("media\menu\m01\$item")) { throw "Missing briefing asset: $item" }
+}
+foreach ($item in @('aircraft.png','XMA4.png','UGB.png','RCL.png','formation.png','solo.png')) {
+    if (-not $files.ContainsKey("media\menu\hangar_f16\$item")) { throw "Missing F-16 hangar asset: $item" }
+}
+if ($files.Keys -like 'media\menu\hangar_f16\*.ogv' -or $files.ContainsKey('media\menu\hangar_f16\screen.png')) {
+    throw "The static F-16 hangar must not ship a movie or its playback surface"
+}
+foreach ($locale in @('zh','en','ru')) {
+    foreach ($panel in @('aircraft','weapons','unknown','unowned','unsupported','standby','solo','wing','pilot')) {
+        if (-not $files.ContainsKey("media\menu\hangar_ui\$locale\$panel.png")) { throw "Missing $panel for $locale" }
     }
 }
 foreach ($f in $existing) {
@@ -37,6 +86,13 @@ foreach ($f in $existing) {
 $bytes = 0L
 foreach ($rel in $files.Keys) {
     $dest = Join-Path $target $rel
+    if ($CheckOnly) {
+        $item = Get-Item -LiteralPath $dest
+        $bytes += $item.Length
+        if (($rel -like 'scripts\*.lua' -or $rel -eq 'script.lua' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\m01\*.ogv') -and
+            (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) { throw "Different release file $rel" }
+        continue
+    }
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
     Copy-Item -LiteralPath $files[$rel] -Destination $dest -Force
     if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) {

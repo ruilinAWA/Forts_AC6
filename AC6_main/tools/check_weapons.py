@@ -49,13 +49,13 @@ tap("x") run(16)
 assert(s.salvo[1]==s.targets[2] and #s.salvo==1)
 tap("space")
 assert(s.shots[1].target==s.targets[2])
-run(120)
+run(240)
 assert(s.targets[2].health==0,"progressive turn should reach the nearby fighter")
 assert(pilot.score==200 and s.remaining==2 and not s.awaitingRetreat)
 s=fresh()
-tap("space") run(98)
+tap("space") run(178)
 assert(s.targets[1].health==1 and pilot.score==0 and s.remaining==2)
-tap("space") run(98)
+tap("space") run(178)
 assert(s.remaining==1 and pilot.score==200 and active("hud_w_kill"))
 run(16) assert(s.selected==s.targets[3] and #s.salvo==1)
 assert(AC6Weapons.damage(pilot,s.targets[3],4,"player")) run(55)
@@ -81,7 +81,7 @@ run(15) assert(#s.salvo==4 and s.salvo[1]==s.targets[3])
 for _,o in ipairs(s.targets) do
     assert(o.locked==(o==s.selected) and o.secondary==(o~=s.selected))
 end
--- Four five-digit ranges, three ammo counts and just one model.
+-- Four five-digit ranges, three ammo counts, DMG and just one model.
 do
     local d=AC6Draw
     local old=d.sprite
@@ -89,7 +89,7 @@ do
     d.sprite=function(id) if id>=220 and id<=229 then digits=digits+1 end end
     AC6Weapons.hud(pilot,AC6Camera.view(pilot,3))
     d.sprite=old
-    assert(digits==32,"four distance readouts")
+    assert(digits==20+12+3,"four ranges, ammunition and live damage")
     assert(shown("b52")+shown("mir")==1,"only show primary aircraft model")
 end
 tap("Space")
@@ -111,7 +111,7 @@ s=fresh()
 local score=pilot.score
 tap("mouse right") tap("space") tap("space")
 assert(count(s,1)==2 and s.racks[1].ammo==97)
-run(150)
+run(200)
 assert(pilot.score==score+200 and s.racks[1][2]==0)
 s=fresh()
 score=pilot.score
@@ -125,7 +125,7 @@ s=fresh()
 tap("mouse left")
 OnKey("left mouse",true)
 run(98)
-assert(s.gunAmmo==793 and count(s,0)==5 and pilot.score==score+200)
+assert(s.gunAmmo==786 and count(s,0)==8 and pilot.score==score+200)
 assert(s.racks[1].ammo==99 and s.racks[2].ammo==40)
 OnKey("left mouse",false)
 run(210)
@@ -167,7 +167,7 @@ for i=1,600 do
     peak=math.max(peak,#pilot.weapons.shots)
 end
 OnKey("mouse left",false)
-assert(peak<=38 and active("hud_simple"))
+assert(peak<=38 and active(pilot.weapons.awaitingRetreat and "hud_simple_retreat" or "hud_simple"))
 -- Manual selection stays attached to one airframe, including behind the pilot.
 do
     local w,p=AC6Weapons,{score=0}
@@ -207,12 +207,15 @@ do
 end
 -- The real update loop must use the normal death path at the boundary.
 s=fresh()
-tap("space") tap("space") run(98)
+tap("space") tap("space") run(188)
 assert(pilot.score==200)
 pilot.x=AC6Bay.bounds.east-.01
 run(2)
-assert(pilot.weapons~=s and pilot.x< -3300 and pilot.score==200)
-assert(pilot.weapons.remaining==1 and pilot.weapons.racks[1].ammo==99)
+assert(AC6Crash.active and pilot.weapons==s and pilot.score==200)
+run(230)
+tap("enter")
+assert(not AC6Crash.active and pilot.weapons~=s and pilot.x< -3300 and pilot.score==0)
+assert(pilot.weapons.remaining==2 and pilot.weapons.racks[1].ammo==99)
 -- Delayed guidance, acceleration, bounded angular step and normalised heading.
 for mode=1,2 do
     local p={score=0}
@@ -224,17 +227,18 @@ for mode=1,2 do
     for i=1,32 do w.step(p,{},AC6Bay) end
     state.targets[1].health=0 -- keep the straight flight path unobstructed
     local t=state.targets[3]
-    t.x,t.y,t.z=p.x+5*(t.x-p.x),p.y+5*(t.y-p.y),p.z+5*(t.z-p.z)
     w.step(p,{launch=mode},AC6Bay)
     local a=state.shots[1]
     assert(a.target==state.targets[3])
+    -- Move the target clear after release to inspect the entire turn ramp.
+    t.x,t.y,t.z=p.x+5*(t.x-p.x),p.y+5*(t.y-p.y),p.z+5*(t.z-p.z)
     local freeze=mode==1 and 0 or 60
     local full=mode==1 and 120 or 240
     local ignite=mode==1 and 0 or 24
     assert(a.age==0 and a.authority==0 and a.lit==(mode==1))
     local lateral=mode==1 and 215 or 168
     local rate=mode==1 and .54 or .43
-    for i=1,full+100 do
+    for i=1,540 do
         local u,v,z,speed=a.fx,a.fy,a.fz,a.speed
         w.step(p,{},AC6Bay)
         assert(a.speed>=speed and a.speed<=a.top)
@@ -242,6 +246,7 @@ for mode=1,2 do
         assert(math.abs(a.authority-ramp)<1e-9)
         assert(a.lit==(i>=ignite))
         if i<=ignite then assert(a.speed==speed) else assert(a.speed>speed or a.speed==a.top) end
+        if i==ignite+120 then assert(a.speed<320,"first second of thrust too fast") end
         if i<=freeze then assert(a.fx==p.fx and a.fy==p.fy and a.fz==p.fz)
         elseif i==freeze+1 then assert(a.fy>0) end
         local dot=u*a.fx+v*a.fy+z*a.fz

@@ -23,14 +23,14 @@ for _,edge in ipairs({{bounds.west,0,-1,0},{bounds.east,0,1,0},
         p.fx,p.fz=edge[3],edge[4]
         p.rx,p.rz=p.fz,-p.fx
         p.x,p.y,p.z=edge[1]-p.fx*.1,height,edge[2]-p.fz*.1
-        assert(t.step(p,{},1/120) and p.x==AC6Mission.centreX and p.y==4740/3.28 and p.z==AC6Mission.centreZ)
+        assert(t.step(p,{},1/120) and p.x==AC6Mission.centreX and p.y==4740/f.feetPerMetre and p.z==AC6Mission.centreZ)
     end
 end
 assert(t.shot(4880,600,13400,0,-100,0)<1)
 assert(t.shot(4880,600,13400,0,-30,0)==1)
 t.reset(p)
 p.x,p.y,p.z=4880,562,13400
-assert(t.step(p,{},1/120) and p.y==4740/3.28)
+assert(t.step(p,{},1/120) and p.y==4740/f.feetPerMetre)
 print("Chart bounds, four-way resets and hillside sweeps passed")
 -- Spawn, bridge gap, deck edge, low passes, collapsed deck, towers and buildings.
 for _,shortcut in ipairs({false,true}) do
@@ -45,7 +45,7 @@ local function pass(x,y,z,mode)
     for i=1,160 do
         local cam=c.view(p,mode)
         if t.step(p,{},1/120) then
-            assert(p.x==AC6Mission.centreX and p.y==4740/3.28)
+            assert(p.x==AC6Mission.centreX and p.y==4740/f.feetPerMetre)
             return i
         end
     end
@@ -72,8 +72,8 @@ print("Bay spawn, controls, bridge gap, tower, wing, city and boom checks passed
 -- ALT and the swept collision planes use the same rebuilt geometry.
 t.reset(p,true)
 assert(math.abs(f.altitude(p.y,p)-864)<.01)
-assert(math.abs(f.altitude(94,p)-308.32)<.01)
-assert(math.abs(f.altitude(264,p)-865.92)<.01)
+assert(math.abs(f.altitude(94,p)-308.399)<.01)
+assert(math.abs(f.altitude(264,p)-866.142)<.01)
 p.y=f.worldY(41999,p) p.fy,p.fz,p.uy,p.uz=1,0,0,-1
 t.step(p,{},1/120)
 assert(f.altitude(p.y,p)==42000 and p.y<=f.worldY(42000,p))

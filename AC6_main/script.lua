@@ -1,23 +1,34 @@
 dofile("scripts/forts.lua")
-dofile(path.."/flight.lua")
-dofile(path.."/draw.lua")
-dofile(path.."/sea.lua")
-dofile(path.."/f16.lua")
-dofile(path.."/layers.lua")
-dofile(path.."/orbit.lua")
-dofile(path.."/airframe.lua")
-dofile(path.."/clouds.lua")
-dofile(path.."/islands.lua")
-dofile(path.."/region.lua")
-dofile(path.."/sites.lua")
-dofile(path.."/bay.lua")
-dofile(path.."/mission01.lua")
-dofile(path.."/camera.lua")
-dofile(path.."/audio.lua")
-dofile(path.."/missile.lua")
-dofile(path.."/weapons.lua")
-dofile(path.."/radar.lua")
-dofile(path.."/coop.lua")
+dofile(path.."/scripts/settings.lua")
+dofile(path.."/scripts/flight.lua")
+dofile(path.."/scripts/draw.lua")
+dofile(path.."/scripts/sea.lua")
+dofile(path.."/scripts/f16.lua")
+dofile(path.."/scripts/layers.lua")
+dofile(path.."/scripts/orbit.lua")
+dofile(path.."/scripts/airframe.lua")
+dofile(path.."/scripts/clouds.lua")
+dofile(path.."/scripts/islands.lua")
+dofile(path.."/scripts/region.lua")
+dofile(path.."/scripts/sites.lua")
+dofile(path.."/scripts/bay.lua")
+dofile(path.."/scripts/orders.lua")
+dofile(path.."/scripts/combat_ai.lua")
+dofile(path.."/scripts/mission01.lua")
+dofile(path.."/scripts/camera.lua")
+dofile(path.."/scripts/audio.lua")
+dofile(path.."/scripts/missile.lua")
+dofile(path.."/scripts/weapons.lua")
+dofile(path.."/scripts/radar.lua")
+dofile(path.."/scripts/sortie.lua")
+dofile(path.."/scripts/coop.lua")
+dofile(path.."/scripts/crash.lua")
+dofile(path.."/scripts/video.lua")
+dofile(path.."/scripts/briefing.lua")
+dofile(path.."/scripts/hangar_catalog.lua")
+dofile(path.."/scripts/hangar.lua")
+dofile(path.."/scripts/menu.lua")
+local menu,crash,sortie=AC6Menu,AC6Crash,AC6Sortie
 local coop=AC6Coop
 local weapons=AC6Weapons
 local closeMenu=false
@@ -32,6 +43,26 @@ local MAX_RATE=60
 local credit=0
 local lookTime,overruns,headroom,limitOrbit=0,0,0,false
 local previousTime,painted=nil,0
+local uiPage,uiElapsed=nil,0
+local samplePage,sampleAge,callbacks,redraws,peak,reported=nil,0,0,0,0,0
+-- An engine display callback can reuse the last scene. Keep the callback
+-- and repaint rates separate, with only two short reports per phase.
+local function measure(phase,delta)
+    if phase~=samplePage then
+        samplePage,sampleAge,callbacks,redraws,peak,reported=phase,0,0,0,0,0
+        return
+    end
+    if not phase or reported>=2 then return end
+    callbacks=callbacks+1
+    sampleAge=sampleAge+delta
+    peak=math.max(peak,delta)
+    if sampleAge>=(reported==0 and 2 or 6) then
+        local extra=phase=="brief" and string.format(" %s %.2fs",AC6Briefing.clip or "",AC6Briefing.position or 0) or ""
+        Log(string.format("[AC6] %s callbacks=%.1f/s draw=%.1f/s peak=%.1fms%s",
+            phase,callbacks/sampleAge,redraws/sampleAge,peak*1000,extra))
+        sampleAge,callbacks,redraws,peak,reported=0,0,0,0,reported+1
+    end
+end
 local interpolation
 -- OnKey owns raw flight input. Suppress Forts' named actions as well,
 -- including alternate bindings that bypass the original hotkeys.
@@ -48,6 +79,13 @@ local function capture(value)
         for _,action in ipairs(fortActions) do pcall(EnableKey,action,not value) end
     end
 end
+-- Forts stops updating movie controls under LockControls(true). Leave the
+-- named actions disabled and keep consuming raw input in OnKey. Block the
+-- original camera separately while native video needs the UI update loop.
+function AC6Video.input(playing)
+    if captured and LockControls then LockControls(not playing) end
+    if EnableCameraControls then pcall(EnableCameraControls,not playing) end
+end
 local function leave()
     if not open then return end
     open,closeMenu=false,false
@@ -58,8 +96,9 @@ local function leave()
     draw.destroy()
 end
 
-local function enter()
-    mode=1
+local function resetPilot()
+    samplePage,uiPage,uiElapsed=nil,nil,0
+    mode=coop.active and 1 or menu.view
     p={}
     camera.reset()
     local reset=scene.reset or flight.reset
@@ -71,6 +110,9 @@ local function enter()
     credit=1/MAX_RATE
     lookTime,overruns,headroom,limitOrbit=0,0,0,false
     previousTime,painted=nil,0
+end
+local function enter()
+    resetPilot()
     open=true
     draw.create()
     capture(true)
@@ -78,6 +120,46 @@ local function enter()
     -- The opaque flight background already covers the original world.
     -- Leave the world render loop running so HUD anchors are laid out.
     if SetCursorColour then SetCursorColour(1,1,1,0) end
+end
+
+local held={}
+local function action(command)
+    if not command then return end
+    keys={}
+    previousTime=nil
+    local failed=crash.active
+    crash.stop()
+    if command=="home" or command=="exit" then
+        if coop.active then coop.send(keys,"exit")
+        else
+            if not failed then menu.record(p,false) end
+            sortie.leave(p,mode,failed)
+        end
+        menu.home(false)
+        return
+    end
+    menu.close()
+    if coop.active then
+        if command~="resume" then camera.reset() end
+        coop.send(keys,command)
+        if command=="join" then AC6Music.startMatch() end
+        return
+    end
+    if command=="resume" then return end
+    if command=="checkpoint" or command=="continue" then
+        local saved,view=sortie.restore(command=="continue")
+        if saved then
+            p,mode=saved,view
+            camera.reset()
+            elapsed,lookTime,credit=0,0,1/MAX_RATE
+            AC6Music.startMatch()
+            return
+        end
+    end
+    resetPilot()
+    menu.configure(p)
+    sortie.start()
+    AC6Music.startMatch()
 end
 
 local function update(callbackTime)
@@ -91,7 +173,10 @@ local function update(callbackTime)
     local now=GetRealTime()
     local delta=previousTime and now-previousTime or 0
     previousTime=now
-    local suspended=delta<0 or delta>.3 or (IsConsoleActive and IsConsoleActive()) or (IsPaused and IsPaused())
+    -- A long frame must not toggle PauseMovie/PauseStream. The native movie
+    -- clock can keep running while a texture loads or the window loses focus.
+    local paused=(IsConsoleActive and IsConsoleActive()) or (IsPaused and IsPaused()) or false
+    local suspended=delta<0 or delta>.3 or paused
     if suspended then
         keys={}
         delta=0
@@ -99,33 +184,77 @@ local function update(callbackTime)
         lookTime,credit=0,0
     end
     local dt=math.max(0,math.min(.1,delta))
+    local overlay=menu.page=="pause"
+    local page=menu.page
+    local ui=page=="brief" or menu.inHangar()
+    local phase=ui and page or (not page and not crash.active and "flight" or nil)
+    measure(not suspended and phase or nil,delta)
+    -- The native player and the retained controls continue independently.
+    -- Skip duplicate high-rate UI polls, but never delay a page change,
+    -- a pause transition or input handling. Accumulate elapsed time exactly.
+    if ui then
+        uiElapsed=uiElapsed+dt
+        if not suspended and uiPage==page and menu.time>0 and uiElapsed+1e-7<1/120 then return end
+        dt,uiElapsed=uiElapsed,0
+        uiPage=not suspended and page or nil
+        redraws=redraws+1
+    else
+        uiPage,uiElapsed=nil,0
+    end
+    if menu.page or crash.active then
+        if suspended then held={} end
+        draw.resize()
+        if menu.page and menu.paused and coop.active then coop.send(keys,"pause") end
+        if menu.page and not overlay then menu.draw(dt,held,paused) return end
+        if coop.active and not overlay then
+            coop.send(keys)
+            local v=coop.view(dt,interpolation)
+            if v and (not v.rejoin or v.weapons.tick>=v.rejoin) then
+                crash.stop()
+                AC6Music.startMatch()
+            end
+        end
+        if crash.active then crash.draw(dt) return end
+    end
     sample=sample+dt
-    if coop.active then
-        coop.send(keys)
+    if overlay then elapsed=0
+    elseif coop.active then coop.send(keys)
     else elapsed=elapsed+dt end
     while not coop.active and elapsed>=tick do
-        if scene.step(p,keys,tick) then
-            weapons.respawn(p)
-            keys={}
-        else
-            weapons.step(p,keys,scene)
+        -- The collision solver resets the pilot before returning true.
+        local x,y,z,fx,fz=p.x,p.y,p.z,p.fx,p.fz
+        local crashed=scene.step(p,keys,tick)
+        if not crashed then weapons.step(p,keys,scene) end
+        if crashed or p.damage>=100 then
+            menu.record(p,true)
+            crash.start(crash.event(x,y,z,fx,fz,not crashed),false)
+            keys,elapsed={},0
+            crash.draw(0)
+            return
         end
         if p.remainingTicks>0 then p.remainingTicks=p.remainingTicks-1 end
+        sortie.advance(p,mode)
         elapsed=elapsed-tick
     end
     credit=credit+dt
     lookTime=lookTime+dt
     local interval=limitOrbit and not scene.nearBridge and 1/30 or 1/MAX_RATE
-    if credit+1e-7<interval then return end
+    if not overlay and credit+1e-7<interval then return end
     credit=math.max(0,math.min(interval,credit-interval))
     if coop.active then
         local pilot=coop.view(lookTime,interpolation)
         if not pilot then return end
         p=pilot
+        if p.rejoin and p.weapons.tick<p.rejoin then
+            crash.start(p.impact,true)
+            keys={}
+            crash.draw(0)
+            return
+        end
     end
     if painted==1 or painted==4 then draw.resize() end
     draw.begin()
-    camera.look(keys,lookTime)
+    if not overlay then camera.look(keys,lookTime) end
     lookTime=0
     local view=camera.external and 1 or mode
     local cam=camera.view(p,view)
@@ -142,8 +271,9 @@ local function update(callbackTime)
     end
     camera.hud(p,cam,view)
     weapons.hud(p,cam)
-    AC6Radar.hud(p)
+    AC6Radar.hud(p,cam.alert)
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
+    if overlay then menu.overlay(p,dt) end
     local total=draw.finish()
     -- Only restrict a sustained expensive orbit. Keep the simulation at 120 Hz.
     -- Some Forts builds advance the clock once per callback, so also check delta.
@@ -161,6 +291,7 @@ local function update(callbackTime)
         limitOrbit,overruns,headroom=false,0,0
     end
     painted=painted+1
+    redraws=redraws+1
     if painted==5 or painted==60 or painted==300 or painted==600 or painted==1800 or painted==3600 then
         Log(string.format("[AC6] flat draw=%d size=%dx%d dt=%.5f z=%.2f mode=%d slots=%d clouds=%d fog=%.2f",painted,draw.w,draw.h,dt,p.z,mode,total,AC6Clouds.visible,AC6Clouds.density))
     end
@@ -185,6 +316,7 @@ local function screen(fn,dt)
     if not ok then
         enabled=false
         capture(false)
+        pcall(menu.close)
         pcall(leave)
         Log("[AC6] "..tostring(reason))
     end
@@ -194,6 +326,10 @@ end
 local function stop()
     capture(false)
     enabled,closeMenu=false,false
+    held={}
+    menu.close()
+    sortie.clear()
+    crash.stop()
     coop.stop()
     AC6Music.stop()
     if open then screen(leave) end
@@ -232,6 +368,7 @@ end
 function Load(gameStart)
     stop()
     if InReplay and InReplay() then return end
+    AC6Settings.refresh()
     coop.start(gameStart)
     enabled=not (coop.active and GetLocalTeamId and GetLocalTeamId()==(TEAM_OBS or -3))
     AC6DisableOpponent()
@@ -239,7 +376,7 @@ function Load(gameStart)
     if ScheduleCall then ScheduleCall(1,AC6DisableOpponent) end
     if not enabled then return end
     capture(true)
-    AC6Music.startMatch()
+    if coop.active then AC6Music.startMatch() else menu.home(false) end
     Log("[AC6] Flight loaded. X cycles targets, V switches view.")
 end
 function Update(frame) coop.update(frame) end
@@ -249,12 +386,15 @@ function OnUpdate(delta,factor)
         screen(update,delta)
     elseif open then screen(leave) end
 end
-local aliases={uparrow="up",downarrow="down",leftarrow="a",rightarrow="d",
+local aliases={["return"]="enter",numpadenter="enter",uparrow="up",downarrow="down",leftarrow="left",rightarrow="right",
+    arrowleft="left",arrowright="right",arrowup="up",arrowdown="down",
+    dpadup="up",dpaddown="down",dpadleft="left",dpadright="right",
     leftmouse="mouseleft",leftmousebutton="mouseleft",mousebuttonleft="mouseleft",
     rightmouse="mouseright",rightmousebutton="mouseright",mousebuttonright="mouseright",
     mouse1="mouseleft",mouse2="mouseright",spacebar="space",numpad1="1",numpad2="2",
-    left="a",right="d",leftctrl="lctrl",rightctrl="rctrl"}
-local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,
+    leftctrl="lctrl",rightctrl="rctrl"}
+local pad={up=true,down=true,left=true,right=true}
+local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,left=true,right=true,
     tab=true,["1"]=true,["2"]=true,mouseleft=true,mouseright=true,space=true,
     c=true,i=true,j=true,k=true,l=true,x=true,r=true,
     shift=true,leftshift=true,rightshift=true,lshift=true,rshift=true,ctrl=true,
@@ -262,6 +402,7 @@ local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,
 
 function OnKey(key,down)
     if not enabled or (IsConsoleActive and IsConsoleActive()) or (IsPaused and IsPaused()) then
+        held={}
         keys={}
         return false
     end
@@ -272,9 +413,37 @@ function OnKey(key,down)
         keys={}
         return false
     end
-    if not controls[name] or not open then return true end
+    if not open then return true end
+    if menu.page or crash.active then
+        if name=="left" then name="a" elseif name=="right" then name="d" end
+    end
+    local code=name=="left" and "a" or name=="right" and "d" or name
+    if not down then held[code]=nil end
     if name=="mouseright" then closeMenu=true end
+    if menu.page or crash.active then
+        if key:lower()=="a" and menu.page~="map" and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
+        if down and not held[code] then
+            held[code]=true
+            if crash.active then action(crash.key(name)) else action(menu.key(name)) end
+        end
+        return true
+    end
+    if held[code] then return true end
+    if (name=="enter" or name=="backspace") and down then
+        if coop.active and not p.client then return true end
+        held[name]=true
+        keys={}
+        menu.view=mode
+        menu.pause()
+        if coop.active then coop.send(keys,"pause") end
+        return true
+    end
+    if not pad[name] then name=AC6Settings.flightKey(name) end
+    if not controls[name] then return true end
     local pressed=down and not keys[name]
+    if pad[name] and not coop.active and (pressed or not down) then
+        AC6Orders.input(p,keys,name,down)
+    end
     if pressed then
         if not coop.active then weapons.press(p,keys,name) end
         if name=="v" then mode=mode%3+1 end

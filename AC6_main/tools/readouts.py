@@ -1,15 +1,18 @@
 """Static flight markings and composable digits on a 1000-unit HUD grid."""
 from PIL import Image, ImageDraw, ImageFont
 from pathlib import Path
+import sys
 root=Path(__file__).resolve().parents[1]/"media"
 S=3
-ink=(112,255,168,255)
-shadow=(5,45,51,185)
+alert='--alert' in sys.argv
+ink=(255,132,133,255) if alert else (112,255,168,255)
+shadow=(71,18,22,185) if alert else (5,45,51,185)
 def make(w,h):
     global img,d
     img=Image.new('RGBA',(S*w,S*h))
     d=ImageDraw.Draw(img)
 def save(name):
+    if alert:name='alert_'+name
     img.save(root/('hud_'+name+'.png'),optimize=True)
 def label(x,y,s,size,spacing=1):
     font=ImageFont.truetype('consolab.ttf',size*S)
@@ -69,16 +72,22 @@ for phase in range(5):
 make(54,26)
 d.rectangle((0,0,S*54-1,S*26-1),fill=ink,outline=shadow,width=2)
 d.text((27*S,13*S),'A/B',anchor='mm',font=ImageFont.truetype('consolab.ttf',21*S),
-       fill=(12,67,64,255))
+       fill=(71,18,22,255) if alert else (12,67,64,255))
 save('ab')
+standard=ink,shadow
 make(114,40)
 ink=(255,107,89,255)
 shadow=(66,16,15,210)
 box(3,3,108,34)
 label(57,20,'STALL',28,2)
-save('stall')
-ink=(112,255,168,255)
-shadow=(5,45,51,185)
+if alert:
+    ink,shadow=standard
+    make(270,40)
+    box(2,2,266,36)
+    label(135,20,'MISSILE ALERT',30,1.45)
+    save('warning')
+else:save('stall')
+ink,shadow=standard
 for i in range(10):
     make(20,32)
     label(10,16,str(i),31)

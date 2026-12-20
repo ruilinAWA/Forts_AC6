@@ -8,10 +8,12 @@ from build_music import tracks, packets, ffmpeg
 pack=Path('../AC6_music')
 files=list((pack/'music').glob('*'))
 assert not (pack/'script.lua').exists()
-assert len(files)==len(tracks)==40
-readme=(pack/'README.md').read_text('utf8')
-metadata=json.loads(readme.split('~~~json\n')[1].split('\n~~~')[0])
-assert all('APIC' not in record for record in metadata.values())
+assert len(files)==len(tracks)==43
+runtime_only='--runtime-only' in sys.argv
+if not runtime_only:
+    readme=(pack/'README.md').read_text('utf8')
+    metadata=json.loads(readme.split('~~~json\n')[1].split('\n~~~')[0])
+    assert all('APIC' not in record for record in metadata.values())
 # The published passive pack can also be selected directly in the lobby.
 if (pack/'publishedfileid.lua').exists():
     assert 'PublishedFileId = "3858208257"' in (pack/'publishedfileid.lua').read_text('utf8')
@@ -20,16 +22,16 @@ for i,(key,title) in enumerate(tracks.items(),1):
     path=pack/'music'/f'{i}.mp3'
     raw=path.read_bytes()
     assert raw[:1]==b'\xff' and raw[-128:-125]!=b'TAG'
-    assert title+'.mp3' in metadata and f'| {i}.mp3 |' in readme
-    assert f'["{key}"] = "music/{i}.mp3"' in (pack/'catalog.lua').read_text('ascii')
+    if not runtime_only: assert title+'.mp3' in metadata and f'| {i}.mp3 |' in readme
+    assert f'["{key}"] = "music/{i}.mp3"' in (pack/'catalog.lua').read_text('utf8')
     decoded=subprocess.run([str(ffmpeg),'-nostdin','-v','error','-i',str(path),'-f','null','-'],
                            capture_output=True,check=True)
     assert not decoded.stderr,(path,decoded.stderr[:120])
-    if len(sys.argv)>1 and key!='15B':
+    if not runtime_only and len(sys.argv)>1 and key!='15B':
         if key=='15A':
             raw+=(pack/'music'/'22.mp3').read_bytes()
         assert raw==packets(Path(sys.argv[1])/(title+'.mp3')),key
-print("All 40 MP3s decoded silently. Catalog, README and tag checks passed.")
+print("43 MP3s decoded and catalog verified.", "Runtime only." if runtime_only else "README and tag checks passed.")
 
 exec(Path('tools/check.py').read_text().split('tex={}')[0])
 lua.execute("""
@@ -77,7 +79,7 @@ Load(true) assert(not current)
 function InReplay() return false end
 StartMusic=nil
 function StartStream(file,volume)
-    assert(volume==1 and not current)
+    assert(math.abs(volume-.70)<1e-6 and not current)
     current=file calls=calls+1
     return calls
 end

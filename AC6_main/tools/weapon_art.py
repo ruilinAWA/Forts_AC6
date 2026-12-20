@@ -3,10 +3,14 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from pathlib import Path
 from math import sin,cos,pi
 import random
+import sys
 out=Path(__file__).resolve().parents[1]/'media'
 S=3
 green=(106,255,157,244)
 dark=(8,55,45,186)
+alert='--alert' in sys.argv
+if alert:
+    green,dark=(255,116,103,248),(65,15,19,186)
 def start(w,h):
     global img,d
     img=Image.new('RGBA',(w*S,h*S))
@@ -19,6 +23,9 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if alert:
+        if name not in ('wpn1','wpn2','mssl','xma4','ready','empty','level','high_g','gunsight','hit','kill'):return
+        name='alert_'+name
     img.save(out/('hud_w_'+name+'.png'),optimize=True)
 for mode,label in enumerate(('WPN1 :MISSILE','WPN2 :XMA4'),1):
     start(300,40)
@@ -38,7 +45,7 @@ for mode in (1,2):
         shape([(13,110),(38,110)])
         shape([(0,98),(2,108),(0,151)])
         shape([(12,116),(18,116)])
-    for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),('XMA4',''),('DMG','000%')]):
+    for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),('XMA4',''),('DMG','%')]):
         y=15+37*i
         text(title+':',359,y)
         if value: text(value,455,y)
@@ -50,8 +57,9 @@ for ready in (0,1):
     poly=[(13,2),(17,13),(17,19),(25,26),(17,25),(17,77),(22,88),
           (22,96),(16,96),(16,99),(10,99),(10,96),(4,96),(4,88),(9,77),
           (9,25),(1,26),(9,19),(9,13)]
-    d.polygon([(x*S,y*S) for x,y in poly],fill=(93,243,152,199) if ready else (9,67,59,80))
-    line(poly+[poly[0]],green if ready else (94,176,134,200),1.25)
+    fill=(255,113,95,210) if alert else (93,243,152,199)
+    d.polygon([(x*S,y*S) for x,y in poly],fill=fill if ready else (68,16,16,80) if alert else (9,67,59,80))
+    line(poly+[poly[0]],green if ready else (193,92,85,200) if alert else (94,176,134,200),1.25)
     save('ready' if ready else 'empty')
 red=(255,255,255,255)
 for name in ('target','lock','special','secondary'):
@@ -77,7 +85,15 @@ save('friend')
 start(14,8)
 line([(1,7),(7,1),(13,7)],width=2)
 save('primary')
-for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60)]:
+start(36,36)
+d.rectangle((S,S,35*S,35*S),fill=(48,150,236,86),outline=(99,197,255,250),width=2*S)
+d.line([(S*x,S*y) for x,y in [(2,2),(9,33),(18,3),(27,33),(34,2)]],fill=(113,206,255,248),width=2*S)
+save('wingman')
+start(128,26)
+text('SHAMROCK',122,12,26,(98,193,255,255))
+save('garuda2')
+for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
+                     ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73)]:
     start(w,24)
     text(label,2+13.2*len(label),11,24)
     save(name)
@@ -110,14 +126,15 @@ d.ellipse((30*S,16*S,36*S,22*S),fill=(255,190,104,255))
 save('drone')
 tile=Image.new('RGBa',(66*S,66*S))
 tile.paste(img.convert('RGBa'),(0,16*S))
-for i in range(1,36):
+for i in range(1,1 if alert else 36):
     tile.rotate(-10*i,Image.Resampling.BILINEAR).convert('RGBA').save(out/f'hud_w_drone{i}.png')
 for n,title,w in [('hit','HIT',86),('kill','DESTROYED',188),('clear','STAGE CLEAR',220)]:
     start(w,40)
-    d.rectangle((2*S,2*S,(w-2)*S,38*S),fill=(5,55,37,155))
+    d.rectangle((2*S,2*S,(w-2)*S,38*S),fill=(65,15,19,155) if alert else (5,55,37,155))
     line([(2,2),(w-2,2),(w-2,38),(2,38),(2,2)],green,2.5)
     text(title,w/2+len(title)*7.7,19,28)
     save(n)
+if alert:sys.exit(0)
 for rank in 'SAB':
     start(104,30)
     text('RANK '+rank,95,14,26)

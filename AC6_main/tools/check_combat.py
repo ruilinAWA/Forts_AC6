@@ -117,18 +117,18 @@ local function fire(x,z,scene)
     w.step(p,{tap=true},scene)
     local a=s.shots[1]
     for i=1,410 do w.step(p,{},scene) end
-    assert(#s.shots==0 and a.travel<=4000)
+    assert(#s.shots==0 and a.travel<=4000*.3048)
     return o.health,a.travel
 end
-assert(fire(0,4000,free)==2)
-local health,travel=fire(0,4000.01,free)
-assert(health==4) zero(travel-4000)
-assert(fire(12,1750,free)==2 and fire(18,1750,free)==4)
+assert(fire(0,4000*.3048,free)==2)
+local health,travel=fire(0,4000.01*.3048,free)
+assert(health==4) zero(travel-4000*.3048)
+assert(fire(12,900,free)==2 and fire(18,900,free)==4)
 local wall={shot=function(x,y,z,u,v,dz)
-    if z<1500 and z+dz>=1500 then return (1500-z)/dz end
+    if z<900 and z+dz>=900 then return (900-z)/dz end
     return 1
 end}
-assert(fire(0,1502,wall)==4)
+assert(fire(0,902,wall)==4)
 -- Place a crossing target so the compensated ring and its box coincide.
 local s,o=setup(-1.55-100*.6,3.3+1255*.6,100)
 o.y=p.y+.16

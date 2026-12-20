@@ -53,16 +53,17 @@ end
 print("Radar cycle, score, charge, kill sources, lifecycle and switch history passed")
 do
     local training=AC6Mission
-    dofile('mission01.lua')
+    dofile('scripts/mission01.lua')
     local p={score=0}
     AC6Bay.reset(p) w.reset(p)
     local s=p.weapons
     local clear={shot=function() return 1 end}
-    -- Exercise the real rack and UH-9 launch paths, then isolate the view.
+    -- Exercise the real rack and AH-64 launch paths, then isolate the view.
     w.step(p,{tap=true,launch=1},clear)
     w.step(p,{launch=2},clear)
     assert(#s.shots==3)
-    local h=s.targets[43]
+    local h=s.targets[8]
+    assert(h.model=="ah64")
     s.tick=h.offset
     AC6Mission.attack(h,s,clear)
     assert(#s.enemyMissiles==1)
@@ -84,9 +85,9 @@ do
         assert(white==2 and green==#s.enemyMissiles)
     end
     for mode=1,3 do render(mode) end
-    s.tick=s.tick+32 AC6Mission.updateMissiles(s)
+    s.tick=s.tick+a.duration/2 AC6Mission.updateMissiles(s)
     assert(math.abs(a.x-a.ox-.5*a.dx)<.00001 and math.abs(a.z-a.oz-.5*a.dz)<.00001)
-    s.tick=s.tick+32 AC6Mission.updateMissiles(s)
+    s.tick=s.tick+a.duration/2 AC6Mission.updateMissiles(s)
     assert(#s.enemyMissiles==0)
     s.shots[1].fx,s.shots[1].fz=0,1
     s.shots[3].fx,s.shots[3].fz=0,1
@@ -132,12 +133,12 @@ place(4,.7,0,11000)
 cycle() assert(s.selected.id==4 and s.selected.visible and not s.selected.inRange and not s.selected.locked)
 -- In-range auxiliaries cannot acquire when the primary is out of range.
 w.press(p,{},"2")
-place(4,0,0,22001) advance(60)
+place(4,0,0,22001*.3048) advance(60)
 assert(s.selected.id==4 and #s.salvo==0 and not s.targets[1].secondary)
 place(4,0,0,950)
 advance(32) assert(#s.salvo==1 and s.salvo[1]==s.selected)
 advance(32) assert(#s.salvo==2 and s.targets[1].secondary)
-place(4,0,0,22001) advance(8)
+place(4,0,0,22001*.3048) advance(8)
 assert(#s.salvo==0 and not s.targets[1].secondary)
 print("True centre, full-screen selection, distance independence and primary lock gating passed")
 -- A distant target at the HUD edge is selectable before reaching MSSL range.
@@ -146,7 +147,7 @@ place(1,0,0,2000) place(2,.7,0,12500)
 place(3,0,0,-1000) place(4,0,0,-900)
 advance(32) cycle() advance(40)
 assert(s.selected.id==2 and not s.selected.locked)
-place(2,.7,0,4000) advance(40)
+place(2,.7,0,4000*.3048) advance(40)
 assert(s.selected.id==2 and s.selected.locked)
 -- Reverse both table and range order. Mix pitch and yaw, and put a
 -- seventh contact right on the nose but outside the weapon envelope.
@@ -154,6 +155,7 @@ w.reset(p) s=p.weapons
 for i=5,7 do s.targets[i]={id=i,health=3,kind="air"} end
 local function at(i,angle,range,vertical)
     local t=s.targets[i]
+    range=range*.3048
     local h=math.rad(angle)
     t.x=vertical and 0 or range*math.sin(h)
     t.y=p.y+(vertical and range*math.sin(h) or 0)

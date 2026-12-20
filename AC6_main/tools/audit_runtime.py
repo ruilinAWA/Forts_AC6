@@ -1,0 +1,189 @@
+"""Offline reachability estimate. Run in AC6 with the same dependencies as check.py.
+Reports logical bytes. Never deletes assets, and never invokes a live game or stream.
+"""
+from pathlib import Path
+from collections import Counter
+import argparse
+import csv
+import os
+import re
+
+dev = Path(__file__).resolve().parents[1]
+cli = argparse.ArgumentParser()
+cli.add_argument('--release', action='store_true')
+cli.add_argument('--report', type=Path, help='write a per-file CSV including unused candidates')
+args = cli.parse_args()
+if args.report:
+    args.report = args.report.resolve()
+root = dev.parent/'.build/AC6_main' if args.release else dev
+os.chdir(root)
+base = (dev/'tools/check.py').read_text(encoding='utf8').split('tex={}')[0]
+env = {}
+exec(base, env)
+lua = env['lua']
+# Load the real sprite registry. Walk the menu using mocked Forts controls.
+# Do not rely on the subset drawn during just one test flight.
+atlas = lua.execute(r"""
+local D,M,H,S=AC6Draw,AC6Menu,AC6Hangar,AC6Settings
+M.stats={123456,7890,10,0,0}
+local function show(k,r,status)
+    M.page,M.time,M.row,M.status=k,.5,r or 1,status
+    M.draw(0,{})
+end
+AC6Radar.pause=function() end -- world textures are registered at script load
+AC6Coop.canRestore=function() return false end
+for _,locale in ipairs({"zh","en","ru"}) do
+    S.locale=locale H.enter() H.index=2 show("store",2)
+end
+for _,locale in ipairs({"zh","en","ru"}) do
+    S.locale=locale
+    M.free=true
+    AC6Sortie.saved={}
+    for k,n in pairs({main=4,campaign=5,difficulty=6,prep=7,gallery=7,options=5,
+        controller=3,subtitles=5,language=4,display=2,audio=4,loadout=3,
+        map=15,hangar=15,player=40,stats=1,online=1,intro=1}) do
+        for r=1,n do
+            if not ((k=="campaign" or k=="prep") and r==4 or k=="gallery" and r~=7) then
+                if k=="hangar" then H.enter(r)
+                elseif k=="loadout" then H.enter(1,r) end
+                show(k,r)
+            end
+        end
+    end
+    for level=1,6 do
+        M.level,M.weapon=level,1+level%2
+        show("prep") show("map",2,13)
+    end
+    H.enter(1,1,true) show("wingloadout")
+    M.plane,M.slot,M.wingPlane,M.wingSlot=1,1,1,1
+    M.standby,M.free=true,true
+    show("wingloadout")
+    M.free=false show("loadout")
+    M.standby=false
+    S.pitch,S.fxMode=2,2
+    show("controller") show("audio",4)
+    S.pitch,S.fxMode=1,1
+    show("player",1,15) show("player",1,16)
+    AC6Sortie.saved=nil
+    show("main")
+    AC6Coop.active=true show("main",2)
+    for variant=1,3 do
+        local s={objectives=variant==2 and 0 or 12,wave=2,remaining=0,awaitingRetreat=variant==3}
+        AC6Coop.active=variant==1
+        AC6Sortie.save=variant==3 and {} or nil
+        for i=1,5 do M.row=i M.overlay({weapons=s},0) end
+    end
+    AC6Coop.active=false
+    for i,plane in ipairs(H.planes) do
+        H.unlockAircraft(plane.code)
+        H.enter() H.index=i
+        H.inventory[i]=nil
+        for page=1,plane.pages do H.page=page show("store") end
+        H.inventory[i]={}
+        H.page=1
+        -- Exercise both sides of the shop as well as the included stores.
+        for j,w in ipairs(plane.weapons) do
+            H.slot=j
+            for page=1,w.pages do H.page=page show("store") end
+            H.page=1
+            if j>1 then
+                H.dialog="confirm" show("store")
+                H.inventory[i][w.code]=true
+                show("store") H.dialog=nil
+            end
+        end
+        H.slot=nil
+        for owned=1,2 do
+            if owned==2 then H.inventory[i]=nil end
+            H.dialog="actions" H.choice=1 show("store")
+            H.choice=2 show("store")
+            H.dialog="confirm" show("store")
+        end
+    end
+    H.inventory[1]={}
+    H.enter()
+    for _,key in ipairs({"starter","needPlane","included","funds","already","none","bought","sold","unowned","unsupported"}) do
+        H.notice=key show("store")
+    end
+    -- Scripted briefing fallback, translations, six difficulty levels and all subtitle phases.
+    local B=AC6Briefing
+    B.start()
+    for level=1,6 do
+        M.level,M.free=level,level%2==0
+        for _,pos in ipairs({1,3,6,8,11}) do
+            B.clip,B.position="report",pos show("brief")
+        end
+    end
+    for _,clip in ipairs({"deploy","orbit","outro"}) do B.clip,B.position=clip,1 show("brief") end
+    for idx,n in ipairs({6,16,9,9}) do
+        B.line,B.since=idx,0
+        for phase=1,n do B.time=(phase-1)/60 show("brief") end
+    end
+    B.stop()
+end
+for i=1,16 do
+    local name,files=debug.getupvalue(D.texture,i)
+    if name=="images" then return files end
+end
+""")
+assert atlas and len(atlas)>2000
+# Legacy numeric slots remain in draw.lua for id stability. The new cloud and
+# airframe paths do not use these old pictures. Keep all angle and LOD families.
+unused_slots = {6, 7, 69, 213, 214, 215, 216, 217}
+used = {Path(f).as_posix() for index,f in atlas.items() if index not in unused_slots}
+used.update(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', Path('script.lua').read_text(encoding='utf8')))
+used.update(['mod.lua','displayname.lua','script.lua'])
+used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4','fx_mssl','fx_xma4'])
+used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
+used.update('media/menu/m01/'+clip+'.ogv' for clip in ('report','deploy','orbit','outro'))
+used.add('media/menu/m01/screen.png')
+# Future achievement calls also use the available state when the aircraft isn't owned.
+used.update('media/menu/hangar_ui/paint_'+state+'.png' for state in ('owned','available','locked'))
+assert len([p for p in used if p.startswith('scripts/')])==29
+assert len([p for p in used if '/hangar_ui/' in p and '/desc' in p])==243
+for name in used:
+    assert Path(name).is_file(),name
+
+def group(p):
+    for key in ['media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+                'media/bay','media/crash','media/vapor','media/f16','media']:
+        if p.startswith(key+'/'):return key
+    return 'lua'
+
+def collect(folder):
+    return {f.relative_to(folder).as_posix():f.stat().st_size for f in folder.rglob('*') if f.is_file()}
+
+def fmt(n):
+    return f'{n:,} B  {n/1048576:.3f} MiB'
+
+files = collect(root) if args.release else {p:Path(p).stat().st_size for p in used}
+music = collect(dev.parent/'AC6_music')
+catalog = (root.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')
+tracks = dict(re.findall(r'\["([^"]+)"\]\s*=\s*"(music/\d+\.mp3)"', catalog))
+sources = '\n'.join(Path(p).read_text(encoding='utf-8') for p in sorted(used) if p.startswith('scripts/'))
+music_used = {'mod.lua','displayname.lua','catalog.lua'}
+music_used.update(file for key,file in tracks.items() if f'"{key}"' in sources)
+assert len(tracks)==43 and len(music_used)==41 and music_used<=set(music)
+groups=Counter()
+for p in used: groups[group(p)]+=files[p]
+total=sum(groups.values())
+songs=sum(music[p] for p in music_used)
+print('AC6_main runtime',len(used),fmt(total))
+print('AC6_music runtime',len(music_used),fmt(songs))
+print('Entire 43-track library with scripts',fmt(songs+sum(music[f] for f in tracks.values() if f not in music_used)))
+print('Both',fmt(total+songs))
+for name,n in groups.most_common():print(name,fmt(n))
+for p in sorted(used,key=lambda p:-files[p])[:12]:print(p,fmt(files[p]))
+if args.release:
+    print('Installed including metadata and unused candidates',fmt(sum(files.values())),fmt(sum(music.values())))
+    print('Outside runtime',len(files)-len(used),fmt(sum(files.values())-total))
+if args.report:
+    with args.report.open('w',encoding='utf-8-sig',newline='') as stream:
+        csvout=csv.writer(stream)
+        csvout.writerow(['模组','计入运行体积','分组','相对路径','字节','MiB'])
+        for name,table,names in [('AC6_main',files,used),('AC6_music',music,music_used)]:
+            for p in sorted(table,key=lambda p:(-table[p],p)):
+                family=group(p) if name=='AC6_main' else 'music'
+                if p not in names:
+                    family='封面、文档或工坊信息' if p in ('preview.jpg','README.md','publishedfileid.lua','itemversion.lua') else '未发现运行引用'
+                csvout.writerow([name,'是' if p in names else '否',family,p,table[p],f'{table[p]/1048576:.6f}'])

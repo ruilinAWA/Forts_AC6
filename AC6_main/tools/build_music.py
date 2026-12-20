@@ -1,5 +1,6 @@
 """Build the passive AC6_music catalog from a local source, never modify the source."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -7,8 +8,8 @@ import hashlib
 import base64
 import json
 
-# Explicit allowlist. 01A is the requested local selection. The two
-# campaign menu tracks, story cutscenes and credits are not imported.
+# Explicit allowlist. 01A is the requested local selection. Append new entries to preserve legacy file paths.
+# Story cutscenes and credits are not imported.
 tracks = {
     '01A': 'FIRES OF LIBERATION',
     '01B': 'THROUGH THE HEART OF A NATION',
@@ -43,8 +44,10 @@ tracks = {
     'ONLINE': 'ON LINE',
     'FAILED': 'MISSION FAILED',
     'CLEAR': 'GAME CLEAR',
+    'CAMPAIGN_MENU1': 'CAMPAIGN MENU 1',
+    'CAMPAIGN_MENU2': 'CAMPAIGN MENU 2',
+    'PRACTICE': 'TOWARD REVIVAL',
 }
-import os
 ffmpeg = os.environ.get('FFMPEG','ffmpeg')
 
 def packets(file, *trim):
@@ -84,6 +87,8 @@ def category(key,index):
     if key.startswith('SORTIE'):
         return str(29+int(key[-1])), '出击 '+key[-1]
     return {
+        'CAMPAIGN_MENU1':('23','剧情菜单 1'), 'CAMPAIGN_MENU2':('24','剧情菜单 2'),
+        'PRACTICE':('38','练习 · 去重生'),
         'ONLINE_MENU':('25','在线菜单'), 'RESULT':('35','战果'),
         'HANGAR':('36','机库'), 'ONLINE':('37','在线'),
         'INVASION':('—','任务 01A 备选'), 'TITLE':('—','主题曲'),
@@ -101,7 +106,7 @@ def documentation(source,root,items):
     lines=['# AC6-通用音频资源包','',
            '这是本机 AC6 主包的被动资源依赖。只需启用主包。资源包不注册游戏回调，也不自行播放。请将两个文件夹并排放在 Forts 的 data/mods 下。','',
            '## 对局与曲目调用','',
-           '主包进入非回放对局时从头循环播放 **任务 01A · FIRES OF LIBERATION**。该曲按本模组的指定配置选择。F、R、V、M 不重复开音轨。对局结算或退出时停止。','',
+           '主包出击时从头循环播放 **任务 01A · FIRES OF LIBERATION**。该曲按本模组的指定配置选择。F、R、V、M 不重复开音轨。对局结算或退出时停止。','',
            '主包可调用 `AC6Music.play("01B")` 切换并循环，调用 `AC6Music.play("RESULT", false)` 播放一次，调用 `AC6Music.stop()` 停止。播放键由 `catalog.lua` 映射到相对文件名。','',
            '## BGM 音乐列表','',
            '文件名连续编号。播放器序号和列表类型参照提供的中文版截图。破折号表示附加资源或未核定原版序号。专辑曲号与播放器序号分开保留。','',
@@ -115,11 +120,11 @@ def documentation(source,root,items):
     lines+=['','15A、15B 来自同一首 CHANDELIER，按约 02:29 的 MP3 帧边界拆分。拼接两个文件可还原该曲全部音频帧。[关卡分段资料](https://acecombat.wiki.gg/wiki/Chandelier_%28AC6%29)','',
             '### 截图中的其他列表类型','',
             '| 播放器序号 | 列表类型 | 本包处理 |','|---|---|---|',
-            '| 23、24 | 剧情菜单 1、2 | 已排除，过场留给后续 MP4 |',
-            '| 38 | 练习 | 未确认独立曲目，不指定替代音频 |',
-            '| 39、40 | 游戏结束 1、2 | 没有名为 GAME OVER 的源文件。任务失败和通关按文件原名独立收录，不猜测对应序号 |',
+            '| 23、24 | 剧情菜单 1、2 | 对应 41.mp3 与 42.mp3，旧版文件编号保留 |',
+            '| 38 | 练习 | 标题为「去重生」，对应 43.mp3 |',
+            '| 39、40 | 游戏结束 1、2 | 由主包提供音效。本包的 39.mp3 和 40.mp3 为独立的专辑曲目 |',
             '','### 未收录的源文件','',
-            '仅记录来源信息，H 盘文件均保留。下表包含剧情、片尾、剧情菜单和未确认用途的曲目。','',
+            '仅记录来源信息，H 盘文件均保留。下表包含剧情、片尾和未确认用途的曲目。','',
             '| 碟号 | # | 原文件名 | 艺术家 |','|---:|---:|---|---|']
     for title in sorted(set(files)-used,key=lambda t:(tags[t]['TPOS'],int(tags[t]['TRCK']))):
         f=tags[title]

@@ -20,44 +20,45 @@ s.targets={}
 local fired=0
 for i=1,1200 do
     W.step(p,{mouseleft=true},free)
-    if s.gun==30 then
-        assert(i==1+30*fired)
+    if s.gun==15 then
+        assert(i==1+15*fired)
         fired=fired+1
     end
 end
-assert(fired==40 and s.gunAmmo==760)
-for i=1,30*760+420 do W.step(p,{mouseleft=true},free) end
+assert(fired==80 and s.gunAmmo==720)
+for i=1,15*720+420 do W.step(p,{mouseleft=true},free) end
 assert(s.gunAmmo==0 and s.gun==0 and #s.shots==0)
 W.step(p,{tap=true},free)
 assert(s.gunAmmo==0 and #s.shots==0)
 s.targets=group
 W.respawn(p)
 assert(p.weapons.gunAmmo==800)
-for mode,r in ipairs({7200,22000}) do
+for mode,feet in ipairs({7200,22000}) do
+    local r=feet*.3048
     s=fresh()
     s.mode=mode
     local o=s.targets[1]
     s.targets={o}
-    o.vx,o.vz,o.z=0,0,r+1
+    o.vx,o.vz,o.z=0,0,r+.3048
     step(32)
     assert(not o.locked and not o.inRange)
     o.z=r
     step(40)
     assert(o.locked and o.inRange)
-    o.z=r+100
+    o.z=r+.3048
     W.step(p,{launch=mode},free)
     local a=s.shots[1]
     assert(not a.target and a.range==r and math.abs(a.top-(175+640)*1.35)<.001)
     step(4200)
     assert(#s.shots==0 and math.abs(a.travel-r)<.001 and o.health==4)
-    o.z=r-30
+    o.z=r
     step(40)
     W.step(p,{launch=mode},free)
     assert(s.shots[1].target==o)
     step(4200)
     assert(o.health==(mode==1 and 1 or 0))
 end
-print("40 rounds in 10s, 800 round limit, range thresholds, distant hits and exact expiry passed")
+print("80 rounds in 10s, 800 round limit, range thresholds, distant hits and exact expiry passed")
 local calls,stops=0,0
 function StartStream(file,volume)
     if file:find("/fx_") then return -1 end
@@ -114,12 +115,16 @@ step(290)
 assert(s.mountMask==60 and not s.loaded[1] and not s.loaded[2])
 print("Switch cues, chase, orbit cache, cooldowns and exhausted racks passed")
 local R=AC6Region
-for _,v in ipairs({{237,265},{275,265},{131,129},{463,460},{254,246}}) do
+for _,v in ipairs({{237,265},{275,265},{131,129},{462,460},{254,246}}) do
     local x,z=R.fromRadar(v[1],v[2])
     local u,w=R.toRadar(x,z)
     assert(u==v[1] and w==v[2] and R.inside(x,z))
 end
 assert(R.fromRadar(275,265)==AC6Bay.length)
+assert(R.bounds.east-R.bounds.west==R.bounds.north-R.bounds.south)
+local west,north=R.fromOverview(126,126)
+local east,south=R.fromOverview(457,457)
+assert(west==R.bounds.west and east==R.bounds.east and south==R.bounds.south and north==R.bounds.north)
 for _,v in ipairs({{252,240,false},{265,260,false},{312,205,false},{192,169,false},
                     {250,220,true},{268,210,true},{303,258,true},{199,301,false}}) do
     local x,z=R.fromRadar(v[1],v[2])

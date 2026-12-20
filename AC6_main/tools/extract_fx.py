@@ -3,12 +3,12 @@ Run with the MP4 path. Requires NumPy and the Forts ffmpeg executable.
 Only the repeated, aligned launch effects are exported.
 """
 from pathlib import Path
+import os
 import subprocess
 import sys
 import numpy as np
 
 root=Path(__file__).resolve().parents[1]
-import os
 ff=os.environ.get('FFMPEG','ffmpeg')
 fs=48000
 audio=subprocess.check_output([str(ff),'-nostdin','-v','error','-i',sys.argv[1],

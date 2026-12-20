@@ -100,5 +100,5 @@ for s,label in [(-1,"l"),(1,"r")]:
     layer("stab"+label,"Stabilator"+str(s),"stab",s,-.57,.57,60)
 layer("brake","Brake","brake",0,0,.98,32)
 lines+=['}', 'AC6Burner={%.4f,%.4f,%.4f}'%(mesh.burner.sx-1280,mesh.burner.sy-H*.733,mesh.burner.scale)]
-Path("layers.lua").write_text("\n".join(lines)+"\n",encoding="ascii")
+Path("scripts/layers.lua").write_text("\n".join(lines)+"\n",encoding="ascii")
 print("\n".join(lines))
