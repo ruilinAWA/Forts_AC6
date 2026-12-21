@@ -1,4 +1,6 @@
 !/media/menu/m01/line[0-5].mp3
+!/media/radio/*.mp3
+!/media/weapons/*.mp3
 !/media/finale/nimbus.mp3
 !/media/finale/burst.mp3
 !/media/finale/success.mp3

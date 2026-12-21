@@ -35,10 +35,8 @@ end
 function E.plot(f,cx,cy,ox,oz,ca,sa,scale,side,draw)
     local half=side/2
     for _,a in ipairs(f.zones) do
-        local age=f.time-a.at
-        local radius=F.warningRadius(age)
+        local radius,wx,wz=F.warningCircle(a,f.time)
         if radius then
-            local wx,_,wz=F.centre(a,f.time)
             local u,v=(wx-ox)*scale,(wz-oz)*scale
             local x,y=u*ca-v*sa,-v*ca-u*sa
             local r=max(2,radius*scale)

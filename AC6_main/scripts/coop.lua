@@ -263,6 +263,11 @@ local function step(room)
             local p=room.pilots[i]
             if p then
                 p.weapons.finale=b.finale
+                -- Finale.step runs after the regular contact refresh.
+                if b.finale.phase=="nimbus" and b.finale.strigonAt==b.finale.time then
+                    refresh(p.weapons.targets,b.targets)
+                    p.weapons.scan=0
+                end
                 p.remainingTicks=AC6Finale.clock(b,p.remainingTicks)
             end
         end
@@ -389,7 +394,7 @@ function N.view(dt,factor)
             for key,value in pairs(p) do if key~="weapons" then v[key]=value end end
             for _,key in ipairs(pose) do v[key]=p.before[key]+(p[key]-p.before[key])*t end
             v.vx,v.vz=v.fx,v.fz
-            v.rejoin=p.rejoin
+            v.rejoin,v.incoming=p.rejoin,p.incoming
             if i==localId then
                 local s=v.weapons
                 for key in pairs(s) do s[key]=nil end

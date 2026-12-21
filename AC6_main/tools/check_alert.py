@@ -18,7 +18,8 @@ local s=p.weapons
 local function draw(mode,orbit)
     local cam=c.view(p,mode)
     cam.mix=orbit and 1 or 0
-    d.begin() c.hud(p,cam,mode) w.hud(p,cam) r.hud(p,cam.alert) d.finish()
+    d.begin() c.hud(p,cam,mode) w.hud(p,cam) r.hud(p,cam.alert,cam.scopeLevel) d.finish()
+    assert(cam.missileAlert==(active('hud_alert_warning')~=nil))
     return cam.alert
 end
 local function shot(client,sortie)
@@ -53,8 +54,57 @@ end
 s.radar=1
 s.airMissiles={}
 p.incoming=nil
-assert(not draw(2) and active('hud_full') and active('hud_r_scope') and active('hud_w_xma4'))
+assert(not draw(2) and active('hud_full') and active('hud_r_scope_wide') and active('hud_w_xma4'))
 assert(not active('hud_alert_warning') and active('vee').color[1]<150)
+-- Two salvos and a pilot far above the second one. Only the footprint matters.
+local F=AC6Finale
+local g={at=1000,x=p.x+F.radius,z=p.z,y=p.y-9000,dx=-125,dz=0,shots={}}
+local f={phase="nimbus",time=g.at-F.warningTicks,zones={
+    {at=g.at,x=p.x+5000,z=p.z,y=p.y,dx=0,dz=0,shots={}},g}}
+s.finale=f
+assert(not draw(1))
+f.time=g.at-1
+for mode=1,3 do
+    assert(draw(mode) and active('hud_r_alert_scope_wide') and active('hud_w_alert_xma4'))
+    assert(not active('hud_alert_warning'))
+end
+s.airMissiles={shot(0)}
+assert(draw(1) and active('hud_alert_warning'))
+g.x=g.x+1
+assert(draw(1) and active('hud_alert_warning'))
+s.airMissiles={}
+assert(not draw(1))
+f.time=g.at+66
+assert(draw(2) and not active('hud_alert_warning'))
+f.time=g.at+331
+assert(not draw(2) and active('hud_r_scope_wide'))
+s.finale=nil
+-- Player, wing, selected target and missiles use the same square, even after a turn.
+do
+    local test={score=0}
+    b.reset(test) w.reset(test)
+    local world=test.weapons
+    local target={health=1}
+    local friend={health=1}
+    local rocket={kind=1,fx=0,fz=1}
+    world.targets,world.selected,world.friends,world.shots={target},target,{friend},{rocket}
+    local function tracks(x,z,heading,mode)
+        world.radar,test.heading=mode,heading
+        for _,o in ipairs({target,friend,rocket}) do o.x,o.z=test.x+x,test.z+z end
+        d.begin() r.hud(test,false) d.finish()
+        return d.count(),active("hud_r_missile0")
+    end
+    local far,shot=tracks(5001,0,0,1)
+    assert(not shot)
+    local near,shot=tracks(4999,0,0,1)
+    assert(shot and near==far+3)
+    assert(tracks(0,-5001,90,1)==far and tracks(0,-4999,90,1)==near)
+    assert(tracks(4000,4000,0,1)>near and tracks(4000,4000,45,1)==far)
+    for mode=2,3 do
+        local _,visible=tracks(8000,0,0,mode)
+        assert(visible)
+    end
+end
 p.client,p.sortie=2,3
 local friend=shot(2,3) friend.ally=true
 local ground=shot(2,3) ground.player=false

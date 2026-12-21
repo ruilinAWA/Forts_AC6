@@ -252,7 +252,8 @@ local function advance(a,s,p,room,scene)
     if a.player then
         if room then t=room.pilots[a.target] else t=p end
         if not active(t,s.tick) or a.sortie~=t.sortie then return true end
-        t.incoming=s.tick+8
+        -- The missile itself owns the inbound warning. Refreshing the
+        -- pre-launch lock here would chirp again after a hit or a miss.
     else
         t=(a.ally and s.targets or s.friends)[a.target]
         if not t or t.health<=0 then return true end

@@ -1,0 +1,184 @@
+alert 8.24 10.28
+8.24 unknown|增援部队，保持警惕。|Reinforcements, stay alert.|Подкрепление, будьте начеку.
+
+ghost 13.06 17.32
+13.06 awacs|Ghost Eye 呼叫 Garuda 1，Talisman，/还有 Garuda 2，Shamrock。|Ghost Eye to Garuda 1, Talisman,/and Garuda 2, Shamrock.|Гост Ай вызывает Гаруду 1, Талисмана,/и Гаруду 2, Шемрока.
+
+orders 18.15 25.64
+18.15 awacs|我们现在进入紧急状态。|We’re in a state of emergency.|Объявлено чрезвычайное положение.
+20.2 awacs|我国正遭到不明部队袭击。|An unidentified force is attacking our country.|На нашу страну напали неизвестные силы.
+23.3 awacs|尽一切可能击退入侵者。|Do whatever it takes to repel the invaders.|Сделайте всё, чтобы отбить атаку.
+
+roger 26.5 30.39
+26.5 wing|Garuda 2，收到。|Garuda 2, roger.|Гаруда 2, принято.
+28.4 wing|Garuda 1，等你下令我就开火。|Garuda 1, I’ll fire on your command.|Гаруда 1, открою огонь по твоей команде.
+
+windhover 34.2 40.68
+34.2 wind|我是第 15 中队 Windhover 的指挥官。|This is the flight lead of the 15th Squadron, Windhover.|Говорит командир 15-й эскадрильи «Виндховер».
+37.35 wind|敌人正在平原上扩大攻势。保持警惕。|The enemy is spreading out over the plains. Stay alert.|Враг наступает по всей равнине. Будьте начеку.
+
+special 41.42 45.26
+41.42 wing|Garuda 1，敌人太多了。/使用特殊武器。|Garuda 1, there are too many of them./Use your special weapons.|Гаруда 1, их слишком много./Примени спецоружие.
+
+fleet 49.02 54.42
+49.02 fleet|全舰注意，消灭海湾内的敌人。|All ships, engage the enemy in the bay.|Всем кораблям уничтожить врага в заливе.
+52 fleet|高射炮准备开火！|Anti-aircraft guns, prepare to fire!|Зениткам приготовиться к стрельбе!
+
+bombers 57.2 61.95
+57.2 army|集中防空火力对付轰炸机。/不能让它们再靠近了。|Focus all anti-aircraft fire on the bombers./Don’t let them get any closer.|Весь зенитный огонь по бомбардировщикам./Не подпускайте их ближе.
+
+bulletin 64.22 73.98
+64.22 dj|现在中断节目，插播紧急新闻。|We interrupt this program for a special bulletin.|Мы прерываем программу для экстренного сообщения.
+67.32 dj|Gracemeria 正遭到不明战机袭击……|Unidentified aircraft are attacking Gracemeria…|Неизвестные самолёты атакуют Грейсмерию…
+71.22 dj|破坏已波及整个首都。|The damage has spread across the capital.|Разрушения охватили всю столицу.
+
+safe 75.9 77.58
+75.9 wing|一定要平安无事啊……|Please be safe…|Только бы с вами всё было хорошо…
+
+identify 78.82 83.33
+78.82 awacs|我们收到了入侵者的识别信号。|We’ve identified the intruders.|Мы опознали противника.
+80.76 awacs|我们正在和 Estovakia 军队交战。|We’re fighting Estovakian forces.|Мы ведём бой с войсками Эстовакии.
+
+reaction 83.66 90.75
+83.66 wind|是 Estovakia 人？！|The Estovakians?!|Эстовакийцы?!
+86.2 av|他们的经济垮了这么多年，/看来终于决定动手抢了。|Their economy’s been in ruins for years./Guess they finally decided to take what they need.|Их экономика давно в руинах./Видимо, теперь решили брать силой.
+
+tanks 98.3 102.21
+98.3 army|敌军坦克已经登陆，正向我们逼近。/准备战斗！|Enemy tanks have landed and are heading our way./Prepare for battle!|Вражеские танки высадились и идут на нас./К бою!
+
+progress 105.02 109.56
+105.02 awacs|Estovakia 军的攻势已经减弱。/继续保持火力，伙计们。|The Estovakian threat is diminishing./Keep up the pressure.|Натиск эстовакийцев слабеет./Не сбавляйте темп.
+
+push 109.94 113.98
+109.94 wing|Garuda 1，我们就快成功了。/再加把劲！|Garuda 1, we’re almost there./Let’s give it one last push!|Гаруда 1, мы почти справились./Ещё немного!
+
+tired 117.72 122.05
+117.72 av|看来敌人开始疲惫了。/这就不行了，伙计？|Looks like they’re getting tired./Is that all you’ve got?|Похоже, они выдохлись./И это всё, на что вы способны?
+
+knock 126.16 135.36
+126.16 wind|这些混蛋以为可以随便闯进别人家，/连门都不用敲吗？|They think they can just walk into our house/without even knocking?!|Они думают, что могут вломиться в наш дом,/даже не постучав?!
+131.05 wing|难以置信。赶走他们之前，/得先教教他们什么叫礼貌。|Unbelievable. Let’s teach them some manners/before we kick them out.|Невероятно. Прежде чем вышвырнуть их,/научим их хорошим манерам.
+
+runway 139.1 143.25
+139.1 army|跑道被炸得稀烂！已经不能用了！|Our runway’s been bombed to pieces! It’s unusable!|Полоса разбомблена! Сесть невозможно!
+
+east 166.64 173.78
+166.64 dj|东区正发生激烈的地面战斗。|Heavy fighting is underway in the eastern district.|На востоке города идут ожесточённые бои.
+170.08 dj|请 Gracemeria 全体市民留在室内。|We urge all Gracemeria residents to stay indoors.|Просим всех жителей Грейсмерии оставаться дома.
+
+armor 174.62 179.28
+174.62 army|Grobda 坦克连，前进。/别让敌军空降坦克靠近。|Grobda Company, advance./Keep those airborne tanks away.|Рота «Гробда», вперёд./Не подпускайте десантные танки.
+
+tail 181.5 186.44
+181.5 awacs|Garuda 队，注意身后。/咬住敌机，把它们打下来。|Garuda Team, watch your six./Stay on them and shoot them down.|Группа «Гаруда», следите за хвостом./Преследуйте врага и сбивайте его.
+
+lock 203.98 205.58
+203.98 awacs|雷达已锁定。|Radar lock.|Есть захват.
+
+police 211.1 215.8
+211.1 police|旧城区西面已疏散完毕。/我会继续待命。|Evacuation of the western Old Town is complete./Standing by.|Эвакуация западной части старого города завершена./Остаюсь на связи.
+
+tracked 230.56 233.59
+230.56 wing|小心，敌人的雷达正在追踪你。|Watch out, they’re tracking you on radar.|Осторожно, тебя засекли на радаре.
+
+down 243.86 245.21
+243.86 awacs|敌机已被击落。|Enemy aircraft down.|Самолёт противника сбит.
+
+turning 248.02 256.26
+248.02 dj|太好了！我们的空军挡住了敌人。/继续保持！|That’s what I wanted to hear! Our air force/has stopped the enemy. Keep it up!|Отличные новости! Наши лётчики/остановили врага. Так держать!
+252.25 awacs|Estovakia 军的威胁已减弱。/把他们赶出 Emmeria！|The Estovakian threat has diminished./Drive them out of Emmeria!|Угроза со стороны Эстовакии ослабла./Вытесните их из Эммерии!
+
+missiles 270.5 272.79
+270.5 awacs|那是什么……导弹？！|What’s that… Missiles?!|Что это… Ракеты?!
+
+lost 280.04 283.77
+280.04 air|Number 3，你的无线电断了。/Number 3，你在哪儿？！|Number 3, your radio’s dead./Number 3, where are you?!|Number 3, у тебя пропала связь./Number 3, где ты?!
+
+blast 283.88 289.3
+283.88 av|多枚巡航导弹刚刚在空中爆炸！|Multiple cruise missiles just exploded in midair!|Несколько крылатых ракет взорвались в воздухе!
+286.95 av|我们一半的飞机都从雷达上消失了！|Half our planes just vanished from radar!|Половина наших самолётов исчезла с радаров!
+
+where 290.08 292.89
+290.08 wing|那到底是什么？从哪儿来的？|What the hell was that? Where did it come from?|Что это было? Откуда они взялись?
+
+inbound 293.86 296.02
+293.86 awacs|敌巡航导弹来袭！|Enemy cruise missiles incoming!|Приближаются крылатые ракеты!
+
+dodge 296.44 300.86
+296.44 wind|这些不是普通的巡航导弹……/想活命就赶紧闪避！|Those aren’t ordinary cruise missiles…/Dodge them if you want to live!|Это не обычные крылатые ракеты…/Хотите жить, уклоняйтесь!
+
+city 303.64 307.36
+303.64 wing|该死！我们的城市怎么办？/Gracemeria 怎么办？|Damn it! What about our city?/What about Gracemeria?|Чёрт! А как же наш город?/Что будет с Грейсмерией?
+
+friendly 318.86 321.98
+318.86 air|队长，别开火，是我！|Captain, don’t shoot! It’s me!|Командир, не стреляйте! Это я!
+
+strigon 328.98 334.82
+328.98 awacs|警报！敌增援部队已散开。/你不会想知道有多少架的。|Warning! Enemy reinforcements have spread out./You don’t want to know how many.|Внимание! Подкрепления врага рассредоточились./Лучше вам не знать, сколько их.
+
+attack 336.64 346.74
+336.64 toscha|我是 Strigon 12。目标确认，开始攻击。|Strigon 12. Target confirmed. Engaging.|Стригон 12. Цель подтверждаю. Атакую.
+340.64 voy|呼叫 Strigon 全机。/Gracemeria 很快就是我们的了。|All Strigon aircraft,/Gracemeria will soon be ours.|Всем самолётам «Стригона»./Скоро Грейсмерия будет нашей.
+345.8 two|收到。|Roger.|Принято.
+
+news 354.58 360.64
+354.58 dj|刚刚发生了大规模空中爆炸。|A massive explosion just occurred in midair.|В небе только что прогремел мощный взрыв.
+357.9 dj|目前尚无进一步消息。重复……|No further details are available. I repeat…|Подробностей пока нет. Повторяю…
+
+direction 361 364.07
+361 air|导弹从哪边过来？左边还是右边？|Which way are the missiles coming from? Left or right?|Откуда летят ракеты? Слева или справа?
+
+evacuate 364.89 375.06
+364.89 awacs|这里是 Ghost Eye，全机注意。|This is Ghost Eye. All planes, listen up.|Говорит Гост Ай. Всем бортам, внимание.
+366.8 awacs|防空司令部已下达疏散命令。|Air Defense Command has ordered an evacuation.|Командование ПВО отдало приказ об эвакуации.
+370.4 awacs|全机奉命放弃 Gracemeria。|You are ordered to abandon Gracemeria.|Всем приказано покинуть Грейсмерию.
+372.7 awacs|撤离这片空域，向西飞行。|Leave this airspace and head west.|Покиньте зону и летите на запад.
+
+protest 375.86 384.34
+375.86 wind|你疯了吗？我们不能服从这种命令！|Are you crazy? We can’t follow an order like that!|Вы с ума сошли? Мы не можем выполнить такой приказ!
+379.85 awacs|我们的部队损失惨重。/服从命令，向西撤退。|We’ve taken heavy losses./Our orders are to withdraw to the west.|Мы понесли тяжёлые потери./Приказано отступить на запад.
+
+regroup 384.66 398.25
+384.66 av|Avalanche 报告。我们无处可去了。|Avalanche here. We’ve got nowhere to go.|Это «Аваланш». Нам некуда отступать.
+387.5 awacs|听着！这只是暂时的。|Listen! This is only temporary.|Слушайте! Это лишь временная мера.
+390.4 awacs|我们先撤离，与各区残余部队会合，|First we withdraw and meet up/with the surviving units in each area.|Сначала отступим и соединимся/с уцелевшими частями в каждом районе.
+394.3 awacs|然后重整部队，发动反击。|Then we regroup and counterattack.|Затем перегруппируемся и нанесём ответный удар.
+
+comply 398.28 402.5
+398.28 awacs|我们不能失去你们。执行命令。|We can’t afford to lose you. Follow your orders.|Мы не можем вас потерять. Выполняйте приказ.
+
+leave 403.54 407.44
+403.54 wing|Garuda 2 呼叫 Garuda 1。/我们得准备离开了。|Garuda 2 to Garuda 1./We need to get out of here.|Гаруда 2 вызывает Гаруду 1./Пора уходить.
+
+west 411.24 417.4
+411.24 awacs|Garuda 队，你们正在脱离交战区。/继续向西飞，离开这片空域。|Garuda Team, you’re leaving the combat zone./Keep heading west and clear the area.|Группа «Гаруда», вы выходите из боя./Продолжайте лететь на запад и покиньте зону.
+
+enemy 420.2 428.04
+420.2 toscha|目标已摧毁。|Target destroyed.|Цель уничтожена.
+422.6 voy|就是这样，Toscha，干得不错。|That’s it, Toscha. Looking good.|Вот так, Тоша. Неплохо.
+425.1 voy|我们对 Emmeria 进行了地毯式轰炸。|We’ve carpet-bombed Emmeria.|Мы нанесли по Эммерии массированный удар.
+
+pursuit 430.3 432.16
+430.3 air|我甩不掉他！|I can’t shake him!|Не могу его сбросить!
+
+radar 434.06 436.5
+434.06 wing|注意，敌方雷达正在追踪你！|Watch out! They’re tracking you on radar!|Внимание! Тебя засекли на радаре!
+
+warning 458.54 460.58
+458.54 air|Talisman，导弹！导弹！|Talisman! Missile! Missile!|Талисман! Ракета! Ракета!
+
+hit 461.34 463.9
+461.34 air|我中弹了！飞机着火了！|I’m hit! My plane’s on fire!|Меня подбили! Самолёт горит!
+
+confused 464.62 467.16
+464.62 air|导弹警报？！哪儿来的导弹？！|Missile alert?! Where’s it coming from?!|Ракетная тревога?! Откуда ракета?!
+
+captain 469.16 472.58
+469.16 toscha|队长一直都这么厉害。|The captain’s always been that good.|Командир всегда был на высоте.
+
+clear 478.86 483.07
+478.86 awacs|Garuda 队，你们即将离开战斗区域。|Garuda Team, you’re leaving the combat zone.|Группа «Гаруда», вы покидаете зону боевых действий.
+
+promise 483.4 488.18
+483.4 wing|我保证，我们会回来的。/只要一小会儿。|We’ll be back. Just a little while longer.|Мы вернёмся. Осталось совсем немного.
+487 wing|我保证。|I promise.|Обещаю.

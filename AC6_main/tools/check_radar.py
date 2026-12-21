@@ -72,7 +72,8 @@ do
         s.radar=mode
         d.begin() AC6Radar.hud(p) d.finish()
         local white,green=0,0
-        local map=active(mode==1 and "hud_r_scope" or mode==2 and "hud_r_sheet9" or "hud_r_overview")
+        local map=active(mode==1 and "hud_r_scope_wide" or mode==2 and "hud_r_sheet9" or "hud_r_overview")
+        assert(map)
         for _,o in pairs(controls) do
             if o.show and o.file and o.file:find("/hud_r_missile") then
                 local c=o.color
@@ -82,7 +83,7 @@ do
                 assert(o.pos.x+o.size.x<=map.pos.x+map.size.x and o.pos.y+o.size.y<=map.pos.y+map.size.y)
             end
         end
-        assert(white==2 and green==#s.enemyMissiles)
+        assert(white==2 and green==(mode==1 and 0 or #s.enemyMissiles))
     end
     for mode=1,3 do render(mode) end
     s.tick=s.tick+a.duration/2 AC6Mission.updateMissiles(s)

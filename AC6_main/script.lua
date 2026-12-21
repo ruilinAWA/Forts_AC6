@@ -30,6 +30,8 @@ dofile(path.."/scripts/hangar_catalog.lua")
 dofile(path.."/scripts/hangar.lua")
 dofile(path.."/scripts/menu.lua")
 dofile(path.."/scripts/debrief.lua")
+dofile(path.."/scripts/radio_clips.lua")
+dofile(path.."/scripts/radio.lua")
 dofile(path.."/scripts/console.lua")
 local ending=AC6Debrief
 local console,preview
@@ -71,7 +73,9 @@ end
 local interpolation
 -- OnKey owns raw flight input. Suppress Forts' named actions as well,
 -- including alternate bindings that bypass the original hotkeys.
-local fortActions={"Delete","DeleteNode","DeleteDevice","CycleView","RepairArea",
+-- Native debug replay can freeze OnUpdate while the world inspector still
+-- renders. Block its binding without consuming the flight modifiers.
+local fortActions={"ToggleDebugMode","Delete","DeleteNode","DeleteDevice","CycleView","RepairArea",
     "PanUp","PanLeft","PanDown","PanRight","FireWeapon","FireWeaponCycle",
     "ToggleExpandedHud","NextReadyWeapon","NextMaterialType","NextDeviceType",
     "NextTechType","NextWeaponType","ActivateCommander","UpgradeDevice","ToggleGrid"}
@@ -133,7 +137,7 @@ local function action(command)
     keys={}
     previousTime=nil
     local failed=crash.active or ending.phase=="timeout"
-    if command~="resume" then ending.reset() end
+    if command~="resume" then ending.reset() AC6Radio.reset() AC6Music.weaponState(nil) end
     crash.stop()
     if command=="complete" then
         if coop.active then coop.send(keys,"exit") end
@@ -237,6 +241,7 @@ local function update(callbackTime)
     end
     local dt=math.max(0,math.min(.1,delta))
     local overlay=menu.page=="pause"
+    AC6Music.pauseFlight(paused or menu.paused==true)
     if ending.battle and not ending.phase then
         local mute=paused or menu.paused==true
         if mute~=ending.paused then
@@ -334,6 +339,7 @@ local function update(callbackTime)
     end
     if painted==1 or painted==4 then draw.resize() end
     draw.begin()
+    local hudTime=(paused or overlay) and 0 or lookTime
     if not overlay then camera.look(keys,lookTime) end
     lookTime=0
     local view=camera.external and 1 or mode
@@ -351,8 +357,14 @@ local function update(callbackTime)
     end
     camera.hud(p,cam,view)
     weapons.hud(p,cam)
-    AC6Radar.hud(p,cam.alert)
-    if not overlay then ending.hud(p) end
+    AC6Radar.hud(p,cam.alert,cam.scopeLevel,hudTime)
+    if not overlay then
+        ending.hud(p)
+        if not paused then
+            AC6Music.weaponState(p.weapons,cam.missileLevel,p.incoming)
+            AC6Radio.hud(p,cam)
+        end
+    end
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
     if overlay then menu.overlay(p,dt) end
     local total=draw.finish()
@@ -409,6 +421,7 @@ end
 local function stop()
     if console and console.open then console.close() end
     console,preview,AC6Console=nil,nil,nil
+    AC6Radio.reset()
     ending.reset()
     capture(false)
     enabled,closeMenu=false,false

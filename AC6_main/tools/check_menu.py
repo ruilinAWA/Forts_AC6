@@ -1,6 +1,5 @@
 """Exercise actual menu input, stream routing and both impact sequences."""
 from pathlib import Path
-import os
 import sys,os,subprocess
 base=Path('tools/check.py').read_text().split('tex={}')[0]
 base=base.replace('AC6Menu.home=function() AC6Music.startMatch() end','')
@@ -212,7 +211,7 @@ tap('enter','enter')
 assert(M.standby and image('formation') and current:find('music/31.mp3'))
 tap('down','tab') assert(M.standby and H.slot==1)
 click(1450,1005) run(12)
-assert(not M.page and pilot.weapons.mode==2 and pilot.weapons.racks[2].ammo==40)
+assert(not M.page and pilot.weapons.mode==1 and pilot.weapons.racks[2].ammo==40)
 assert(current:find('music/1.mp3'))
 assert(pilot.weapons.friends[pilot.weapons.wingman].model=='f16')
 local terrain=AC6Bay.isLand
@@ -246,7 +245,7 @@ GetMousePos=nil
 assert(AC6Sortie.saved.restart)
 tap('enter') assert(M.page=='brief' and M.free)
 tap('space','enter','enter','enter','enter','enter','enter')
-assert(not M.page and not AC6Sortie.saved and pilot.damage==0 and pilot.weapons.mode==2)
+assert(not M.page and not AC6Sortie.saved and pilot.damage==0 and pilot.weapons.mode==1)
 OnExit() assert(not locked and not current and not next(controls))
 for k,c in pairs(controls) do assert(false,k) end
 function textures()

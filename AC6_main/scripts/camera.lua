@@ -84,7 +84,7 @@ end
 
 local normal,light,shadow=Colour(101,255,165,242),Colour(134,255,183,234),Colour(10,52,53,170)
 local redShadow=Colour(71,18,22,170)
-local mint,pale,shade,alert
+local mint,pale,shade,alert,missileThreat
 local function mark(kind,x,y,w,h,z,tint)
     if alert then kind=D.red[kind] or kind end
     D.sprite(kind,round(x-w*.5),round(y-h*.5),round(w),round(h),z,tint)
@@ -109,7 +109,7 @@ local function status(p)
     local k=min(D.h/1080,D.w/1580)
     local x,y=D.w*.5,D.h*.702
     local stall=not p.easyFlight and (p.speed<F.spec.stall or F.altitude(p.y,p)>=F.spec.warning)
-    if alert then
+    if missileThreat then
         mark(missileAlert,x,D.h*.332,270*k,40*k,-69,original)
     elseif (not p.easyFlight and p.speed<F.spec.caution) or (p.incoming and p.weapons.tick<=p.incoming) then
         mark(caution,x,D.h*.332,156*k,40*k,-69,original)
@@ -216,18 +216,11 @@ local function instruments(p,mode,x,y,orbit)
 end
 -- The short pre-launch tracking timer only triggers CAUTION. Use live
 -- missiles for the red HUD, including overlapping shots in a shared room.
-local function threatened(p)
-    local shots=p.weapons and p.weapons.airMissiles
-    if not shots then return false end
-    for i=1,#shots do
-        local a=shots[i]
-        if a.player and not a.ally and a.target==(p.client or 0) and a.sortie==p.sortie then return true end
-    end
-    return false
-end
 function C.hud(p,cam,mode)
-    alert=threatened(p)
-    cam.alert=alert
+    cam.scopeLevel,cam.missileLevel=AC6Radar.threat(p)
+    missileThreat=cam.missileLevel~=nil
+    alert=missileThreat or AC6Finale.insideWarning(p.weapons and p.weapons.finale,p.x,p.z)
+    cam.alert,cam.missileAlert=alert,missileThreat
     if alert then mint,pale,shade=D.warningInk,D.warningInk,redShadow
     else mint,pale,shade=normal,light,shadow end
     local x,y=D.cx,D.cy

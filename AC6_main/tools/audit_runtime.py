@@ -133,14 +133,22 @@ unused_slots = {6, 7, 69, 213, 214, 215, 216, 217}
 used = {Path(f).as_posix() for index,f in atlas.items() if index not in unused_slots}
 used.update(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', Path('script.lua').read_text(encoding='utf8')))
 used.update(['mod.lua','displayname.lua','script.lua'])
-used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4','fx_mssl','fx_xma4'])
+used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4'])
+used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
 used.update('media/menu/m01/'+clip+'.ogv' for clip in ('report','deploy','orbit','outro'))
 used.add('media/menu/m01/screen.png')
 # Future achievement calls also use the available state when the aircraft isn't owned.
 used.update('media/menu/hangar_ui/paint_'+state+'.png' for state in ('owned','available','locked'))
-assert len([p for p in used if p.startswith('scripts/')])==32
+assert len([p for p in used if p.startswith('scripts/')])==34
 used.update('media/console/g%d.png'%n for n in range(33,127))
+from radio_motion import takes
+for key,(_,_,count) in takes.items():
+    used.update(f'media/radio/motion/{key}{i}.png' for i in range(1,count+1))
+for name,clip in lua.globals().AC6RadioClips.items():
+    used.add(f'media/radio/{name}.mp3')
+    for i in range(1,len(clip)+1):
+        used.update(f'media/radio/{lang}_{clip[i][2]}.png' for lang in ('zh','en','ru'))
 finale = {'grid','fail','zone','strigon','update','clear','nimbus_surface'}
 finale.update('nimbus'+str(i) for i in range(7))
 finale.update('ember'+str(i) for i in range(24))
@@ -166,7 +174,7 @@ for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/finale','media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+    for key in ['media/radio','media/finale','media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'

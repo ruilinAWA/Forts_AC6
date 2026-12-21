@@ -20,10 +20,10 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
-    if '--lines' in sys.argv and not (name in ('scope','mission','overview','ring','charge','cover','attack','standby') or name.startswith(('op','sheet','withdraw'))):return
+    if '--lines' in sys.argv and not (name in ('mission','overview','ring','charge','cover','attack','standby') or name.startswith(('scope','op','sheet','withdraw'))):return
     if '--overview' in sys.argv and name!='overview':return
     if alert:
-        if name not in ('scope','destroyed','mission','op1','op2','op3','op4'):return
+        if not name.startswith('scope') and name not in ('destroyed','mission','op1','op2','op3','op4'):return
         name='alert_'+name
     im.save(out/('hud_r_'+name+'.png'),optimize=True)
 def coords(*a):
@@ -36,13 +36,20 @@ def text(x,y,s,size,c=green,anchor='lm',shadow=True):
 def disk(x,y,r,fill,stroke,w=1.3):
     d.ellipse(coords(x-r,y-r,x+r,y+r),fill,stroke,round(w*S))
 
-start(288,288)
-rect(0,0,288,288,(1,12,16,163),edge,.85)
-disk(144,144,138,None,dim,.8)
-disk(144,144,52,None,dim,.8)
-for ends in [(144,0,144,288),(0,144,288,144),(37,0,144,144),(144,144,251,0)]:
-    d.line(coords(*ends),dim,2)
-save('scope')
+for name,radius in [('scope_near',600),('scope',1600),('scope_wide',4800)]:
+    start(288,288)
+    rect(0,0,288,288,(1,12,16,163),edge,.85)
+    for metres in (600,1600,4800):
+        if metres<=radius:
+            disk(144,144,round(138*metres/radius),None,dim,.8)
+    for ends in [(144,0,144,288),(0,144,288,144),(37,0,144,144),(144,144,251,0)]:
+        d.line(coords(*ends),dim,2)
+    save(name)
+if not alert and '--overview' not in sys.argv:
+    start(92,92)
+    disk(46,46,45.8,None,white,.8)
+    save('range')
+if '--scopes' in sys.argv: sys.exit()
 for i,name in enumerate(('ALL','A  WEST','B  NORTH','C  EAST','D  BAY')):
     start(288,28)
     rect(0,0,288,28,(2,28,28,180),edge,.8)

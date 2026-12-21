@@ -182,7 +182,7 @@ end
 -- Only the M01 reinforcements carry a bit. Screen geometry is sampled
 -- by the owning client, while terrain and expiry use simulation ticks.
 function W.sightMask(s,c)
-    if not c or not s.finale or s.finale.time<7200 then return 0 end
+    if not c or not s.finale or not s.finale.strigonAt then return 0 end
     local mask=0
     for _,o in ipairs(s.targets) do
         if o.stealthBit and o.health>0 then
@@ -194,7 +194,7 @@ function W.sightMask(s,c)
 end
 W.trackTicks=600
 local function trackContacts(s,p)
-    if not s.finale or s.finale.time<7200 then return end
+    if not s.finale or not s.finale.strigonAt then return end
     local mask=s.network and (s.sightMask or 0) or W.sightMask(s,s.camera or p)
     for _,o in ipairs(s.targets) do
         if o.stealthBit and o.health>0 then

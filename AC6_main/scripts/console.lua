@@ -142,7 +142,7 @@ function AC6CreateConsole()
             p.trackX,p.trackY,p.trackZ=nil,nil,nil
         end
         if n>=4 then
-            f.time=7199
+            f.time=F.strigonTick-1
             F.step(s,p)
         end
         if n>=5 then

@@ -58,8 +58,9 @@ end
 g.shots={a}
 p.x,p.y,p.z,p.heading=a.x,a.y,a.z,0
 for m=1,3 do
-    assert(frame(m,a.at-F.warningTicks-1) and not active('finale/zone'))
-    assert(frame(m,a.at-F.warningTicks) and active('finale/zone'))
+    -- Early tracks are several kilometres outside the heading-up scope.
+    assert((frame(m,a.at-F.warningTicks-1)~=nil)==(m~=1) and not active('finale/zone'))
+    assert((frame(m,a.at-F.warningTicks)~=nil)==(m~=1) and active('finale/zone'))
     local diameter=active('finale/zone').size.x
     assert(frame(m,a.at-60) and active('finale/zone').size.x>=diameter)
     if m==1 then assert(active('finale/zone').size.x>diameter) end
@@ -67,10 +68,14 @@ for m=1,3 do
 end
 assert(frame(1,a.at-100)>frame(1,a.at-10))
 frame(1,a.at+1)
-assert(math.abs(active('finale/zone').size.x-2*F.radius*288*D.h/(4000*1080))<=1)
+assert(active('hud_r_scope_wide'))
+assert(math.abs(active('finale/zone').size.x-2*F.radius*288*D.h/(9600*1080))<=1)
 g.shots=group
 local _,shots,zones=frame(1,a.at-1)
 assert(shots==6 and zones==1)
+local _,all=frame(3,a.at-1)
+assert(all==6)
+frame(1,a.at-1)
 local left=active('finale/zone').pos.x
 local _,last,markers=frame(1,group[6].at)
 assert(last==0 and markers==1 and active('finale/zone').pos.x>left)
@@ -147,8 +152,10 @@ assert(math.abs(r.x-l.x-2550)<.01 and r.at-l.at==33)
 assert(l.x<lead.x-1000 and r.x>lead.x+1000)
 p.x,p.y,p.z=(l.x+r.x)/2,l.y,l.z
 local _,incoming,circles=frame(1,l.at-1)
-assert(incoming==12 and circles==2)
+assert(incoming==11 and circles==2,incoming)
 snapshot('nimbus_pair')
+local _,all,markers=frame(3,l.at-1)
+assert(all==12 and markers==2)
 local function place(o,b)
     o.x,o.y,o.z=b.x,b.y,b.z
     o.damage,o.weapons.missileDamage=0,10

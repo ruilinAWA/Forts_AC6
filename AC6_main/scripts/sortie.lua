@@ -14,7 +14,9 @@ function R.clear()
     R.save,R.saved=nil,nil
 end
 function R.final(s)
-    return s.wave==2 and s.remaining==0 and s.awaitingRetreat
+    -- nextWave sets no additional objectives on the slow route. Practice
+    -- also starts with zero remaining, but never has mission objectives.
+    return s.objectives>0 and s.remaining==0 and s.awaitingRetreat
 end
 function R.start()
     R.clear()
@@ -24,7 +26,7 @@ end
 local function snapshot(p,view)
     return {pilot=copy(p),view=view,kills=AC6Menu.stats[3]}
 end
--- No spawn/reveal/wave saves. Only the transition to retreat after wave 2.
+-- Save only at the transition to retreat, on either route.
 function R.advance(p,view)
     if not R.save and R.final(p.weapons) then R.save=snapshot(p,view) end
 end

@@ -203,8 +203,12 @@ function M.deploy(p,s,previous,shared)
 end
 
 local reinforcements={"f18","rafale"}
+-- Decide once, when the last of the original twelve TGT goes down.
+-- The shared battlefield clock excludes menus and pauses in solo play.
+M.reinforcementSeconds=240
 function M.nextWave(p,s)
     if not s.wave or not reinforcements[s.wave+1] then return false end
+    if s.wave==0 and s.tick>M.reinforcementSeconds*120 then return false end
     -- A friendly AI can finish an objective while all pilots are rejoining.
     p=p or {x=M.centreX,z=M.centreZ}
     s.wave=s.wave+1

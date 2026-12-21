@@ -50,17 +50,78 @@ local function valid(id)
     return type(id)=="number" and id>=0
 end
 
+-- Radio is independent of both weapon switches and Nimbus effects.
+-- Only adjust a music stream whose original gain we control.
+local radio,radioPaused
+local function musicLevel()
+    return S.musicVolume*.01*(radio and gain()>0 and .62 or 1)
+end
+local function mixRadio()
+    if valid(channel) and S.musicMode==1 and AdjustStreamVolume then
+        pcall(AdjustStreamVolume,channel,radio and .14 or .45,musicLevel())
+    end
+end
+function music.radio(name)
+    local previous=radio
+    radio,radioPaused=nil,false
+    if previous and StopStream then pcall(StopStream,previous) end
+    if name and StartStream and gain()>0 then
+        local ok,id=pcall(StartStream,path.."/media/radio/"..name..".mp3",gain())
+        if ok and valid(id) then radio=id end
+    end
+    if previous or radio then mixRadio() end
+end
+function music.pauseRadio(paused)
+    if radio and radioPaused~=paused and PauseStream then
+        radioPaused=paused
+        pcall(PauseStream,radio,paused,0)
+    end
+end
+
 -- One short stream per station so paired shots and salvos can overlap.
 local effects={}
-local launches={path.."/media/fx_mssl.mp3",path.."/media/fx_xma4.mp3"}
-function music.launch(mode,station)
-    if not StartStream or gain()==0 then return end
-    local k=(mode-1)*2+station
+local weaponRoot=path.."/media/weapons/"
+local levels={.76,.76,.55,.55,.55,.55,.85,1,1}
+local function effect(k,file)
     local old=effects[k]
     effects[k]=nil
     if old and StopStream then pcall(StopStream,old) end
-    local ok,id=pcall(StartStream,launches[mode],gain()*(mode==1 and .76 or .55))
+    if not file or not StartStream or gain()==0 then return end
+    local ok,id=pcall(StartStream,weaponRoot..file,gain()*levels[k])
     if ok and valid(id) then effects[k]=id end
+end
+function music.launch(mode,station)
+    effect((mode-1)*2+station,mode==1 and "mssl.mp3" or "xma4.mp3")
+end
+-- Only the locally rendered pilot owns the sustained streams. The
+-- gun timer is refreshed on an actual shot, including a buffered tap.
+local function sustain(slot,file,on)
+    if on and gain()>0 then
+        if not effects[slot] then effect(slot,file) end
+    elseif effects[slot] then effect(slot,nil) end
+end
+local inbound={"inbound1.mp3","inbound2.mp3","inbound3.mp3"}
+local warning
+function music.weaponState(s,missileLevel,trackedUntil)
+    local active=s and not (s.finale and s.finale.phase=="egress")
+    sustain(7,"gun.mp3",active and s.gun>0)
+    sustain(8,"lock.mp3",active and s.selected and s.selected.locked and s.racks[s.mode].ammo>0)
+    -- Slot 8 is our seeker. Slot 9 is the receiver, with inbound priority.
+    local file=active and (inbound[missileLevel] or (trackedUntil and trackedUntil>=s.tick and "tracked.mp3"))
+    if warning~=file then
+        if effects[9] then effect(9,nil) end
+        warning=file
+    end
+    sustain(9,file,file)
+end
+local flightPaused=false
+function music.pauseFlight(paused)
+    music.pauseRadio(paused)
+    if flightPaused==paused then return end
+    flightPaused=paused
+    if PauseStream then
+        for _,id in pairs(effects) do pcall(PauseStream,id,paused,0) end
+    elseif paused then music.weaponState(nil) end
 end
 local function stopChannel()
     local old=channel
@@ -68,6 +129,8 @@ local function stopChannel()
     if valid(old) and StopStream then pcall(StopStream,old) end
 end
 function music.stop()
+    flightPaused=false
+    warning=nil
     local oldEffects=effects
     effects={}
     if StopStream then
@@ -76,6 +139,7 @@ function music.stop()
     stopCue()
     stopMissionFx()
     stopChannel()
+    music.radio(nil)
 end
 
 function music.play(name,loop)
@@ -94,7 +158,7 @@ function music.play(name,loop)
     -- Independent playback avoids the native music bus. Repeat via
     -- OnStreamComplete. Linked playback uses the native music fader.
     if S.musicMode==1 and StartStream then
-        ok,id=pcall(StartStream,file,S.musicVolume*.01)
+        ok,id=pcall(StartStream,file,musicLevel())
     elseif StartMusic then ok,id=pcall(StartMusic,file,loop,false)
     elseif StartStream then ok,id=pcall(StartStream,file,1.0) end
     if not ok or not valid(id) then
@@ -129,21 +193,25 @@ function music.apply(field)
     if field=="musicMode" or field=="musicVolume" then
         if not valid(channel) then return end
         if field=="musicVolume" and AdjustStreamVolume then
-            pcall(AdjustStreamVolume,channel,.04,S.musicVolume*.01)
+            pcall(AdjustStreamVolume,channel,.04,musicLevel())
         else
             local name,loop=key,repeatTrack
             stopChannel()
             music.play(name,loop)
         end
     elseif AdjustStreamVolume then
+        if radio then
+            pcall(AdjustStreamVolume,radio,.04,gain())
+            mixRadio()
+        end
         if valid(cue) then pcall(AdjustStreamVolume,cue,.04,cueLevel*gain()) end
         if valid(missionFx) then pcall(AdjustStreamVolume,missionFx,.04,gain()) end
         for slot,id in pairs(effects) do
-            pcall(AdjustStreamVolume,id,.04,(slot<=2 and .76 or .55)*gain())
+            pcall(AdjustStreamVolume,id,.04,levels[slot]*gain())
         end
     end
 end
-function music.playing() return valid(channel) or valid(cue) or valid(missionFx) end
+function music.playing() return valid(channel) or valid(cue) or valid(missionFx) or valid(radio) end
 -- Narration replaces the last sentence only. The background score runs
 -- independently on the music channel, even during rapid manual advances.
 local function dialogue(folder,index)
@@ -164,6 +232,7 @@ function music.missionEffect(name)
     if ok and valid(id) then missionFx=id end
 end
 function music.pauseBrief(paused)
+    music.pauseFlight(paused)
     if not PauseStream then return end
     if valid(channel) then pcall(PauseStream,channel,paused,0) end
     if valid(cue) then pcall(PauseStream,cue,paused,0) end
@@ -177,6 +246,11 @@ end
 
 -- Some Forts builds finish individual files even in a looping series.
 function music.complete(id,fromReplay)
+    if radio and id==radio then
+        radio=nil
+        mixRadio()
+        return
+    end
     for k,fx in pairs(effects) do
         if id==fx then effects[k]=nil return end
     end

@@ -314,7 +314,7 @@ function M.key(name)
         if name=="b" or name=="mouseright" or name=="backspace" then
             M.standby=false
         elseif name=="enter" or name=="space" then
-            if not continuing then M.weapon=2 end
+            if not continuing then M.weapon=1 end
             return continuing and "continue" or "deploy"
         end
         return

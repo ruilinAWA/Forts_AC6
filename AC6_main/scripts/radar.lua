@@ -4,13 +4,17 @@ local R={}
 local min,max,floor,abs=math.min,math.max,math.floor,math.abs
 local function round(x) return floor(x+.5) end
 local function tex(n) return D.texture("hud_r_"..n) end
-local scope,overview,mission=tex("scope"),tex("overview"),tex("mission")
+-- The old close-up artwork has no inner rings, so it also serves as
+-- the stationary frame while the range marks move between scales.
+local frame,medium,wide,rangeMark=tex("scope_near"),tex("scope"),tex("scope_wide"),tex("range")
+local urgentRange,mediumRange,wideRange=600,1600,4800
+local overview,mission=tex("overview"),tex("mission")
 local ring,charge,header=tex("ring"),tex("charge"),tex("destroyed")
 local wing={standby=tex("standby"),attack=tex("attack"),cover=tex("cover")}
 local operations={[0]=mission}
 for i=1,#AC6Orders.sectors do operations[i]=tex("op"..i) end
 for _,id in pairs(operations) do D.warningSkin(id) end
-D.warningSkin(scope)
+for _,id in ipairs({frame,medium,wide}) do D.warningSkin(id) end
 D.warningSkin(header)
 local support={attack=tex("all_attack"),cover=tex("all_cover")}
 local request={attack=tex("ask_attack"),cover=tex("ask_cover")}
@@ -45,12 +49,50 @@ local function sheet(pos,index,lo,hi)
     if index and abs(pos-index*18000)<10000 then return index end
     return min(hi,max(lo,round(pos/18000)))
 end
-local function contact(o,x,y,size,scale,ox,oz,sa,ca,k,ally,selected,overviewMode,s)
+local function tracked(o,s)
+    return not o.stealthBit or (o.lastSeen and s.tick-o.lastSeen<AC6Weapons.trackTicks)
+end
+-- The receiver still has three urgency levels. The map stops at level 2.
+function R.threat(p)
+    local s=p.weapons
+    if not s then return 3 end
+    local zoom,tone=3,nil
+    for _,a in ipairs(s.airMissiles) do
+        if a.player and not a.ally and a.target==(p.client or 0) and a.sortie==p.sortie then
+            local x,z=a.x-p.x,a.z-p.z
+            local d2=x*x+z*z
+            if d2<=urgentRange^2 then return 2,1 end
+            if d2<=mediumRange^2 then zoom=2 end
+            tone=min(tone or 3,zoom)
+        end
+    end
+    if zoom==3 then
+        for _,o in ipairs(s.targets) do
+            if o.health>0 and o.kind=="air" and (not o.unmarked or o.flight) and tracked(o,s)
+                and (o.x-p.x)^2+(o.z-p.z)^2<=mediumRange^2 then
+                zoom=2
+                break
+            end
+        end
+    end
+    return zoom,tone
+end
+-- Test the rotating square before pinning a marker to its nearest edge.
+local function project(map,o)
+    local u,v=o.x-map.ox,o.z-map.oz
+    local dx,dy=(u*map.ca-v*map.sa)*map.scale,-(v*map.ca+u*map.sa)*map.scale
+    local extent=max(abs(dx),abs(dy))
+    if extent<=map.limit then return dx,dy,extent end
+end
+local function contact(map,o,k,ally,selected,overviewMode,s)
+    local dx,dy,extent=project(map,o)
+    if not dx then return end
+    local x,y,ca,sa=map.cx,map.cy,map.ca,map.sa
     local red=o.required and AC6Weapons.targetColor(o)
     local ink=ally and blue or red or enemy
     local outline,bar=ally and blue or green,white
     if o.stealthBit then
-        if not o.lastSeen or s.tick-o.lastSeen>=AC6Weapons.trackTicks then return end
+        if not tracked(o,s) then return end
         local age=s.tick-o.lastSeen
         if age>0 then
             local a=max(1,round(255*(1-age/AC6Weapons.trackTicks)))
@@ -58,10 +100,7 @@ local function contact(o,x,y,size,scale,ox,oz,sa,ca,k,ally,selected,overviewMode
         end
     end
     local op=s and s.operation
-    local u,v=o.x-ox,o.z-oz
-    local dx,dy=(u*ca-v*sa)*scale,-(v*ca+u*sa)*scale
-    local radius=size*.5-8*k
-    local extent=max(abs(dx),abs(dy))
+    local radius=map.side*.5-8*k
     if extent>radius then
         local q=radius/extent
         draw(1,x+dx*q-4*k,y+dy*q-3*k,8*k,6*k,ink)
@@ -86,10 +125,11 @@ end
 
 -- Rotate both the position and course into the same frame as contacts.
 -- Keep the whole rectangle inside the scope even for out-of-range shots.
-local function missile(a,vx,vz,c,cx,cy,side,scale,ox,oz,sa,ca,size)
-    local u,v=a.x-ox,a.z-oz
-    local dx,dy=(u*ca-v*sa)*scale,-(v*ca+u*sa)*scale
-    local q=min(1,(side-size-2)*.5/max(1,abs(dx),abs(dy)))
+local function missile(map,a,vx,vz,c,size)
+    local dx,dy,extent=project(map,a)
+    if not dx then return end
+    local cx,cy,ca,sa=map.cx,map.cy,map.ca,map.sa
+    local q=min(1,(map.side-size-2)*.5/max(1,extent))
     local angle=math.atan2(vx*ca-vz*sa,vz*ca+vx*sa)
     draw(missiles[round(angle*18/math.pi)%18],cx+dx*q-size*.5,cy+dy*q-size*.5,size,size,c)
 end
@@ -181,9 +221,49 @@ local function withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
         end
     end
 end
-local function plot(p,x,y,k,mode,side,paused,alert)
+-- Local display state only. Integrate a critically damped zoom in screen
+-- scale, retaining velocity if a threat turns back across the threshold.
+local owner,sortie,blend,velocity,hold
+local zoomOutDelay=2
+local function ease(goal,dt)
+    if dt<=0 or (blend==goal and velocity==0) then return end
+    local rate=10
+    local delta=blend-goal
+    local v=velocity+rate*delta
+    local decay=math.exp(-rate*dt)
+    blend=goal+(delta+v*dt)*decay
+    velocity=(velocity-rate*v*dt)*decay
+    if abs(blend-goal)<.003 and abs(velocity)<.03 then blend,velocity=goal,0 end
+end
+local function scope(p,zoom,dt)
+    local goal=zoom==2 and 1 or 0
+    if owner~=p.weapons or sortie~=p.sortie or not dt then
+        owner,sortie,blend,velocity=p.weapons,p.sortie,goal,0
+        hold=goal*zoomOutDelay
+    elseif dt>0 then
+        -- Only zoom out after two uninterrupted seconds clear of threats.
+        -- A brief crossing must not reverse an in-progress zoom in.
+        if zoom==2 then hold=zoomOutDelay end
+        local nearTime=zoom==2 and dt or min(hold,dt)
+        if zoom~=2 then hold=hold-nearTime end
+        ease(1,nearTime)
+        ease(0,dt-nearTime)
+    end
+    if blend==0 then return 2*wideRange,wide end
+    if blend==1 then return 2*mediumRange,medium end
+    return 2*wideRange/(1+blend*(wideRange/mediumRange-1)),frame
+end
+local function rangeCircle(cx,cy,side,span,metres,alert,opacity)
+    local radius=276*metres/span
+    local size=side*radius/138
+    local alpha=round(min(255,(alert and 154 or 136)*46/radius)*opacity)
+    if alpha<=0 then return end
+    local ink=alert and Colour(252,87,69,alpha) or Colour(84,229,116,alpha)
+    D.sprite(rangeMark,cx-size*.5,cy-size*.5,size,size,-70,ink)
+end
+local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     local s=p.weapons
-    local ox,oz,ca,sa,span,chart=p.x,p.z,1,0,4000,scope
+    local ox,oz,ca,sa=p.x,p.z,1,0
     local heading=math.rad(p.heading or 0)
     if mode==1 then
         ca,sa=math.cos(heading),math.sin(heading)
@@ -200,7 +280,15 @@ local function plot(p,x,y,k,mode,side,paused,alert)
     end
     local scale=side/span
     local cx,cy=x+side*.5,y-side*.5
+    -- Keep a 200 m fringe at every zoom. Charts retain all tracks.
+    local map={cx=cx,cy=cy,ox=ox,oz=oz,ca=ca,sa=sa,scale=scale,side=side,
+        limit=mode==1 and side*.5+200*scale or math.huge}
     draw(alert and D.red[chart] or chart,x,y-side,side,side)
+    if chart==frame then
+        rangeCircle(cx,cy,side,span,urgentRange,alert,1)
+        -- Fade the moving ring as it meets the fixed perimeter.
+        rangeCircle(cx,cy,side,span,mediumRange,alert,min(1,(1-blend)*10))
+    end
     if alert and mode~=1 then
         warningFrame(x,y-side,side,1)
     end
@@ -211,23 +299,23 @@ local function plot(p,x,y,k,mode,side,paused,alert)
     local marker=k*(mode==1 and 1 or mode==2 and 1.12 or .58)
     for _,o in ipairs(s.friends) do
         if (o.health or 1)>0 then
-            contact(o,cx,cy,side,scale,ox,oz,sa,ca,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s)
+            contact(map,o,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s)
         end
     end
     for _,o in ipairs(s.targets) do
         if o.health>0 and o~=s.selected and (not o.unmarked or o.flight) then
-            contact(o,cx,cy,side,scale,ox,oz,sa,ca,marker,false,false,mode==3,s)
+            contact(map,o,marker,false,false,mode==3,s)
         end
     end
     if s.selected and s.selected.health>0 then
-        contact(s.selected,cx,cy,side,scale,ox,oz,sa,ca,marker,false,true,mode==3,s)
+        contact(map,s.selected,marker,false,true,mode==3,s)
     end
     if p.squad then
         for _,mate in ipairs(p.squad) do
-            contact(mate,cx,cy,side,scale,ox,oz,sa,ca,marker*1.25,true,false)
+            contact(map,mate,marker*1.25,true,false)
             for _,a in ipairs(mate.weapons.shots) do
                 if a.kind~=0 then
-                    missile(a,a.fx,a.fz,blue,cx,cy,side,scale,ox,oz,sa,ca,max(10,14*k))
+                    missile(map,a,a.fx,a.fz,blue,max(10,14*k))
                 end
             end
         end
@@ -242,14 +330,14 @@ local function plot(p,x,y,k,mode,side,paused,alert)
     local sizeMissile=max(10,(mode==3 and 13 or 17)*k)
     for _,a in ipairs(s.shots) do
         if a.kind~=0 then
-            missile(a,a.fx,a.fz,white,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+            missile(map,a,a.fx,a.fz,white,sizeMissile)
         end
     end
     for _,a in ipairs(s.enemyMissiles) do
-        missile(a,a.dx,a.dz,enemy,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+        missile(map,a,a.dx,a.dz,enemy,sizeMissile)
     end
     for _,a in ipairs(s.airMissiles) do
-        missile(a,a.dx,a.dz,a.ally and blue or enemy,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+        missile(map,a,a.dx,a.dz,a.ally and blue or enemy,sizeMissile)
     end
     local f=s.finale
     if f and f.phase=="nimbus" then
@@ -257,7 +345,7 @@ local function plot(p,x,y,k,mode,side,paused,alert)
             for _,a in ipairs(g.shots) do
                 local mx,_,mz=AC6Finale.position(a,f.time)
                 if mx then
-                    missile({x=mx,z=mz},a.vx,a.vz,enemy,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+                    missile(map,{x=mx,z=mz},a.vx,a.vz,enemy,sizeMissile)
                 end
             end
         end
@@ -266,13 +354,15 @@ end
 function R.pause(p,x,y,side)
     plot(p,x,y+side,side/516,3,side,true)
 end
-function R.hud(p,alert)
+function R.hud(p,alert,zoom,dt)
     local s=p.weapons
     local k=min(D.h/1080,D.w/1720)
     local x,y=140*k,D.h-106*k
     local mode=s.radar
     local side=(mode==1 and 288 or 516)*k
-    plot(p,x,y,k,mode,side,false,alert)
+    -- Keep the countdown running behind either large map, never on pause.
+    local span,chart=scope(p,zoom or R.threat(p),dt)
+    plot(p,x,y,k,mode,side,false,alert,span,chart)
     local strip=operations[s.operation] or mission
     draw(alert and D.red[strip] or strip,x,y,288*k,28*k)
     local wx=x+(mode==1 and 304 or 532)*k

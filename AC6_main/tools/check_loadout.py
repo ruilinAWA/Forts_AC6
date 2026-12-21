@@ -61,7 +61,7 @@ end
 print("80 rounds in 10s, 800 round limit, range thresholds, distant hits and exact expiry passed")
 local calls,stops=0,0
 function StartStream(file,volume)
-    if file:find("/fx_") then return -1 end
+    if file:find("/media/weapons/") then return -1 end
     calls=calls+1
     assert(file=="./media/switch_"..(calls==1 and "xma4" or "mssl")..".mp3")
     assert(volume>0)

@@ -1,7 +1,7 @@
--- Mission 01 after the last required Rafale. All times below are 120 Hz
+-- Mission 01 after the last required target. All times below are 120 Hz
 -- world ticks. The cutscene is a separate clock, never part of flight time.
 local F={west=AC6Region.bounds.west,extension=2400,lineTicks=180,exitTicks=1800,
-    filmTicks=6656,escapeTicks=36000}
+    filmTicks=6656,escapeTicks=36000,strigonTick=60*120}
 local max,min,floor=math.max,math.min,math.floor
 -- Retain totals only. Checkpoint copies need no camera samples or event history.
 local function pilotStats()
@@ -147,6 +147,21 @@ function F.warningRadius(age)
     if age < -F.warningTicks or age>duration then return end
     return F.radius*min(1,.14+(age+F.warningTicks)/96)
 end
+function F.warningCircle(g,time)
+    local radius=F.warningRadius(time-g.at)
+    if not radius then return end
+    local x,_,z=F.centre(g,time)
+    return radius,x,z
+end
+-- The HUD tracks the radar footprint at every altitude. Damage stays spherical.
+function F.insideWarning(f,x,z)
+    if not f or f.phase~="nimbus" then return false end
+    for _,g in ipairs(f.zones) do
+        local r,cx,cz=F.warningCircle(g,f.time)
+        if r and (x-cx)^2+(z-cz)^2<=r*r then return true end
+    end
+    return false
+end
 local function shock(o,a,pilot)
     local dx,dy,dz=o.x-a.x,o.y-a.y,o.z-a.z
     if dx*dx+dy*dy+dz*dz>F.radius*F.radius then return end
@@ -213,7 +228,12 @@ function F.step(s,p,room)
     end
     if f.phase=="nimbus" then
         bombard(s,p,room,f)
-        if f.time==60*120 then strigon(s,p) end
+        -- One simulation event for the formation and its AWACS call. The
+        -- shared world must advance even on a muted client or a skipped frame.
+        if f.time>=F.strigonTick and not f.strigonAt then
+            f.strigonAt=f.time
+            strigon(s,p)
+        end
         if f.time>=102*120 then
             f.phase,f.left,f.zones="escape",F.escapeTicks,{}
         end

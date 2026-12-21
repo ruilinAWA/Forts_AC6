@@ -1,0 +1,195 @@
+-- Local presentation only. Read the current pilot view, never write radio
+-- state to a checkpoint, a replicated contact, or the shared mission clock.
+local R={}
+local A,D,S,F,clips=AC6Music,AC6Draw,AC6Settings,AC6Finale,AC6RadioClips
+local white=Colour(255,255,255,255)
+local images={}
+local function texture(key)
+    if not images[key] then images[key]=D.texture("radio/"..key) end
+    return images[key]
+end
+
+-- Each timeline uses seconds since the corresponding phase began. The
+-- cutscene has its own soundtrack. Its duration does not shift these cues.
+local timeline={
+    opening={
+        {3,"alert"},{8,"ghost"},{13,"orders"},{21.5,"roger"},
+        {29,"windhover"},{36.5,"special"},{44,"fleet"},{52,"bombers"},
+        {59,"bulletin"},{71,"safe"},{74,"identify"},{80,"reaction"},
+        {93,"tanks"},{121,"knock"},{134,"runway"},{162,"east"},
+        {170,"armor"},{177,"tail"},{206,"police"},
+    },
+    hold={{0,"turning"}},
+    nimbus={
+        {2,"missiles"},{10,"lost"},{14,"blast"},{20,"where"},
+        {24,"inbound"},{27,"dodge"},{34,"city"},{49,"friendly"},
+        {67,"attack"},{80,"news"},{87,"direction"},
+        {91,"evacuate"},
+    },
+    escape={
+        {.35,"protest"},{9.5,"regroup"},{23.5,"comply"},{29,"leave"},
+        {46,"enemy"},{56,"pursuit"},{87,"hit"},{91,"confused"},{96,"captain"},
+    },
+    egress={{.1,"clear"},{4.7,"promise"}},
+}
+local function phaseTime(s)
+    local f=s.finale
+    if not f then return "opening",s.tick/120 end
+    if f.phase=="escape" then return "escape",(F.escapeTicks-f.left)/120 end
+    if f.phase=="egress" then return "egress",(F.exitTicks-f.exitLeft)/120 end
+    return f.phase,f.time/120
+end
+local function wingAlive(p)
+    local s=p.weapons
+    local wing=s.wingman and s.friends[s.wingman]
+    return (wing and wing.health>0) or (s.network and p.squad and #p.squad>0)
+end
+local function allowed(name,p)
+    if clips[name][1][3]=="wing" or name=="knock" then return wingAlive(p) end
+    if name=="bombers" then
+        for _,o in ipairs(p.weapons.targets) do
+            if o.model=="b52" and o.health>0 then return true end
+        end
+        return false
+    end
+    return true
+end
+
+local state
+function R.reset()
+    state=nil
+    A.radio(nil)
+end
+local function play(q,name,t)
+    q.name,q.start=name,t
+    q.busy=t+clips[name].length+.12
+    A.radio(name)
+end
+local progress={"progress","push","tired"}
+local function tactical(q,p,cam,t,room)
+    local s=p.weapons
+    local killed=s.feed[1]
+    local locked=s.selected and s.selected.locked
+    local incoming=p.incoming and p.incoming>=s.tick
+    local danger=cam.missileAlert and not q.alert
+    local tracked=incoming and not q.incoming
+    local acquired=locked and not q.locked
+    local scored=killed and not killed.ally and killed~=q.kill and killed.ttl>780
+    q.kill,q.alert,q.incoming,q.locked=killed,cam.missileAlert,incoming,locked
+    if t<q.busy or room<1.7 then return end
+    local name
+    if t>=q.warning then
+        if danger then name="warning"
+        elseif tracked and wingAlive(p) then name=q.short and "radar" or "tracked" end
+        if name and clips[name].length<=room then
+            q.warning=t+18
+            q.short=not q.short
+            return play(q,name,t)
+        end
+    end
+    if q.phase=="opening" and t>=85 and q.progress<=#progress
+        and (s.wave>0 or s.remaining<=6) then
+        local nextLine=progress[q.progress]
+        if t>=q.follow and clips[nextLine].length<=room then
+            q.progress=q.progress+1
+            q.follow=t+5.25
+            if allowed(nextLine,p) then return play(q,nextLine,t) end
+        end
+    elseif q.phase=="escape" and not q.west and t>=33 and p.fx<-.4
+        and p.x-F.west<14000 and room>=clips.west.length then
+        q.west=true
+        return play(q,"west",t)
+    end
+    if t>=q.call and (scored or acquired) then
+        name=scored and "down" or "lock"
+        if clips[name].length<=room then
+            q.call=t+14
+            play(q,name,t)
+        end
+    end
+end
+-- Cropped 20 fps footage advances with the current speaker, not each
+-- caption. This leaves the engine's single movie player and input alone.
+local lengths={awacs=68,bank=58,command=140,wing=56,promise=70,
+    special=52,wind=86,av=62,fleet=82}
+local takes={orders="command",regroup="command",evacuate="command",
+    clear="bank",strigon="bank",tail="bank",special="special",promise="promise"}
+local function transmission(name,clip,index,age,k)
+    local who=clip[index][3]
+    local key=takes[name] or who
+    local count=lengths[key]
+    if not count then return end
+    local first,last=index,index
+    while first>1 and clip[first-1][3]==who do first=first-1 end
+    while last<#clip and clip[last+1][3]==who do last=last+1 end
+    local start=clip[first][1]
+    local finish=clip[last+1] and clip[last+1][1] or clip.length
+    local elapsed=age-start
+    local height=math.floor(220*k*math.max(.025,math.min(1,elapsed/.14,(finish-age)/.14))+.5)
+    local frame=1+math.min(count-1,math.floor(count*elapsed/(finish-start)))
+    local id=texture("motion/"..key..frame)
+    D.sprite(id,D.w-math.floor(436*k+.5),math.floor(158*k-height*.5+.5),
+        math.floor(316*k+.5),height,-70,white)
+end
+local function draw(q,t,cam)
+    local clip=clips[q.name]
+    local age=t-q.start
+    if not clip or age>=clip.length then return end
+    local index=1
+    for i=2,#clip do
+        if clip[i][1]>age then break end
+        index=i
+    end
+    local k=math.min(D.w/1920,D.h/1080)
+    local _,lang=S.dialogue()
+    if lang then
+        local y=(cam.mix or 0)>0 and 126 or 24
+        D.sprite(texture(lang.."_"..clip[index][2]),D.cx-576*k,y*k,1152*k,140*k,-70,white)
+    end
+    transmission(q.name,clip,index,age,k)
+end
+function R.hud(p,cam)
+    local s=p.weapons
+    if s.objectives==0 then
+        if state then R.reset() end
+        return
+    end
+    local phase,t=phaseTime(s)
+    local list=timeline[phase]
+    if not list then R.reset() return end
+    if not state or state.phase~=phase or state.pilot~=p or state.sortie~=p.sortie
+        or t<state.time or t-state.time>1 then
+        R.reset()
+        state={phase=phase,pilot=p,sortie=p.sortie,index=1,busy=0,start=0,
+            call=t+1,warning=t+.5,progress=1,follow=0,kill=s.feed[1]}
+    end
+    local q=state
+    q.time=t
+    if q.name and t>=q.busy then
+        -- Also release the music fader if a stream completion was missed.
+        q.name=nil
+        A.radio(nil)
+    end
+    local cue=list[q.index]
+    while cue and cue[1]<=t do
+        -- Late join, resume and sandbox jumps skip expired transmissions.
+        if t-cue[1]<.6 and allowed(cue[2],p) then play(q,cue[2],t) end
+        q.index=q.index+1
+        cue=list[q.index]
+    end
+    local nextTime=cue and cue[1] or math.huge
+    if phase=="nimbus" then
+        local at=s.finale.strigonAt
+        if not at then
+            nextTime=math.min(nextTime,F.strigonTick/120)
+        elseif not q.reported then
+            q.reported=true
+            if s.finale.time-at<72 then play(q,"strigon",t) end
+        end
+    end
+    if phase=="opening" or phase=="escape" or phase=="nimbus" then
+        tactical(q,p,cam,t,nextTime-t-.2)
+    end
+    draw(q,t,cam)
+end
+AC6Radio=R
