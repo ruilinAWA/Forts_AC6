@@ -19,8 +19,9 @@ local b={}
 b.west,b.north=R.fromOverview(map.areaMin,map.areaMin)
 b.east,b.south=R.fromOverview(map.areaMax,map.areaMax)
 R.bounds=b
-function R.inside(x,z)
-    return x>=b.west and x<=b.east and z>=b.south and z<=b.north
+function R.inside(x,z,finale)
+    local west=finale and finale.westLimit or b.west
+    return x>=west and x<=b.east and z>=b.south and z<=b.north
 end
 
 local function rgb(r,g,b) return Colour(r,g,b,255) end

@@ -52,7 +52,7 @@ end
 
 -- Return seconds on the decoded timeline. Neither the loading interval nor
 -- a paused game should advance the captions or skip the first frames.
-function V.update(dt)
+function V.update(dt,checkProgress)
     local m=active
     if not m then return nil end
     if m.paused then return m.time end
@@ -60,6 +60,14 @@ function V.update(dt)
     if not t then
         local progress=clock(GetMovieProgress,m)
         if progress and (progress<1 or m.time>0) then t=progress*m.duration end
+    elseif checkProgress and t<=m.time and m.idle>.10 then
+        -- Some Forts builds stop advancing the timestamp while normalized
+        -- progress still moves. Reject stale completion from a prior clip.
+        local fraction=clock(GetMovieProgress,m)
+        if fraction and fraction<=1 then
+            local pos=fraction*m.duration
+            if pos>m.time and pos-m.time<m.idle+.25 then t=pos end
+        end
     end
     if t and t>m.time then
         m.time,m.idle=t,0
@@ -72,11 +80,12 @@ function V.update(dt)
     if m.time>0 and m.duration-m.time<=.067 and m.idle+.00001>=m.duration-m.time then
         return m.duration
     end
-    if m.idle>.5 then
+    local limit=checkProgress and m.time>0 and 1.25 or .5
+    if m.idle>limit then
         V.close()
         if m.time==0 and not m.second and open(m.parent,m.id,m.file,m.duration,false,true) then return 0 end
         if Log then pcall(Log,"[AC6 movie] stalled "..m.file.." at "..m.time) end
-        return nil
+        return nil,m.idle
     end
     return math.min(m.time,m.duration)
 end

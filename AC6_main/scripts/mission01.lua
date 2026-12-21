@@ -91,6 +91,17 @@ local function deployAllies(s)
     end
     for _,row in ipairs(bases) do station(row,false) end
     for _,row in ipairs(fleet) do station(row,true) end
+    -- Reinforce each sector without changing the IDs of ship and base targets.
+    for _,row in ipairs(patrol) do
+        for j=-1,1,2 do
+            local f=fighter(row,1)
+            f.id=#s.friends+1
+            f.x,f.y,f.z=f.x-520+j*95,f.y+j*90,f.z+j*405
+            f.homeX,f.homeY,f.homeZ=f.x,f.y,f.z
+            f.nextShot=1200+f.id*17
+            s.friends[f.id]=f
+        end
+    end
 end
 
 local function raider(row,s,i)
@@ -128,6 +139,7 @@ function M.deploy(p,s,previous,shared)
         s.wingOrder,s.operation,s.support=previous.wingOrder,previous.operation,previous.support
         s.nextPass=previous.nextPass
         s.interceptor=previous.interceptor
+        s.summary=previous.summary
         s.objectives,s.remaining=previous.objectives,previous.remaining
         for _,name in ipairs({"friends","targets"}) do
             for i,old in ipairs(previous[name]) do

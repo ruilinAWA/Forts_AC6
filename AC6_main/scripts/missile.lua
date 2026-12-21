@@ -30,6 +30,7 @@ local fire=Colour(255,182,82,249)
 local puff=D.texture("hud_w_exhaust")
 local trails={}
 for i=0,47 do trails[i]=D.texture("hud_w_trail"..i) end
+R.trails=trails
 local length=16
 local fade={}
 for i=1,length do fade[i]=Colour(230,238,244,round(203*(1-(i-1)/length))) end

@@ -47,7 +47,7 @@ for _,o in ipairs(s.friends) do
     if o.kind~="air" then assert(b.isLand(o.x,o.z)==(o.kind=="base")) end
     assert(AC6Region.inside(o.x,o.z))
 end
-assert(groups.air==5 and groups.ship==4 and groups.base==12)
+assert(groups.air==13 and groups.ship==4 and groups.base==12)
 assert(s.friends[s.wingman].callsign=="Garuda2")
 local flights={0,0,0}
 local totals={b52=3,ac130=4,ah64=2,f4e=4,mir=4,f16=1}

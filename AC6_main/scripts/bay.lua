@@ -321,7 +321,8 @@ function T.reset(p,bridge)
     p.heading=math.deg(a)
 end
 function T.step(p,keys,dt)
-    if not regionMap.inside(p.x,p.z) then T.reset(p) return true end
+    local finale=p.weapons and p.weapons.finale
+    if not regionMap.inside(p.x,p.z,finale) then T.reset(p) return true end
     local sweep=regionMap.nearHill(p)
     if p.y<=apex+18 then
         region(p)
@@ -334,7 +335,7 @@ function T.step(p,keys,dt)
     else
         F.step(p,keys,dt)
     end
-    if not regionMap.inside(p.x,p.z) then T.reset(p) return true end
+    if not regionMap.inside(p.x,p.z,finale) then T.reset(p) return true end
     return false
 end
 

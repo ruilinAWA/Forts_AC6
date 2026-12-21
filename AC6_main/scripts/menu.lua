@@ -479,8 +479,9 @@ function M.overlay(p,dt)
         ui("pause"..i..(focus and "on" or ""),275,179+60*(i-1),915,56,disabled and off or focus and white or dim)
     end
     local s=p.weapons
-    local goal=AC6Sortie.final(s) and "retreat" or s.objectives==0 and "practice" or "objective"
-    ui(goal,275,517,920,154)
+    local goal=s.finale and s.finale.phase=="nimbus" and "survive" or AC6Sortie.final(s) and "retreat" or s.objectives==0 and "practice" or "objective"
+    if s.finale and s.finale.phase=="escape" then goal="evac" end
+    if not s.finale or s.finale.phase~="egress" then ui(goal,275,517,920,154) end
     if M.row==2 and not canRetry() then ui("nosave",275,730,1300,60)
     elseif AC6Coop.active then ui("live",275,730,1300,60) end
     ui("buttons",1090,819,530,60)

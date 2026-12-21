@@ -91,6 +91,15 @@ function D.begin()
     airspaceUsed=false
 end
 function D.count() return count end
+-- Append to a frozen frame without invalidating the cached airframe or gap.
+-- Reuse the same boundary on edits and truncate back to it on close.
+function D.overlay(boundary)
+    -- A paint error may leave appended controls visible before finish().
+    if boundary then used=max(used,min(count,#slots)) end
+    count=boundary or used
+    airspaceUsed=true
+    return count
+end
 -- Keep the aircraft in the same sibling slots even if the ocean, islands
 -- or clouds need a different number of controls. Never create a second root.
 function D.airspace(reuse)

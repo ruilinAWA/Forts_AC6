@@ -20,6 +20,8 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
+    if '--lines' in sys.argv and not (name in ('scope','mission','overview','ring','charge','cover','attack','standby') or name.startswith(('op','sheet','withdraw'))):return
+    if '--overview' in sys.argv and name!='overview':return
     if alert:
         if name not in ('scope','destroyed','mission','op1','op2','op3','op4'):return
         name='alert_'+name
@@ -35,19 +37,19 @@ def disk(x,y,r,fill,stroke,w=1.3):
     d.ellipse(coords(x-r,y-r,x+r,y+r),fill,stroke,round(w*S))
 
 start(288,288)
-rect(0,0,288,288,(1,12,16,163),edge)
-disk(144,144,138,None,dim)
-disk(144,144,52,None,dim)
+rect(0,0,288,288,(1,12,16,163),edge,.85)
+disk(144,144,138,None,dim,.8)
+disk(144,144,52,None,dim,.8)
 for ends in [(144,0,144,288),(0,144,288,144),(37,0,144,144),(144,144,251,0)]:
-    d.line(coords(*ends),dim,4)
+    d.line(coords(*ends),dim,2)
 save('scope')
 for i,name in enumerate(('ALL','A  WEST','B  NORTH','C  EAST','D  BAY')):
     start(288,28)
-    rect(0,0,288,28,(2,28,28,180),edge)
+    rect(0,0,288,28,(2,28,28,180),edge,.8)
     rect(0,0,144,28,(82,235,118,204))
     text(72,13,name,24,dark,'mm',False)
     for x in range(168,288,24):
-        rect(x,1,x+1,27,dim)
+        d.line(coords(x,1,x,27),dim,2)
     save('op'+str(i) if i else 'mission')
 for name,caption in [('all_attack','ALL ATTACK'),('all_cover','ALL COVER'),
                      ('ask_attack','WING ATTACK'),('ask_cover','WING COVER'),('no_support','NO SUPPORT')]:
@@ -58,22 +60,22 @@ for name,caption in [('all_attack','ALL ATTACK'),('all_cover','ALL COVER'),
     save(name)
 start(290,20)
 for i in range(5):
-    rect(i*58,1,i*58+55,19,(126,153,152,86),(187,222,212,127))
+    rect(i*58,1,i*58+55,19,(126,153,152,86),(187,222,212,127),.9)
 save('charge')
 for state in ['standby','attack','cover']:
     start(220,86)
-    disk(43,43,41,(1,37,24,135),edge,1.7)
+    disk(43,43,41,(1,37,24,135),edge,1)
     for i,title in enumerate(['ATTACK','COVER']):
         active=state==title.lower()
         c=green if active else dim
         sy=43+(-1 if i==0 else 1)*25
-        disk(43,sy,15,c if active else (47,129,71,108),c)
+        disk(43,sy,15,c if active else (47,129,71,108),c,.9)
         d.polygon(coords(30,sy,56,sy,43,43),c if active else dim)
         y=18+28*i
         rect(90,y,216,y+23,c if active else (8,60,36,140),dim,1)
         text(153,y+11,title,25,dark if active else green,'mm',not active)
     for x in [18,68]:
-        disk(x,43,15,None,dim)
+        disk(x,43,15,None,dim,.9)
     save(state)
 for word in ('LEAD','WING'):
     start(72,24)
@@ -93,8 +95,14 @@ for n in range(10):
     text(8,13,str(n),25,white,'mm')
     save('digit'+str(n))
 start(32,32)
-disk(16,16,14,None,white,2.1)
+disk(16,16,14,None,white,1.1)
 save('ring')
+start(26,26)
+d.line(coords(13,2,19,22,7,22,13,2),white,4,joint='curve')
+base=im.convert('RGBa')
+for j in range(36):
+    im=base.rotate(-j*10,Image.Resampling.BICUBIC).convert('RGBA')
+    save('withdraw'+str(j))
 start(32,32)
 d.polygon(coords(16,2,27,29,16,23,5,29),fill=white,outline=dark,width=3)
 base=im.convert('RGBa')
@@ -151,12 +159,12 @@ def chart(name,x,z,span,overview=False):
     g=ImageChops.multiply(g,grain.point(lambda v: 178+v*0.30))
     im=Image.merge('RGBA',(r,g,blue,a))
     d=ImageDraw.Draw(im)
-    d.rectangle((0,0,N-1,N-1),outline=edge,width=2)
-    if overview:
-        d.rectangle((*uv(b.west,b.north),*uv(b.east,b.south)),outline=(63,237,100,162),width=2)
+    d.rectangle((0,0,N-1,N-1),outline=edge,width=1)
+    # The operational perimeter moves west during withdrawal. Draw it in Lua.
     save(name)
 overview=lua.globals().AC6Region.overview
 chart('overview',overview.x,overview.z,overview.span,True)
+if '--overview' in sys.argv:sys.exit(0)
 m=lua.globals().AC6Mission
 for j in range(4):
     for i in range(4):

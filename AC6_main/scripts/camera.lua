@@ -182,7 +182,7 @@ local function instruments(p,mode,x,y,orbit)
     local pw,ph=round((orbit and 1340 or 880)*k),round(530*k)
     local px,py=round(x-pw*.5),round(y-ph*274/530)
     local panel=orbit and 250 or (mode==1 and 218 or 219)
-    local hideScore=p.weapons and p.weapons.awaitingRetreat
+    local hideScore=p.weapons and p.weapons.awaitingRetreat and (not p.weapons.finale or p.weapons.finale.phase=="hold")
     if hideScore then panel=retreatPanel[panel] end
     D.sprite(alert and D.red[panel] or panel,px,py,pw,ph,-68,original)
     if mode~=1 then

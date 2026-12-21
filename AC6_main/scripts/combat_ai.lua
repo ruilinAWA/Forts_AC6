@@ -31,24 +31,39 @@ local function station(p,o)
     local fx,fy,fz=p.trackX or p.fx,p.trackY or p.fy,p.trackZ or p.fz
     local h=sqrt(fx*fx+fz*fz)
     if h>.12 then o.sideX,o.sideZ=fz/h,-fx/h end
-    return p.x-112*fx+78*o.sideX,max(40,p.y-112*fy+12),p.z-112*fz+78*o.sideZ
+    return p.x-210*fx+145*o.sideX,max(40,p.y-210*fy+22),p.z-210*fz+145*o.sideZ
 end
 function A.addWingman(p,s)
     local o={kind="air",model="f16",callsign="Garuda2",name="SHAMROCK",role="wing",health=4,
         id=#s.friends+1,sideX=p.rx,sideZ=p.rz}
     o.x,o.y,o.z=station(p,o)
     o.vx,o.vy,o.vz=velocity(p)
+    o.history={}
+    for i=1,48 do
+        local t=(i-48)*dt
+        o.history[i]={o.x+o.vx*t,o.y+o.vy*t,o.z+o.vz*t,o.vx,o.vy,o.vz}
+    end
     s.friends[o.id]=o
     s.wingman,s.wing=o.id,"cover"
 end
-local function follow(o,p,scene,tick)
+local function observe(o,p,tick)
+    -- Keep observing during an attack so return-to-cover uses recent motion.
     local x,y,z=station(p,o)
     local vx,vy,vz=velocity(p)
-    -- Damped position correction with feed-forward speed. No snapping on
-    -- heading changes, even when pilot and wingman briefly cross paths.
-    o.vx=o.vx+clamp(5*(x-vx*dt-o.x)+4.5*(vx-o.vx),520)*dt
-    o.vy=o.vy+clamp(5*(y-vy*dt-o.y)+4.5*(vy-o.vy),520)*dt
-    o.vz=o.vz+clamp(5*(z-vz*dt-o.z)+4.5*(vz-o.vz),520)*dt
+    o.history=o.history or {}
+    local slot=(tick-1)%48+1
+    local r=o.history[slot] or {x-vx*.4,y-vy*.4,z-vz*.4,vx,vy,vz}
+    o.history[slot]=r
+    -- Extrapolate the delayed observation, preserving spacing in level flight.
+    o.wantX,o.wantY,o.wantZ=r[1]+r[4]*.4,r[2]+r[5]*.4,r[3]+r[6]*.4
+    o.wantVX,o.wantVY,o.wantVZ=r[4],r[5],r[6]
+    r[1],r[2],r[3],r[4],r[5],r[6]=x,y,z,vx,vy,vz
+end
+local function follow(o,scene,tick)
+    local vx,vy,vz=o.wantVX,o.wantVY,o.wantVZ
+    o.vx=o.vx+clamp(1.55*(o.wantX-vx*dt-o.x)+2.45*(vx-o.vx),155)*dt
+    o.vy=o.vy+clamp(1.55*(o.wantY-vy*dt-o.y)+2.45*(vy-o.vy),110)*dt
+    o.vz=o.vz+clamp(1.55*(o.wantZ-vz*dt-o.z)+2.45*(vz-o.vz),155)*dt
     local cap=660^2/(o.vx^2+o.vy^2+o.vz^2+.0001)
     if cap<1 then
         local k=sqrt(cap)
@@ -73,9 +88,9 @@ local function orient(o)
 end
 
 -- Rate-limited changes in heading, forward speed and climb rate.
-local function fly(o,dx,dy,dz,wanted)
+local function fly(o,dx,dy,dz,wanted,rate)
     local speed=sqrt(o.vx^2+o.vz^2)
-    local turn=clamp(atan2(dx*o.vz-dz*o.vx,dx*o.vx+dz*o.vz),.42*dt)
+    local turn=clamp(atan2(dx*o.vz-dz*o.vx,dx*o.vx+dz*o.vz),(rate or .42)*dt)
     local u,v=sin(turn),cos(turn)
     local scale=1+clamp(wanted-speed,48*dt)/max(.01,speed)
     o.vx,o.vz=(o.vx*v+o.vz*u)*scale,(o.vz*v-o.vx*u)*scale
@@ -92,17 +107,28 @@ local function intercept(o,p)
     local x,z=o.x-p.x,o.z-p.z
     local ahead,side=x*fx+z*fz,x*fz-z*fx
     local slot=o.slot
+    local flight=o.wingSide or 0
+    -- Close from the west before committing to a merge. A second flight
+    -- keeps separate stations instead of stacking on the first four.
+    if flight~=0 and x*x+z*z>3000^2 then
+        o.tactic="pursue"
+        local t=min(4,sqrt(x*x+z*z)/640)
+        fly(o,u*t-x+flight*fz*340,p.y+v*t-o.y+flight*110,w*t-z-flight*fx*340,640,.54)
+        return
+    end
     if ahead>900 or (o.tactic=="headOn" and ahead>50) then
         -- An approaching lead gets a merge. Let the flight cross before
         -- bending back onto separate positions behind the lead.
         o.tactic="headOn"
         -- Close the lateral gap first, then fly down the lead's heading.
-        local crossing=clamp(-side*1.15,330)
+        local crossing=clamp((flight*130-side)*1.15,330)
         fly(o,-fx*128+fz*crossing,p.y-o.y+v+40*slot,-fz*128-fx*crossing,305)
     else
         o.tactic="six"
-        local back=610+240*(slot-1)
-        local lateral=slot==1 and 0 or (slot==2 and -170 or 170)
+        -- Positions vary per attacker, including the opening bay flight.
+        local phase=o.id*2.4+o.attackTime*(.38+.055*slot)
+        local back=840+310*sin(phase)
+        local lateral=(flight~=0 and 450 or 240)*cos(phase)
         local dx,dz=-fx*back+fz*lateral-x,-fz*back-fx*lateral-z
         -- Match the lead's velocity once on station. Slow slightly on
         -- overshoot, instead of reversing heading at the desired range.
@@ -161,7 +187,10 @@ local function defend(o,t,tick)
         else
             o.tactic="engage"
             local time=min(2,distance/540)
-            fly(o,t.x+t.vx*time-o.x,t.y*.8+o.homeY*.2-o.y,t.z+t.vz*time-o.z,220+min(104,distance*.047))
+            local pass=sin(o.id*2.4)*min(520,distance*.19)
+            local dx,dz=t.x-o.x,t.z-o.z
+            local side=pass/max(1,distance)
+            fly(o,dx+t.vx*time+dz*side,t.y*.8+o.homeY*.2-o.y,dz+t.vz*time-dx*side,220+min(104,distance*.047))
         end
     else
         o.tactic="patrol"
@@ -173,6 +202,7 @@ end
 -- AI fire has a launch cone, a real flight time, limited corrections and
 -- terrain collision. Player fire and these shots share the same kill path.
 local function fire(o,t,s,scene,ally,player)
+    if s.finale and s.finale.phase=="egress" then return end
     local tick=s.tick
     if tick<(o.nextShot or (player and 660 or 240)+o.id*9)
         or (player and tick<(s.nextPass or 0)) then return end
@@ -200,8 +230,8 @@ local function fire(o,t,s,scene,ally,player)
     local len=max(1,sqrt(x*x+y*y+z*z))
     a.dx,a.dy,a.dz=x/len,y/len,z/len
     s.airMissiles[#s.airMissiles+1]=a
-    o.nextShot=tick+(o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
-    if player then s.nextPass=tick+1400 end
+    o.nextShot=tick+(player and 2460 or o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
+    if player then s.nextPass=tick+2160 end
 end
 
 local function impact(s,p,room,t,a)
@@ -263,7 +293,7 @@ end
 local function assign(s,p)
     local best,sector
     for _,o in ipairs(s.targets) do
-        if o.role=="guard" and o.health>0 then
+        if o.role=="guard" and not o.member and o.health>0 then
             if o.sector==s.interceptor then return end
             local d=separation(p,o)
             if not best or d<best then best,sector=d,o.sector end
@@ -272,9 +302,56 @@ local function assign(s,p)
     s.interceptor=sector
 end
 
-local function update(o,s,p,scene,ally)
-    if not ally and o.sector==s.interceptor and p then
+-- Use target IDs because co-op pilots keep separate copies of contacts.
+-- React to closing missiles only. A finite break and recovery window
+-- leave the aircraft vulnerable to a follow-up shot.
+local function threat(o,shots,tick,ai)
+    for _,a in ipairs(shots) do
+        if (ai and a.ally and a.target==o.id) or
+            (not ai and a.kind~=0 and a.target and a.target.id==o.id and a.lit) then
+            local x,y,z=o.x-a.x,o.y-a.y,o.z-a.z
+            local d2=x*x+y*y+z*z
+            if d2<1650^2 then
+                local vx=(a.fx or a.dx)*a.speed-o.vx
+                local vy=(a.fy or a.dy)*a.speed-o.vy
+                local vz=(a.fz or a.dz)*a.speed-o.vz
+                local closing=x*vx+y*vy+z*vz
+                if closing>0 and d2<closing*2.4 then
+                    local side=(x*vz-z*vx>=0) and 1 or -1
+                    o.breakX,o.breakZ=side*vz,-side*vx
+                    o.breakY=(o.y<1550 or vy<=0) and 350 or -350
+                    o.breakUntil=tick+180
+                    o.recover=tick+720
+                    return true
+                end
+            end
+        end
+    end
+end
+local function evade(o,s,p,room)
+    local tick=s.tick
+    if tick>=(o.recover or 0) and (tick+o.id)%12==0 then
+        if room then
+            for id=0,31 do
+                local q=room.pilots[id]
+                if active(q,tick) and threat(o,q.weapons.shots,tick) then break end
+            end
+        else threat(o,p.weapons.shots,tick) end
+        if not o.breakUntil then threat(o,s.airMissiles,tick,true) end
+    end
+    if o.breakUntil and tick<o.breakUntil then
+        o.tactic="evade"
+        fly(o,o.breakX,o.breakY,o.breakZ,410,.86)
+        return true
+    end
+    o.breakUntil=nil
+end
+local function update(o,s,p,scene,ally,room)
+    if not ally and (o.sector=="strigon" or o.sector==s.interceptor or
+            (o.member and not o.focus and p and separation(o,p)<4600^2)) and p then
         o.focus=nil
+        o.attackTime=s.tick*dt
+        if o.sector=="strigon" and evade(o,s,p,room) then return end
         intercept(o,p)
         fire(o,p,s,scene,false,true)
         return
@@ -321,6 +398,7 @@ end
 
 local function assist(o,s,p,scene,order)
     local wing=o.role=="wing"
+    if wing then observe(o,p,s.tick) end
     local attack=order and order.mode=="attack"
     local phase=attack and "attack" or "cover"
     local t=s.targets[o.focus]
@@ -342,10 +420,12 @@ local function assist(o,s,p,scene,order)
         local d=sqrt(separation(t,o))
         local leadTime=min(2.5,d/550)
         local offset=(o.id%5-2)*min(70,d*.032)
-        fly(o,t.x+t.vx*leadTime-o.x,t.y+offset-o.y,t.z+t.vz*leadTime-o.z,min(515,225+d*.065))
+        local side=sin(o.id*2.4+s.tick*.003)*min(.26,780/max(1,d))
+        local dx,dz=t.x-o.x,t.z-o.z
+        fly(o,dx+t.vx*leadTime+side*dz,t.y+offset-o.y,dz+t.vz*leadTime-side*dx,min(515,225+d*.065))
     elseif wing then
         o.tactic="formation"
-        follow(o,p,scene,s.tick)
+        follow(o,scene,s.tick)
     else
         -- A separate screen for each supporting pair. Peel toward close
         -- threats, then fall back to the pilot instead of pursuing them.
@@ -365,6 +445,24 @@ local function assist(o,s,p,scene,order)
     if wing then orient(o) end
     if t then fire(o,t,s,scene,true,false) end
 end
+-- Inbound and objective flights keep their route until a local engagement.
+-- After the merge each fighter chooses and pursues its own opponent.
+local function enterCombat(o,s,p)
+    if o.unmarked or (s.tick+o.id)%24~=0 then return end
+    local near=p and separation(o,p)<4600^2
+    if not near then
+        for _,t in ipairs(s.friends) do
+            if t.role=="guard" and t.health>0 and separation(o,t)<5500^2 then near=true break end
+        end
+    end
+    if near then
+        o.role,o.sector,o.slot="guard",o.area,o.member
+        o.homeX,o.homeY,o.homeZ=o.x,o.y,o.z
+        o.vy=0
+        choose(o,s.friends,false)
+        o.nextShot=s.tick+240+o.member*61
+    end
+end
 function A.step(s,scene,solo,room)
     local p=lead(solo,room,s.tick)
     if s.support and s.support.expires<=s.tick then s.support=nil end
@@ -377,10 +475,11 @@ function A.step(s,scene,solo,room)
     if p and s.tick%120==0 then assign(s,p) end
     for _,o in ipairs(s.targets) do
         if o.health>0 then
-            if o.role=="guard" then update(o,s,p,scene,false)
+            if o.member and not o.role then enterCombat(o,s,p) end
+            if o.role=="guard" then update(o,s,p,scene,false,room)
             else
                 AC6Mission.move(o,s.tick)
-                if o.base then AC6Mission.attack(o,s,scene) end
+                if o.base and not (s.finale and s.finale.phase=="egress") then AC6Mission.attack(o,s,scene) end
             end
         end
     end

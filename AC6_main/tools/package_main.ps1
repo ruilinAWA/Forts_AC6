@@ -24,13 +24,14 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','video','hangar','hangar_catalog','menu')) {
+foreach ($module in @('coop','combat_ai','orders','video','hangar','hangar_catalog','menu','finale','debrief','console')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 function Test-RetiredAsset([string]$relative) {
     # Keep archived generator output in development only. Match the old
     # flat menu separately from its localized replacements and hangar.
     switch -Regex ($relative.Replace('\','/')) {
+        '^media/finale/(bridge(\.ogv|\.mp3|(_surface|[0-2])\.png)|(zh|en|ru)film1[78]\.png)$' { return $true }
         '^media/(sky|cumulus|hud_w_clear|hud_w_rank_[abs])\.png$' { return $true }
         '^media/bay/(beam|city|facade|skyline|trees|water)\d+\.png$' { return $true }
         '^media/menu/(hangar|jet([2-9]|1[0-5])|brief|buttons|confirm|help|hint|locked|mssl|next|no|online|prev|records|select|songlist|stats|world|xma4|yes)\.png$' { return $true }
@@ -50,12 +51,19 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
     $briefing = $file.FullName -match '[\\/]menu[\\/]m01[\\/]line[0-5]\.mp3$'
+    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|success|report[0-8])\.mp3$')
     $movie = $file.Extension -eq '.ogv'
     if ($file.Extension -eq '.png' -or $movie -or $briefing -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
         $files[$file.FullName.Substring($source.Length+1)] = $file.FullName
     }
 }
 if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy crash frames must stay outside the mod'}
+foreach ($part in 'nimbus.ogv','nimbus.mp3','nimbus_surface.png','nimbus0.png','zhthanks.png','enthanks.png','ruthanks.png') {
+    if (-not $files.ContainsKey("media\finale\$part")) { throw "Missing finale asset $part" }
+}
+foreach ($cue in 'warning','burst','success','update','report0','report1','report2','report3','report4','report5','report6','report7','report8') {
+    if (-not $files.ContainsKey("media\finale\$cue.mp3")) { throw "Missing mission effect $cue" }
+}
 foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fire2','failed') {
     if (-not $files.ContainsKey("media\crash\$sprite.png")) { throw "Missing impact sprite: $sprite" }
 }
@@ -89,7 +97,7 @@ foreach ($rel in $files.Keys) {
     if ($CheckOnly) {
         $item = Get-Item -LiteralPath $dest
         $bytes += $item.Length
-        if (($rel -like 'scripts\*.lua' -or $rel -eq 'script.lua' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\m01\*.ogv') -and
+        if (($rel -like 'scripts\*.lua' -or $rel -eq 'script.lua' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\m01\*.ogv') -and
             (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) { throw "Different release file $rel" }
         continue
     }

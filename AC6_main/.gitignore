@@ -1,1 +1,11 @@
 !/media/menu/m01/line[0-5].mp3
+!/media/finale/nimbus.mp3
+!/media/finale/burst.mp3
+!/media/finale/success.mp3
+!/media/finale/update.mp3
+!/media/finale/warning.mp3
+!/media/finale/report[0-8].mp3
+
+# Optional story assets stay outside the base release.
+/media/finale/bridge*
+/media/finale/??film1[78].png

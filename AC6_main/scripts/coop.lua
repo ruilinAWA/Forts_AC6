@@ -9,7 +9,7 @@ local controls={"w","s","a","d","q","e","up","down","shift","ctrl","mouseleft"}
 local pose={"x","y","z","fx","fy","fz","rx","ry","rz","ux","uy","uz"}
 local root=path:gsub("\\","/"):match("([^/]+)/*$")
 local scriptName="mods/"..root.."/script.lua"
-local localId,serial,lastMask,lastSend,weapon,radar
+local localId,serial,lastMask,lastSend,weapon,radar,lastSight
 local views,sounds,seen,screenCam,drawFrame,blend,requested
 local lead=D.texture("hud_r_lead")
 local wing=D.texture("hud_r_wing")
@@ -43,7 +43,8 @@ local function sync(p,room)
     s.remaining,s.objectives,s.wave=b.remaining,b.objectives,b.wave
     s.awaitingRetreat=b.awaitingRetreat
     s.charge=b.charge
-    p.remainingTicks=max(0,216000-b.tick)
+    s.finale=b.finale
+    p.remainingTicks=AC6Finale.clock(b,max(0,216000-b.tick))
     p.score=room.score
     refresh(s.targets,b.targets)
     refresh(s.friends,b.friends)
@@ -75,7 +76,7 @@ end
 
 -- Health changes and wave progression have exactly one owner. Copy only
 -- the consequences into each pilot's seeker and colour the personal feed.
-function N.damage(room,shooter,id,amount,leader)
+function N.damage(room,shooter,id,amount,leader,kind)
     local b=room.world
     local body=b.targets[id]
     if not body or body.health<=0 or amount<=0 then return false end
@@ -89,6 +90,7 @@ function N.damage(room,shooter,id,amount,leader)
     body.health=max(0,body.health-amount)
     if not dead then return false end
     room.score=room.score+200
+    AC6Finale.kill(b,body,not shooter,kind,200,shooter and shooter.client)
     b.charge=min(5,b.charge+1)
     if body.required then
         b.remaining=b.remaining-1
@@ -134,6 +136,7 @@ function N.start(fresh)
     localId=GetLocalClientIndex()
     local me=data.ac6Flight.pilots[localId]
     serial,lastMask,lastSend=me and me.serial or 0,-1,-1
+    lastSight=0
     weapon,radar=me and me.weapons.mode or 1,1
     views,sounds,seen,screenCam,drawFrame,blend,requested={},{},{},nil,-1,0,nil
     N.active=true
@@ -143,17 +146,40 @@ function N.stop()
     views,sounds,seen,screenCam=nil,nil,nil,nil
 end
 
+local function depart(room,id)
+    room.pilots[id]=nil
+    local f=room.world.finale
+    if f and (f.phase=="egress" or f.phase=="clear" or f.phase=="timeout") and not next(room.pilots) then
+        local origin={}
+        B.reset(origin)
+        W.createWorld(origin)
+        room.world,room.score,room.checkpoint=origin.weapons,0,nil
+    end
+end
+
 -- Bounded integer payloads. No coordinates, damage or score are accepted.
-function AC6FlightInput(id,seq,mask,mode,launch,tap,target,operation)
+function AC6FlightInput(id,seq,mask,mode,launch,tap,target,operation,sight)
+    -- Late designations from the crossing frame must not discard flight input.
+    if N.active and data.ac6Flight.world.finale and data.ac6Flight.world.finale.phase=="egress" then
+        target,launch,tap,operation,sight=0,0,0,0,0
+    end
+    if sight==nil then sight=0 end
     if operation==nil then operation=0 end
     if not N.active or not valid(id,0,clients-1) or not valid(seq,1,2147483647)
-        or not valid(operation,0,2)
-        or not valid(mask,0,2051) or not valid(mode,1,2) or not valid(launch,0,2)
+        or not valid(operation,0,2) or not valid(sight,0,255)
+        or not valid(mask,0,2052) or not valid(mode,1,2) or not valid(launch,0,2)
         or not valid(tap,0,1) or not valid(target,0,#data.ac6Flight.world.targets) then return end
     local room=data.ac6Flight
     local p=room.pilots[id]
     if p and seq<=p.serial then return end
-    if mask==2051 then room.pilots[id]=nil return end
+    if mask==2051 then depart(room,id) return end
+    if mask==2052 then
+        if p and p==AC6Finale.lead(room) then
+            p.serial,p.heard=seq,room.frame
+            AC6Finale.afterFilm(room.world)
+        end
+        return
+    end
     if not p then p=spawn(room,id) end
     p.serial,p.heard=seq,room.frame
     if p.rejoin and room.world.tick<p.rejoin then return end
@@ -177,6 +203,7 @@ function AC6FlightInput(id,seq,mask,mode,launch,tap,target,operation)
         return
     end
     p.inMenu=nil
+    p.weapons.sightMask=sight
     local k=p.keys
     for _,key in ipairs(controls) do
         local down=mask%2==1
@@ -196,13 +223,20 @@ end
 -- Newer Forts versions report departures. The heartbeat timeout also
 -- works on older builds and releases stuck controls before removing a plane.
 function OnClientLeft(id)
-    if N.active and valid(id,0,clients-1) then data.ac6Flight.pilots[id]=nil end
+    if N.active and valid(id,0,clients-1) then depart(data.ac6Flight,id) end
 end
 function OnClientChangedTeam(id,from,to)
     if type(to)=="number" and to<=0 then OnClientLeft(id) end
 end
 local function step(room)
     local b=room.world
+    if AC6Finale.frozen(b) then
+        if b.finale.phase=="film" then
+            b.finale.time=b.finale.time+1
+            if b.finale.time>=AC6Finale.filmTicks then AC6Finale.afterFilm(b) end
+        end
+        return
+    end
     b.tick=b.tick+1
     W.advanceMission(b,B,nil,room)
     -- Fixed iteration order also resolves simultaneous lethal hits.
@@ -223,6 +257,16 @@ local function step(room)
             end
         end
     end
+    AC6Finale.step(b,AC6Finale.lead(room),room)
+    if b.finale then
+        for i=0,clients-1 do
+            local p=room.pilots[i]
+            if p then
+                p.weapons.finale=b.finale
+                p.remainingTicks=AC6Finale.clock(b,p.remainingTicks)
+            end
+        end
+    end
 end
 function N.update(frame)
     if not N.active or type(frame)~="number" or frame<0 then return end
@@ -234,7 +278,7 @@ function N.update(frame)
         if p then
             copyPose(p.before,p)
             local age=frame-p.heard
-            if age>125 then room.pilots[i]=nil
+            if age>125 then depart(room,i)
             elseif age>=50 then p.keys={} end
         end
     end
@@ -286,7 +330,7 @@ local function held(keys)
     if not keys.ctrl and (keys.control or keys.leftcontrol or keys.rightcontrol or keys.lctrl or keys.rctrl) then mask=mask+512 end
     return mask
 end
-local menuMasks={pause=2048,restart=2049,checkpoint=2050,exit=2051}
+local menuMasks={pause=2048,restart=2049,checkpoint=2050,exit=2051,skip=2052}
 function N.send(keys,pressed)
     if not N.active then return end
     if lastSend<0 or not valid(localId,0,clients-1) then localId=GetLocalClientIndex() end
@@ -308,12 +352,13 @@ function N.send(keys,pressed)
     local tap=pressed=="mouseleft" and 1 or 0
     local target=pressed=="x" and pick() or 0
     local operation=pressed=="left" and 1 or pressed=="right" and 2 or 0
-    if mask<=2048 and not change and operation==0 and launch==0 and tap==0 and target==0 and mask==lastMask
+    local sight=p and mask<2048 and W.sightMask(p.weapons,screenCam) or 0
+    if sight==lastSight and mask<=2048 and not change and operation==0 and launch==0 and tap==0 and target==0 and mask==lastMask
         and room.frame-lastSend<15 then return end
     serial=max(serial,p and p.serial or 0)+1
-    local args=string.format("%d,%d,%d,%d,%d,%d,%d,%d",localId,serial,mask,weapon,launch,tap,target,operation)
+    local args=string.format("%d,%d,%d,%d,%d,%d,%d,%d,%d",localId,serial,mask,weapon,launch,tap,target,operation,sight)
     local ok,result=pcall(SendScriptEvent,"AC6FlightInput",args,scriptName,true)
-    if ok and result~=false then lastMask,lastSend=mask,room.frame
+    if ok and result~=false then lastMask,lastSend,lastSight=mask,room.frame,sight
     elseif lastSend<0 then Log("[AC6] Failed to send flight input") lastSend=room.frame end
 end
 function N.camera(cam) screenCam=cam end

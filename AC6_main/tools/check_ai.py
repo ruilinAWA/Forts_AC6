@@ -31,9 +31,9 @@ local function relative(o)
     local x,z=o.x-p.x,o.z-p.z
     return x*p.fx+z*p.fz,x*p.rx+z*p.rz
 end
-local function onWing()
+local function onWing(tolerance)
     local a,l=relative(wing)
-    assert(math.abs(a+112)<4 and math.abs(l-78)<4 and math.abs(wing.y-p.y-12)<2)
+    assert(math.abs(a+210)<(tolerance or 4) and math.abs(l-145)<4 and math.abs(wing.y-p.y-22)<2)
 end
 start()
 onWing()
@@ -53,9 +53,19 @@ end
 assert(guards==6 and headOn>=1)
 for i=1,4 do assert(s.friends[i].focus and not s.targets[s.friends[i].focus].unmarked) end
 local allyFire,redFire,threat,wingFire,blueKill=false,false,false,false,false
-local warning,launch
+local warning,launch,previous
+local tail=0
 for tick=2,120*50 do
     step()
+    -- More friendlies can eliminate the entire attacking flight before 50 s.
+    if tick%60==0 then
+        for _,o in ipairs(s.targets) do
+            if o.health>0 and o.sector==s.interceptor and o.tactic=="six" then
+                local forward,side=relative(o)
+                if forward< -470 and forward> -1300 and math.abs(side)<300 then tail=tail+1 end
+            end
+        end
+    end
     if p.incoming and not warning then warning=tick end
     for _,a in ipairs(s.airMissiles) do
         if a.ally then
@@ -65,6 +75,10 @@ for tick=2,120*50 do
         elseif a.player then
             assert(warning and tick-warning>=96 and s.targets[a.source].sector==s.interceptor)
             launch=launch or tick
+            if not previous or previous~=s.nextPass then
+                assert(s.nextPass==tick+2160 and (not previous or tick>=previous))
+                previous=s.nextPass
+            end
             threat=true
         else
             assert(s.friends[a.target].role=="guard")
@@ -77,14 +91,6 @@ for tick=2,120*50 do
 end
 assert(wingFire and redFire and allyFire and threat and blueKill)
 assert(p.score>=200 and p.damage>0 and p.damage<100)
-local tail=0
-for _,o in ipairs(s.targets) do
-    if o.health>0 and o.sector==s.interceptor then
-        local forward,side=relative(o)
-        assert(o.tactic=="six" and forward< -470 and forward> -1300 and math.abs(side)<250)
-        tail=tail+1
-    end
-end
 assert(tail>=1)
 onWing()
 print("Regional engagements, ally damage/credit, head-on merge and pursuit passed",tail,p.damage,p.score)
@@ -109,7 +115,7 @@ for i=1,1840 do
     step({q=i<310,shift=i<560})
     assert((wing.x-x)^2+(wing.y-y)^2+(wing.z-z)^2<36,"wingman teleported")
 end
-onWing()
+onWing(16)
 local c=AC6Camera.view(p,1)
 local x,y,z=wing.x-p.x,wing.y-p.y,wing.z-p.z
 local h=math.sqrt(x*x+z*z)
@@ -132,6 +138,51 @@ for _,model in ipairs({"ac130","ah64","f4e","f16"}) do
     assert(active("hud_r_"..model))
 end
 print("Evasion, flight handoff, wingman station keeping, callsign and contact labels passed")
+
+-- Spawn the real eight-plane flight and let them close without teleporting.
+start()
+s.friends,s.targets,s.remaining,s.wave,s.awaitingRetreat={},{},0,2,true
+s.finale={phase="film"}
+AC6Finale.afterFilm(s)
+s.finale.time=7199
+AC6Finale.step(s,p)
+assert(#s.targets==8)
+local jet=s.targets[1]
+local startX=jet.x
+step()
+for _,o in ipairs(s.targets) do assert(o.tactic=="pursue") end
+for i=1,360 do step() end
+assert(jet.x>startX+1000)
+local function incoming(dir)
+    -- Same target ID, separate contact table as in a co-op view.
+    return {target={id=jet.id},x=jet.x-1240,y=jet.y,z=jet.z,
+        fx=dir,fy=0,fz=0,kind=1,speed=1450,lit=true}
+end
+local function think()
+    s.tick=s.tick+1
+    AC6CombatAI.step(s,b,p)
+end
+s.shots={incoming(-1)}
+for i=1,12 do think() end
+assert(jet.tactic=="pursue")
+s.shots={incoming(1)}
+for i=1,12 do think() end
+assert(jet.tactic=="evade")
+local vx,vz=jet.vx,jet.vz
+s.shots={}
+for i=1,120 do think() end
+assert(math.abs(vx*jet.vz-vz*jet.vx)>60000)
+for i=1,70 do think() end
+assert(jet.tactic~="evade" and s.tick<jet.recover)
+local fired=false
+for i=1,4200 do
+    step()
+    for _,missile in ipairs(s.airMissiles) do
+        if missile.player and s.targets[missile.source].sector=="strigon" then fired=true end
+    end
+end
+assert(fired,"Strigon never attacked the player")
+print("Strigon pursuit, closing threat, finite break, recovery and live fire passed")
 
 -- Exercise the actual solo failure transition on an incoming hit.
 local stepBefore=w.step

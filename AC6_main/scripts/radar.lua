@@ -16,10 +16,11 @@ local support={attack=tex("all_attack"),cover=tex("all_cover")}
 local request={attack=tex("ask_attack"),cover=tex("ask_cover")}
 local empty=tex("no_support")
 local models={}
-for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16"}) do
+for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33"}) do
     models[name]=tex(name)
 end
-local jets,sheets,digits,missiles={},{},{},{}
+local jets,sheets,digits,missiles,arrows={},{},{},{},{}
+for j=0,35 do arrows[j]=tex("withdraw"..j) end
 for j=0,17 do missiles[j]=tex("missile"..j) end
 for j=0,35 do jets[j]=tex("jet"..j) end
 for j=0,15 do sheets[j]=tex("sheet"..j) end
@@ -44,20 +45,31 @@ local function sheet(pos,index,lo,hi)
     if index and abs(pos-index*18000)<10000 then return index end
     return min(hi,max(lo,round(pos/18000)))
 end
-local function contact(o,x,y,size,scale,ox,oz,sa,ca,k,ally,selected,overviewMode,op)
+local function contact(o,x,y,size,scale,ox,oz,sa,ca,k,ally,selected,overviewMode,s)
     local red=o.required and AC6Weapons.targetColor(o)
+    local ink=ally and blue or red or enemy
+    local outline,bar=ally and blue or green,white
+    if o.stealthBit then
+        if not o.lastSeen or s.tick-o.lastSeen>=AC6Weapons.trackTicks then return end
+        local age=s.tick-o.lastSeen
+        if age>0 then
+            local a=max(1,round(255*(1-age/AC6Weapons.trackTicks)))
+            ink,outline,bar=Colour(47,240,89,a),Colour(106,255,159,a),Colour(255,255,255,a)
+        end
+    end
+    local op=s and s.operation
     local u,v=o.x-ox,o.z-oz
     local dx,dy=(u*ca-v*sa)*scale,-(v*ca+u*sa)*scale
     local radius=size*.5-8*k
     local extent=max(abs(dx),abs(dy))
     if extent>radius then
         local q=radius/extent
-        draw(1,x+dx*q-4*k,y+dy*q-3*k,8*k,6*k,ally and blue or o.required and red or enemy)
+        draw(1,x+dx*q-4*k,y+dy*q-3*k,8*k,6*k,ink)
         return
     end
     x,y=x+dx,y+dy
     if op and op~=0 and o.role~="wing" and AC6Orders.matches(o,op) then
-        draw(ring,x-14*k,y-14*k,28*k,28*k,ally and blue or green)
+        draw(ring,x-14*k,y-14*k,28*k,28*k,outline)
     end
     if ally and o.kind and o.kind~="air" then
         draw(1,x-6*k,y-6*k,12*k,12*k,blue)
@@ -65,11 +77,11 @@ local function contact(o,x,y,size,scale,ox,oz,sa,ca,k,ally,selected,overviewMode
     end
     local vx,vz=o.vx or 0,o.vz or 0
     local dir=math.atan2(vx*ca-vz*sa,vz*ca+vx*sa)
-    draw(jets[round(dir*18/math.pi)%36],x-10*k,y-10*k,20*k,20*k,ally and blue or o.required and red or enemy)
+    draw(jets[round(dir*18/math.pi)%36],x-10*k,y-10*k,20*k,20*k,ink)
     if (o.required and not overviewMode) or selected then
-        draw(ring,x-11*k,y-11*k,22*k,22*k,o.required and red or green)
+        draw(ring,x-11*k,y-11*k,22*k,22*k,red or outline)
     end
-    if selected then draw(1,x-4*k,y+12*k,8*k,2*k,white) end
+    if selected then draw(1,x-4*k,y+12*k,8*k,2*k,bar) end
 end
 
 -- Rotate both the position and course into the same frame as contacts.
@@ -87,6 +99,87 @@ local function warningFrame(x,y,side,width)
     draw(1,x,y+side-width,side,width,D.warningInk)
     draw(1,x,y,width,side,D.warningInk)
     draw(1,x+side-width,y,width,side,D.warningInk)
+end
+local boundary=Colour(63,237,100,162)
+-- Project a world edge as a unit direction and a distance interval in pixels.
+-- Clip before dashing so the close rotating scope never draws the whole map.
+local function clip(lo,hi,start,rate,h)
+    if abs(rate)<1e-7 then
+        if abs(start)>h then return 1,0 end
+        return lo,hi
+    end
+    local a,b=(-h-start)/rate,(h-start)/rate
+    return max(lo,min(a,b)),min(hi,max(a,b))
+end
+function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint)
+    local b=AC6Region.bounds
+    local west=f and f.westLimit or b.west
+    local half=side/2-2
+    local function edge(x,z,dx,dz,length,dashed)
+        local u,v=(x-ox)*scale,(z-oz)*scale
+        local a,c=u*ca-v*sa,-u*sa-v*ca
+        local ax,ay=dx*ca-dz*sa,-dx*sa-dz*ca
+        local lo,hi=clip(0,length*scale,a,ax,half)
+        lo,hi=clip(lo,hi,c,ay,half)
+        if hi<=lo then return end
+        local color=alert and D.warningInk or dashed and green or boundary
+        local step=dashed and min(26,max(8,scale*2600)) or hi-lo+1
+        local start=dashed and floor(lo/step)*step or lo
+        for t=start,hi,step do
+            local l,r=max(lo,t),min(hi,t+(dashed and step*.42 or step))
+            if r>l then
+                local px,py=cx+a,cy+c
+                if abs(ax)<1e-7 or abs(ay)<1e-7 then
+                    paint(1,px+min(ax*l,ax*r),py+min(ay*l,ay*r),
+                        abs(ax)*(r-l)+1,abs(ay)*(r-l)+1,color)
+                else
+                    local stride=1/max(abs(ax),abs(ay))
+                    for i=l,r,stride do paint(1,px+ax*i,py+ay*i,1,1,color) end
+                end
+            end
+        end
+    end
+    edge(west,b.south,0,1,b.north-b.south)
+    edge(b.east,b.south,0,1,b.north-b.south)
+    edge(west,b.south,1,0,b.east-west)
+    edge(west,b.north,1,0,b.east-west)
+    if f and f.lineReady then
+        edge(AC6Finale.west,b.south+500,0,1,b.north-b.south-1000,true)
+    end
+end
+
+-- A travelling group of three hollow arrows, relative to the aircraft on
+-- every map. West is straight ahead on a heading of 270 degrees.
+local function withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
+    local f=s.finale
+    if not f or f.phase~="escape" or not f.lineReady then return end
+    local age=AC6Finale.escapeTicks-f.left-AC6Finale.lineTicks
+    local size=26*k
+    local dir=round(math.atan2(-ca,-sa)*18/math.pi)%36
+    local limit=(side-size)/2
+    local dist=min(109*k,limit+(mode==1 and 0 or px-cx)-18*k)
+    for i=-1,1 do
+        local pulse=(age/120-i*.16)%1
+        local r=dist+i*18*k
+        local x,y=px-ca*r,py+sa*r
+        if r>10*k and max(abs(x-cx),abs(y-cy))<=limit+.01 then
+            draw(arrows[dir],x-size/2,y-size/2,size,size,Colour(237,249,255,round(42+151*(1-pulse)^2)))
+        end
+    end
+    if mode==1 then return end
+    local b=AC6Region.bounds
+    local x=cx+(AC6Finale.west-ox)*scale
+    for n=0,4 do
+        local z=b.south+(b.north-b.south)*(.2+.15*n)
+        local y=cy-(z-oz)*scale
+        for j=0,2 do
+            local u=(age/198+j*.16)%1
+            local r=(5+38*u)*k
+            if max(abs(x-cx),abs(y-cy))+r<=side/2 then
+                draw(ring,x-r,y-r,2*r,2*r,Colour(64,173,255,round(200*(1-u))))
+            end
+        end
+    end
 end
 local function plot(p,x,y,k,mode,side,paused,alert)
     local s=p.weapons
@@ -109,27 +202,25 @@ local function plot(p,x,y,k,mode,side,paused,alert)
     local cx,cy=x+side*.5,y-side*.5
     draw(alert and D.red[chart] or chart,x,y-side,side,side)
     if alert and mode~=1 then
-        warningFrame(x,y-side,side,(mode==2 and 3 or 2)*k)
-        if mode==3 then
-            local map=AC6Region.overview
-            local unit=side/map.size
-            local inset=map.areaMin*unit
-            warningFrame(x+inset,y-side+inset,(map.areaMax-map.areaMin+1)*unit,2*unit)
-        end
+        warningFrame(x,y-side,side,1)
     end
+    if mode==3 or (s.finale and s.finale.westLimit) then
+        R.perimeter(s.finale,cx,cy,ox,oz,ca,sa,scale,side,alert,draw)
+    end
+    if s.finale then AC6Debrief.plot(s.finale,cx,cy,ox,oz,ca,sa,scale,side,draw) end
     local marker=k*(mode==1 and 1 or mode==2 and 1.12 or .58)
     for _,o in ipairs(s.friends) do
         if (o.health or 1)>0 then
-            contact(o,cx,cy,side,scale,ox,oz,sa,ca,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s.operation)
+            contact(o,cx,cy,side,scale,ox,oz,sa,ca,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s)
         end
     end
     for _,o in ipairs(s.targets) do
         if o.health>0 and o~=s.selected and (not o.unmarked or o.flight) then
-            contact(o,cx,cy,side,scale,ox,oz,sa,ca,marker,false,false,mode==3,s.operation)
+            contact(o,cx,cy,side,scale,ox,oz,sa,ca,marker,false,false,mode==3,s)
         end
     end
     if s.selected and s.selected.health>0 then
-        contact(s.selected,cx,cy,side,scale,ox,oz,sa,ca,marker,false,true,mode==3,s.operation)
+        contact(s.selected,cx,cy,side,scale,ox,oz,sa,ca,marker,false,true,mode==3,s)
     end
     if p.squad then
         for _,mate in ipairs(p.squad) do
@@ -143,6 +234,7 @@ local function plot(p,x,y,k,mode,side,paused,alert)
         if not paused then AC6Coop.label(p.client,x+70*k,y-side-19*k,k) end
     end
     local px,py=cx+(p.x-ox)*scale,cy-(p.z-oz)*scale
+    withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
     local dir=mode==1 and 0 or round(heading*18/math.pi)%36
     local size=mode==1 and 23*k or 18*k
     draw(jets[dir],px-size*.5,py-size*.5,size,size,white)
@@ -158,6 +250,17 @@ local function plot(p,x,y,k,mode,side,paused,alert)
     end
     for _,a in ipairs(s.airMissiles) do
         missile(a,a.dx,a.dz,a.ally and blue or enemy,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+    end
+    local f=s.finale
+    if f and f.phase=="nimbus" then
+        for _,g in ipairs(f.zones) do
+            for _,a in ipairs(g.shots) do
+                local mx,_,mz=AC6Finale.position(a,f.time)
+                if mx then
+                    missile({x=mx,z=mz},a.vx,a.vz,enemy,cx,cy,side,scale,ox,oz,sa,ca,sizeMissile)
+                end
+            end
+        end
     end
 end
 function R.pause(p,x,y,side)
@@ -189,7 +292,7 @@ function R.hud(p,alert)
         draw(1,x+(306+j*58)*k,y+11*k,51*k,14*k,green)
     end
 
-    if s.awaitingRetreat then return end
+    if s.awaitingRetreat and (not s.finale or s.finale.phase=="hold") then return end
     -- Leave room above the largest chart for all four simultaneous kills.
     local top=min(D.h*(AC6Camera.external and .073 or .264),y-side-146*k)
     draw(alert and D.red[header] or header,x,top,183*k,28*k)

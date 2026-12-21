@@ -36,7 +36,7 @@ def client(i,team,rate):
    local w=r.world
    local out={w.tick,w.wave,w.remaining,r.score,#w.targets,#w.enemyMissiles,#w.airMissiles,w.charge,
        w.support and w.support.mode or "-",w.signal and w.signal.mode or "-"}
-   assert(not w.wingman and #w.friends==20)
+   assert(not w.wingman and #w.friends==((w.finale and w.finale.exitLeft) and 12 or 28))
    local function add(n) out[#out+1]=string.format("%.12g",n) end
    for i=0,31 do
      local p=r.pilots[i]
@@ -45,7 +45,10 @@ def client(i,team,rate):
        for _,v in ipairs({i,p.x,p.y,p.z,p.fx,p.fy,p.fz,p.speed,p.score,p.sortie,p.damage,p.remainingTicks,s.mode,
          s.selected and s.selected.id or 0,s.tick,s.gunAmmo,s.mountMask,s.charge,s.operation,#s.shots,#s.salvo,s.racks[1].ammo,s.racks[2].ammo}) do add(v) end
        for _,a in ipairs(s.shots) do add(a.x) add(a.y) add(a.z) add(a.age) end
-       for _,o in ipairs(s.targets) do assert(o.health==w.targets[o.id].health) end
+       for _,o in ipairs(s.targets) do
+         assert(o.health==w.targets[o.id].health)
+         if o.stealthBit then add(o.lastSeen or -1) end
+       end
      end
    end
    for _,o in ipairs(w.targets) do add(o.x) add(o.y) add(o.z) add(o.health) end
@@ -54,6 +57,16 @@ def client(i,team,rate):
      add(o.x) add(o.y) add(o.z) add(o.health or 0)
    end
    for _,a in ipairs(w.airMissiles) do add(a.x) add(a.y) add(a.z) add(a.target) end
+   if w.finale then
+     local f=w.finale
+     add(f.time) add(f.round or 0) add(f.burstTick or 0)
+     add(f.westLimit or 0) add(f.exitLeft or 0) add(f.endTick or 0)
+     for _,zone in ipairs(f.zones) do
+       for _,a in ipairs(zone.shots) do
+         add(a.seed) add(a.at) add(a.x) add(a.y) add(a.z)
+       end
+     end
+   end
    return table.concat(out,",")
  end
  screenW=team==102 and 1920 or 1280
@@ -136,15 +149,20 @@ local id
 for i,v in ipairs(b.targets) do if v.required and v.health==4 then id=i break end end
 assert(id)
 local score=r.score
-assert(not AC6Coop.damage(r,a,id,3))
+local prior=AC6Finale.results(b,0).own
+local previous=AC6Finale.results(b,1).types[2]
+assert(not AC6Coop.damage(r,a,id,3,nil,1))
 assert(b.targets[id].health==1 and wing.weapons.targets[id].health==1)
-assert(AC6Coop.damage(r,wing,id,1))
+assert(AC6Coop.damage(r,wing,id,1,nil,2))
 assert(not AC6Coop.damage(r,a,id,3) and r.score==score+200)
+assert(AC6Finale.results(b,0).own==prior and AC6Finale.results(b,1).types[2]==previous+1)
+local spectator=AC6Finale.results(b,31)
+assert(spectator.own==0 and not next(spectator.tally) and spectator.team==b.summary.total)
 assert(a.weapons.feed[1].ally and not wing.weapons.feed[1].ally)
 local initial=#b.targets
 for wave,last in ipairs({initial,initial+4,initial+8}) do
     for i=1,last do
-        if b.targets[i].required then AC6Coop.damage(r,r.pilots[i%3],i,10) end
+        if b.targets[i].required then AC6Coop.damage(r,r.pilots[i%3],i,10,nil,i%3) end
     end
     if wave<3 then assert(not r.checkpoint and b.wave==wave and b.remaining==4 and #b.targets==last+4) end
 end
@@ -222,6 +240,84 @@ key(0,"enter")
 step(423)
 assert r.pilots[0].weapons.charge==before-1
 print("Shared support charge, pilot-local operation ID and human wing commands passed")
+all_lua('data.ac6Flight.world.finale.time=959')
+step(424)
+assert all(g.AC6Debrief.phase=="film" for g in G)
+frozen=r.world.tick
+key(1,"enter")
+step(425)
+assert r.world.tick==frozen and r.world.finale.phase=="film"
+key(0,"enter")
+step(426)
+assert r.world.finale.phase=="nimbus" and len(r.world.finale.zones)==1
+assert len(r.world.finale.zones[1].shots)==6
+all_lua("data.ac6Flight.world.finale.time=1799")
+step(427)
+assert len(r.world.finale.zones)==2
+for n in [1,2]:
+    all_lua(f"local f=data.ac6Flight.world.finale f.time=f.zones[{n}].at-1")
+    step(427+n)
+    assert r.world.finale.burstTick==r.world.finale.zones[n].at
+all_lua("data.ac6Flight.world.finale.time=7199")
+step(430)
+assert r.world.interceptor=="strigon"
+deliver()
+all_lua("""
+local r=data.ac6Flight
+local n=#r.world.targets-7
+assert(r.world.targets[n].stealthBit==1)
+local a,b=r.pilots[0],r.pilots[1]
+local o=r.world.targets[n]
+o.x,o.y,o.z=a.x+900,a.y,a.z
+AC6FlightInput(0,a.serial+1,0,1,0,0,0,0,1)
+AC6FlightInput(1,b.serial+1,0,1,0,0,0,0,0)
+""")
+all_lua("data.ac6Flight.world.finale.time=12239")
+step(431)
+all_lua("""
+local r=data.ac6Flight
+local n=#r.world.targets-7
+assert(r.pilots[0].weapons.targets[n].lastSeen)
+assert(not r.pilots[1].weapons.targets[n].lastSeen)
+""")
+assert r.world.finale.phase=="escape" and r.pilots[1].remainingTicks==r.pilots[0].remainingTicks
+all_lua("data.ac6Flight.world.finale.left=AC6Finale.escapeTicks-AC6Finale.lineTicks")
+step(432)
+assert r.world.finale.lineReady
+all_lua("data.ac6Flight.pilots[0].x=AC6Finale.west-5 data.ac6Flight.pilots[1].damage=23")
+step(433)
+assert all(not g.AC6Debrief.phase and g.data.ac6Flight.world.finale.phase=="egress" for g in G)
+all_lua("""
+local r=data.ac6Flight
+assert(#r.world.targets==0 and #r.world.airMissiles==0 and #r.world.friends==12)
+for i,p in pairs(r.pilots) do
+    assert(#p.weapons.targets==0 and #p.weapons.salvo==0 and not p.weapons.selected)
+    assert(#p.weapons.friends==12)
+    for j,o in ipairs(p.weapons.friends) do
+        assert(o.id==j and o.kind=='air' and o.model==r.world.friends[j].model)
+    end
+end
+""")
+all_lua("data.ac6Flight.world.finale.exitLeft=5")
+for i in range(434,437): step(i)
+for i in range(3):
+    assert G[i].AC6Debrief.phase=="report"
+    if i==1: assert G[i].AC6Debrief.damage==23
+    assert G[i].AC6Debrief.f.wing is None
+    own=r.world.summary.pilots[i]
+    assert G[i].AC6Debrief.stats.own==(own.own if own else 0)
+    stats=G[i].AC6Debrief.stats
+    assert sum(row.n for row in stats.tally.values())==stats.own
+    assert stats.points==stats.own*200 and stats.own+stats.team==r.world.summary.total
+    if i==0:
+        key(i,"mouse left")
+        assert G[i].AC6Debrief.line==1 and G[1].AC6Debrief.line==0
+        key(i,"space")
+        assert G[i].AC6Debrief.done
+    key(i,"enter")
+deliver()
+assert not r.world.finale and not r.checkpoint and r.score==0
+print("M01: lead skip, shared strikes, controlled exit and independent results passed")
 for g in G:
     g.OnRestart()
     assert g.data.ac6Flight.score==0 and g.data.ac6Flight.world.tick==0

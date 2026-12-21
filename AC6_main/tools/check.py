@@ -87,7 +87,7 @@ def snap(name):
             part=t.resize((r-l,b-u),box=(l*t.width/w,u*t.height/h,r*t.width/w,b*t.height/h))
             x,y=x+l,y+u
         else:part=t.resize((w,h))
-        if '/menu/' in c.file or '/crash/' in c.file or '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/bay/' in c.file:
+        if '/menu/' in c.file or '/finale/' in c.file or '/crash/' in c.file or '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/bay/' in c.file:
             from PIL import ImageChops
             part=ImageChops.multiply(part,Image.new('RGBA',part.size,tuple(c.color[i] for i in range(1,5))))
         elif not any('/'+i+'.png' in c.file for i in ['clear','jet','flame','cockpit','sun']):

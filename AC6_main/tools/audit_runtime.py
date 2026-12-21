@@ -139,13 +139,34 @@ used.update('media/menu/m01/'+clip+'.ogv' for clip in ('report','deploy','orbit'
 used.add('media/menu/m01/screen.png')
 # Future achievement calls also use the available state when the aircraft isn't owned.
 used.update('media/menu/hangar_ui/paint_'+state+'.png' for state in ('owned','available','locked'))
-assert len([p for p in used if p.startswith('scripts/')])==29
+assert len([p for p in used if p.startswith('scripts/')])==32
+used.update('media/console/g%d.png'%n for n in range(33,127))
+finale = {'grid','fail','zone','strigon','update','clear','nimbus_surface'}
+finale.update('nimbus'+str(i) for i in range(7))
+finale.update('ember'+str(i) for i in range(24))
+finale.update('cruise'+str(i) for i in range(48))
+finale.update('puff'+str(i) for i in range(48))
+finale.update(['brackets','percent','missing'])
+finale.update('d'+str(i) for i in range(10))
+finale.update('grade'+letter for letter in 'SABCD')
+finale.update('row_'+name for name in 'ac130 ah64 b52 f16 f18 f4e mir rafale su33'.split())
+for code in ('zh','en','ru'):
+    finale.update(code+s for s in 'alive lost panel proceed free campaign reinforce timeout timeoutCoop west'.split())
+    finale.update(code+'film'+str(n) for n in range(1,17))
+    finale.add(code+'thanks')
+    finale.add(code+'advance')
+    finale.update(code+'report'+str(i) for i in range(9))
+used.update('media/finale/report%d.mp3'%i for i in range(9))
+used.update('media/finale/'+name+'.png' for name in finale)
+used.update('media/finale/'+name+'.mp3' for name in 'nimbus burst update success'.split())
+used.add('media/finale/nimbus.ogv')
+used.update('media/menu/ui/'+code+'/'+tag+'.png' for code in ('zh','en','ru') for tag in ('survive','evac'))
 assert len([p for p in used if '/hangar_ui/' in p and '/desc' in p])==243
 for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+    for key in ['media/finale','media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'
@@ -158,7 +179,7 @@ def fmt(n):
 
 files = collect(root) if args.release else {p:Path(p).stat().st_size for p in used}
 music = collect(dev.parent/'AC6_music')
-catalog = (root.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')
+catalog = (dev.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')
 tracks = dict(re.findall(r'\["([^"]+)"\]\s*=\s*"(music/\d+\.mp3)"', catalog))
 sources = '\n'.join(Path(p).read_text(encoding='utf-8') for p in sorted(used) if p.startswith('scripts/'))
 music_used = {'mod.lua','displayname.lua','catalog.lua'}

@@ -11,7 +11,7 @@ Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human sq
 | Folder | Contents | Steam Workshop |
 | --- | --- | --- |
 | [AC6_main](AC6_main/) | Flight controls, aircraft, terrain, radar, weapons and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
-| [AC6_music](AC6_music/) | 40 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
+| [AC6_music](AC6_music/) | 43 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
 
 **Steam Workshop.** Subscribe to both items. Enable **Ace Combat 6** in the Misc category and start a new match. Disable any older AC6 test build. The main mod loads the audio pack and loops *Fires of Liberation* for Mission 01A.
 
@@ -21,7 +21,28 @@ Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human sq
 
 Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
 
-The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the red **TGT** contacts to call in four F/A-18Fs, then four Rafale Ms. Clearing all 24 targets leaves the squad in flight. The retreat sequence is still in development.
+The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the red **TGT** contacts to call in four F/A-18Fs, then four Rafale Ms. After both waves, evade Nimbus and Strigon, then cross the dashed western line. Turn back before you reach the solid boundary. You retain control for 15 seconds. Results separate your kills from the team score.
+
+## Sandbox debug commands
+
+**Single-player Sandbox only.** Open the console from the AC6 menu or in flight with **Ctrl + Shift + Alt + Insert**. Press Enter to run one command at a time. Esc or `exit` closes the console. Flight pauses while you type. The console is disabled in skirmishes, multiplayer, the editor and replays.
+
+To test the ending, run `skip line`, cross the dashed line and turn back. A jump from the main menu replaces the current sortie. Skipped targets award no kills, points or support charge.
+
+| Command | Effect |
+| --- | --- |
+| `help` · `clear` | Show commands or clear the output |
+| `skip tgt` | Clear the remaining objectives and wait for the cutscene |
+| `skip` or `skip film` | Start the Nimbus cutscene |
+| `skip nimbus` · `skip strigon` | Jump to the first airburst warning or the Su-33 arrival |
+| `skip escape` · `skip line` | Start the withdrawal timer or spawn 600 m east of the exit line |
+| `show mssl` · `show xma4` | Inspect the weapon settings |
+| `mssl ammo 999` · `xma4 ammo 40` | Set the ammunition count |
+| `xma4 lock 45000` · `xma4 range 60000` | Set lock distance and maximum range in HUD feet |
+| `refill all` · `reset all` | Refill both weapons or restore difficulty defaults |
+| `=s.tick/120` · `lua p.damage=0` | Read elapsed flight time in seconds or repair the aircraft |
+
+Weapon settings entered in the menu apply to the next fresh sortie. Use only trusted Lua code. See the [full parameter table in Chinese](AC6_main/README.md#调整导弹).
 
 ## Controls
 

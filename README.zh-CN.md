@@ -11,7 +11,7 @@
 | 目录 | 内容 | Steam 创意工坊 |
 | --- | --- | --- |
 | [AC6_main](AC6_main/) | 飞控、机体、地形、雷达、武器和多人同步 | [主模组](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
-| [AC6_music](AC6_music/) | 40 个编号 MP3 和[曲目清单](AC6_music/README.md)，由主包控制播放 | [通用音频资源包](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
+| [AC6_music](AC6_music/) | 43 个编号 MP3 和[曲目清单](AC6_music/README.md)，由主包控制播放 | [通用音频资源包](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
 
 **通过创意工坊安装。** 订阅以上两个项目，在杂项分类启用「皇牌空战6:解放的战火 (AC6)」，关闭旧版 AC6 测试包，然后新开对局。主包会自动加载音乐包，循环播放任务 01A 的《FIRES OF LIBERATION》。
 
@@ -21,7 +21,28 @@
 
 所有人以玩家身份加入同一个房间。房主是长机 **LEAD 01**，其他玩家依次为 **WING 02**、**WING 03** 等。即使共用一座堡垒或分属原版不同阵营，每人也能独立驾驶一架飞机。观察者不会生成飞机。
 
-编队共享敌人、计时、任务目标和分数。每位玩家独立操纵飞机、视角、锁定和弹药。坠机或飞出作战范围只重置本人。击毁所有红色 **TGT** 后，敌方会先后增援 4 架 F/A-18F 和 4 架 Rafale M。全部 24 个目标清除后仍可飞行，撤退过场尚在开发中。
+编队共享敌人、计时、任务目标和分数。每位玩家独立操纵飞机、视角、锁定和弹药。坠机或飞出作战范围只重置本人。击毁所有红色 **TGT** 后，敌方会先后增援 4 架 F/A-18F 和 4 架 Rafale M。两拨增援清除后，躲避 Nimbus 空爆和 Strigon 的追击，越过西侧撤离虚线。越线后仍需操纵飞机 15 秒，记得在飞出实线前掉头。战果页分别显示个人击毁和团队得分。
+
+## 沙盒模式调试指令
+
+**仅限单人沙盒（Sandbox）。** 在 AC6 主菜单或飞行中按 **Ctrl + Shift + Alt + Insert** 打开控制台。每次输入一条指令，按回车执行，按 Esc 或输入 `exit` 关闭。输入时暂停飞行。普通遭遇战、多人、地图编辑器和回放均禁用控制台。
+
+想直接测试结算，可以输入 `skip line`，越过虚线后及时掉头。从主菜单跳转会替换本局出击进度。跳过的目标不计击杀、得分或支援槽。
+
+| 指令 | 作用 |
+| --- | --- |
+| `help` · `clear` | 查看帮助或清空输出 |
+| `skip tgt` | 跳过剩余目标，保留过场前的等待 |
+| `skip` 或 `skip film` | 从 Nimbus 过场开始 |
+| `skip nimbus` · `skip strigon` | 跳至首轮空爆预警或 Su-33 入场 |
+| `skip escape` · `skip line` | 开始撤退倒计时或跳到撤离线以东 600 米 |
+| `show mssl` · `show xma4` | 查看对应武器参数 |
+| `mssl ammo 999` · `xma4 ammo 40` | 设置对应导弹余量 |
+| `xma4 lock 45000` · `xma4 range 60000` | 设置锁定距离和最大射程，单位为 HUD 英尺 |
+| `refill all` · `reset all` | 补满两种导弹或恢复当前难度的默认参数 |
+| `=s.tick/120` · `lua p.damage=0` | 查看飞行秒数或清零战机损伤 |
+
+主菜单修改的武器参数在下次全新出击时生效。只执行可信的 Lua 代码。详见[完整参数表](AC6_main/README.md#调整导弹)和[原生 Lua 说明](AC6_main/README.md#原生-lua)。
 
 ## 操作
 

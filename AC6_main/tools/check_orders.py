@@ -82,7 +82,7 @@ end
 assert(not s.support and s.wing=="cover" and wing.tactic=="formation")
 local back=(p.x-wing.x)*p.fx+(p.z-wing.z)*p.fz
 local side=(wing.x-p.x)*p.rx+(wing.z-p.z)*p.rz
-assert(math.abs(back-112)<4 and math.abs(side-78)<4)
+assert(math.abs(back-210)<4 and math.abs(side-145)<4)
 print("Operation cycle, selected-sector attack, short cover, interrupted hold and regroup passed")
 -- Exactly one activation at the threshold, including a press across 120 Hz ticks.
 local q={score=0}

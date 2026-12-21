@@ -21,6 +21,7 @@ dofile(path.."/scripts/missile.lua")
 dofile(path.."/scripts/weapons.lua")
 dofile(path.."/scripts/radar.lua")
 dofile(path.."/scripts/sortie.lua")
+dofile(path.."/scripts/finale.lua")
 dofile(path.."/scripts/coop.lua")
 dofile(path.."/scripts/crash.lua")
 dofile(path.."/scripts/video.lua")
@@ -28,6 +29,10 @@ dofile(path.."/scripts/briefing.lua")
 dofile(path.."/scripts/hangar_catalog.lua")
 dofile(path.."/scripts/hangar.lua")
 dofile(path.."/scripts/menu.lua")
+dofile(path.."/scripts/debrief.lua")
+dofile(path.."/scripts/console.lua")
+local ending=AC6Debrief
+local console,preview
 local menu,crash,sortie=AC6Menu,AC6Crash,AC6Sortie
 local coop=AC6Coop
 local weapons=AC6Weapons
@@ -127,8 +132,15 @@ local function action(command)
     if not command then return end
     keys={}
     previousTime=nil
-    local failed=crash.active
+    local failed=crash.active or ending.phase=="timeout"
+    if command~="resume" then ending.reset() end
     crash.stop()
+    if command=="complete" then
+        if coop.active then coop.send(keys,"exit") end
+        sortie.clear()
+        menu.home(false)
+        return
+    end
     if command=="home" or command=="exit" then
         if coop.active then coop.send(keys,"exit")
         else
@@ -158,8 +170,36 @@ local function action(command)
     end
     resetPilot()
     menu.configure(p)
+    if console then console.start(p) preview=nil end
     sortie.start()
     AC6Music.startMatch()
+end
+
+local function debugSortie()
+    if menu.page and not menu.paused or p.weapons.objectives==0 then
+        if menu.level==6 then menu.level=2 end
+        menu.free=false
+        action("start")
+    elseif sortie.save then
+        action("checkpoint")
+    elseif menu.paused then
+        action("resume")
+    end
+    keys,elapsed,lookTime={},0,0
+    camera.reset()
+    return p,mode
+end
+
+local function updateConsole()
+    local staging=menu.page and not menu.paused
+    if staging and not preview then
+        preview={}
+        scene.reset(preview)
+        weapons.reset(preview)
+        weapons.configureDifficulty(preview,menu.level)
+    end
+    draw.resize()
+    console.update(staging and preview or p,staging,debugSortie)
 end
 
 local function update(callbackTime)
@@ -176,6 +216,18 @@ local function update(callbackTime)
     -- A long frame must not toggle PauseMovie/PauseStream. The native movie
     -- clock can keep running while a texture loads or the window loses focus.
     local paused=(IsConsoleActive and IsConsoleActive()) or (IsPaused and IsPaused()) or false
+    if console and console.open then
+        if paused then console.release() return end
+        local ok,reason=pcall(updateConsole)
+        if not ok then
+            -- A broken overlay must never disable the flight update loop.
+            pcall(console.close)
+            console.release()
+            keys,held,elapsed,lookTime,previousTime={},{},0,0,nil
+            Log("[AC6] Sandbox console dismissed: "..tostring(reason))
+        end
+        return
+    end
     local suspended=delta<0 or delta>.3 or paused
     if suspended then
         keys={}
@@ -185,6 +237,13 @@ local function update(callbackTime)
     end
     local dt=math.max(0,math.min(.1,delta))
     local overlay=menu.page=="pause"
+    if ending.battle and not ending.phase then
+        local mute=paused or menu.paused==true
+        if mute~=ending.paused then
+            ending.paused=mute
+            AC6Music.pauseBrief(mute)
+        end
+    end
     local page=menu.page
     local ui=page=="brief" or menu.inHangar()
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
@@ -200,6 +259,23 @@ local function update(callbackTime)
         redraws=redraws+1
     else
         uiPage,uiElapsed=nil,0
+    end
+    local room=coop.active and data.ac6Flight or nil
+    local world=room and room.world or p.weapons
+    if not menu.page and (ending.phase or AC6Finale.frozen(world)) then
+        if suspended then held={} end
+        if room and not ending.phase then
+            coop.send({})
+            p=coop.view(0,interpolation) or p
+            if not p.client then return end
+            crash.stop()
+        end
+        local status=ending.update(p,dt,paused,room)
+        if status then
+            keys,elapsed,lookTime={},0,0
+            if status=="complete" then action(status) end
+            return
+        end
     end
     if menu.page or crash.active then
         if suspended then held={} end
@@ -225,15 +301,18 @@ local function update(callbackTime)
         local x,y,z,fx,fz=p.x,p.y,p.z,p.fx,p.fz
         local crashed=scene.step(p,keys,tick)
         if not crashed then weapons.step(p,keys,scene) end
+        if not crashed and p.damage<100 then AC6Finale.step(p.weapons,p) end
         if crashed or p.damage>=100 then
+            ending.reset()
             menu.record(p,true)
             crash.start(crash.event(x,y,z,fx,fz,not crashed),false)
             keys,elapsed={},0
             crash.draw(0)
             return
         end
-        if p.remainingTicks>0 then p.remainingTicks=p.remainingTicks-1 end
+        p.remainingTicks=AC6Finale.clock(p.weapons,math.max(0,p.remainingTicks-1))
         sortie.advance(p,mode)
+        if AC6Finale.frozen(p.weapons) then keys,elapsed={},0 return end
         elapsed=elapsed-tick
     end
     credit=credit+dt
@@ -246,6 +325,7 @@ local function update(callbackTime)
         if not pilot then return end
         p=pilot
         if p.rejoin and p.weapons.tick<p.rejoin then
+            ending.reset()
             crash.start(p.impact,true)
             keys={}
             crash.draw(0)
@@ -272,6 +352,7 @@ local function update(callbackTime)
     camera.hud(p,cam,view)
     weapons.hud(p,cam)
     AC6Radar.hud(p,cam.alert)
+    if not overlay then ending.hud(p) end
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
     if overlay then menu.overlay(p,dt) end
     local total=draw.finish()
@@ -315,6 +396,8 @@ local function screen(fn,dt)
     local ok,reason=pcall(fn,dt)
     if not ok then
         enabled=false
+        if console and console.open then pcall(console.close) end
+        pcall(ending.reset)
         capture(false)
         pcall(menu.close)
         pcall(leave)
@@ -324,6 +407,9 @@ local function screen(fn,dt)
 end
 
 local function stop()
+    if console and console.open then console.close() end
+    console,preview,AC6Console=nil,nil,nil
+    ending.reset()
     capture(false)
     enabled,closeMenu=false,false
     held={}
@@ -370,6 +456,10 @@ function Load(gameStart)
     if InReplay and InReplay() then return end
     AC6Settings.refresh()
     coop.start(gameStart)
+    -- Forts only permits dofile at script initialization. Load also runs
+    -- on restart, when we need a fresh editor but must not reload the file.
+    console=AC6CreateConsole()
+    AC6Console=console
     enabled=not (coop.active and GetLocalTeamId and GetLocalTeamId()==(TEAM_OBS or -3))
     AC6DisableOpponent()
     -- Some maps load the bot after this callback.
@@ -377,7 +467,8 @@ function Load(gameStart)
     if not enabled then return end
     capture(true)
     if coop.active then AC6Music.startMatch() else menu.home(false) end
-    Log("[AC6] Flight loaded. X cycles targets, V switches view.")
+    Log("[AC6] Flight loaded. X cycles targets, V switches view."..
+        (console and " Sandbox console ready: Ctrl+Shift+Alt+Ins." or ""))
 end
 function Update(frame) coop.update(frame) end
 function OnUpdate(delta,factor)
@@ -402,11 +493,22 @@ local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,left
 
 function OnKey(key,down)
     if not enabled or (IsConsoleActive and IsConsoleActive()) or (IsPaused and IsPaused()) then
+        if console then console.release() end
         held={}
         keys={}
         return false
     end
     if type(key)~="string" then return true end
+    if console and open and not crash.active and not ending.phase then
+        local wasOpen=console.open
+        if console.key(key,down) then
+            if wasOpen~=console.open then
+                keys,held,elapsed,lookTime,previousTime={},{},0,0,nil
+                camera.reset()
+            end
+            return true
+        end
+    end
     local name=key:lower():gsub("[%s_%-]","")
     name=key==" " and "space" or aliases[name] or name
     if name=="escape" or name=="esc" or name=="pause" or name=="`" then
@@ -420,6 +522,13 @@ function OnKey(key,down)
     local code=name=="left" and "a" or name=="right" and "d" or name
     if not down then held[code]=nil end
     if name=="mouseright" then closeMenu=true end
+    if ending.phase then
+        if down and not held[code] then
+            held[code]=true
+            action(ending.key(name))
+        end
+        return true
+    end
     if menu.page or crash.active then
         if key:lower()=="a" and menu.page~="map" and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
         if down and not held[code] then

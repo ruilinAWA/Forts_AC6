@@ -1,0 +1,237 @@
+"""Sandbox-only hotkey, native Lua dispatch, rack profiles and M01 shortcuts."""
+import os,sys
+from pathlib import Path
+base=Path('tools/check.py').read_text().split("snap('launch')")[0]
+base=base.replace('AC6Menu.home=function() AC6Music.startMatch() end','')
+# Forts permits dofile only during script initialization, never inside
+# Load(), OnRestart() or an input callback. Keep the restriction on reload.
+base=base.replace("dofile('script.lua')", """dofile('script.lua')
+function dofile(file) error("runtime dofile: "..file) end""")
+if '--release' in sys.argv: os.chdir('../.build/AC6_main')
+exec(base)
+g.snapshot=snap
+for code in range(33,127):
+    with Image.open(f'media/console/g{code}.png') as glyph:
+        assert glyph.getbbox() and glyph.size==(20,40)
+lua.execute("""
+local W=AC6Weapons
+local log=Log
+local panels=0
+local dismissed=0
+function Log(message)
+    if message:find("Sandbox console HUD") then panels=panels+1
+    elseif message:find("Sandbox console dismissed:") and message:find("paint failure") then dismissed=dismissed+1
+    else log(message) end
+end
+local old=W.step
+function W.step(p,k,scene) pilot=p old(p,k,scene) end
+function GetGameMode() return game end
+function tap(key) OnKey(key,true) OnKey(key,false) end
+function toggle()
+    OnKey('Left Control',true) OnKey('Right Shift',true) OnKey('DIK_LMENU',true)
+    tap('DIK_INSERT')
+    OnKey('Left Control',false) OnKey('Right Shift',false) OnKey('DIK_LMENU',false)
+    run(2)
+end
+function typein(s)
+    for i=1,#s do tap(s:sub(i,i)) end
+end
+-- Inspect the actual HUD sprites, including their order relative to the scene.
+local function terminal()
+    local rows,first,lastScene={},math.huge,0
+    for _,c in pairs(controls) do
+        if c.show and c.file and c.parent=='ac6_flight' then
+            local code=c.file:match('/console/g(%d+)%.png')
+            if code then
+                assert(c.pos.z==-44)
+                first=math.min(first,c.serial)
+                local y,x=c.pos.y,math.floor((c.pos.x-14)/c.size.x)
+                rows[y]=rows[y] or {}
+                rows[y][x]=string.char(tonumber(code))
+            else lastScene=math.max(lastScene,c.serial) end
+        end
+    end
+    assert(lastScene<first)
+    local result={}
+    for y,chars in pairs(rows) do
+        local text=''
+        for i=1,86 do text=text..(chars[i] or ' ') end
+        result[#result+1]={y=y,text=text:gsub(' +$','')}
+    end
+    table.sort(result,function(a,b) return a.y<b.y end)
+    if #result==0 then return nil end
+    assert(result[1].text:find('SANDBOX') and result[#result].text:find('^> '))
+    return result[#result-1].text
+end
+function last() return assert(terminal()) end
+function cmd(s)
+    typein(s) tap('return') run(2)
+    if AC6Console.open then assert(not last():find('! ',1,true),last()) end
+end
+for _,m in ipairs({'Skirmish','Multiplayer','MapEditor','Campaign','Replay','QuickBattle'}) do
+    game=m Load(true) run(2) toggle()
+    assert(not AC6Console and not controls.ac6_dev)
+end
+game='Sandbox' Multiplayer=true Load(true) run(2) toggle()
+assert(not AC6Console)
+Multiplayer=false Load(true) run(2)
+local C=AC6Console
+assert(C and not C.open)
+tap('Insert') run(2) assert(not C.open)
+toggle() assert(C.open and terminal() and AC6Menu.page=='main' and panels==1)
+cmd('mssl ammo 900')
+cmd('xma4 lock 40000')
+cmd('xma4.range=60000')
+local priorKills=AC6Menu.stats[3]
+cmd('skip')
+assert(not C.open and AC6Debrief.phase=='film' and AC6Sortie.save)
+tap('enter') run(4)
+local s=pilot.weapons
+assert(s.wave==2 and s.remaining==0 and s.finale.phase=='nimbus' and pilot.score==0)
+assert(not s.summary and s.charge==0 and AC6Menu.stats[3]==priorKills)
+assert(s.racks[1].ammo==900 and s.racks[2].profile.lock==40000 and s.racks[2].profile.range==60000)
+local cp=AC6Sortie.save
+assert(cp.pilot.weapons.finale.phase=='hold')
+local tick=s.tick
+screenW,screenH=1067,600
+tap('Ctrl+Shift+Alt+Ins') run(2)
+assert(C.open and terminal())
+snapshot('console')
+local count=calls
+run(30) assert(calls==count and tick==s.tick)
+cmd('mssl ammo 0')
+assert(s.racks[1].ammo==0 and not s.loaded[1] and not s.loaded[2])
+cmd('mssl ammo 2')
+assert(s.loaded[1] and s.loaded[2])
+cmd('xma4 ammo 2')
+assert(s.loaded[3] and s.loaded[4] and not s.loaded[5] and not s.loaded[6])
+cmd('lua mssl.ammo=mssl.ammo+40; xma4.damage=17; p.damage=3')
+assert(pilot.damage==3 and s.racks[1].ammo==42 and s.racks[2].profile.damage==17)
+cmd('=mssl.ammo') assert(last():match('42$'))
+cmd('xma4 angle 360')
+cmd('xma4 locktime 0')
+cmd('xma4 reload 0')
+cmd('xma4 interval 0')
+cmd('xma4 accel 1500')
+cmd('xma4 speed 2200')
+cmd('xma4 ignite 0')
+cmd('xma4 ramp 0')
+cmd('xma4 full 0')
+cmd('xma4 turn 1.1')
+cmd('xma4 lateral 900')
+cmd('xma4 radius 20')
+cmd('xma4 unlimited 1')
+cmd('mssl lockrange 50000')
+cmd('mssl range 1000')
+cmd('mssl locktime 0')
+cmd('show mssl')
+typein('mssl ammo -1') tap('enter') run(2)
+assert(last():find('! ') and s.racks[1].ammo==42)
+tap('up') tap('home') tap('end') tap('backspace') tap('backspace')
+tap('Numpad3') tap('enter') run(2)
+assert(s.racks[1].ammo==3)
+typein('lua mssl.ammo=19; xma4.salvo=7') tap('enter') run(2)
+assert(last():find('! ') and s.racks[1].ammo==3)
+assert(tick==s.tick and #s.shots==0 and not pilot.highG and not AC6Menu.page)
+
+-- Forts compilation path, no loadstring exposed. Probe must succeed locally.
+local compile=loadstring
+loadstring=nil
+local probes=0
+function ExecuteInScript(file,team,code)
+    if file~='./script.lua' then assert(code:find('if AC6LocalCompiler')) return end
+    probes=probes+1
+    assert(compile(code))()
+end
+cmd('lua mssl.ammo=5; return mssl.ammo')
+assert(last():match('5$') and probes==2 and not AC6LocalCompiler)
+typein('lua for !') tap('enter') run(2)
+assert(last():find('! ') and not AC6LocalCompiler)
+cmd('lua print(2+2); return 81')
+assert(last():match('81$'))
+assert(cp.pilot.weapons.racks[1].ammo==900)
+tap('escape') run(2)
+assert(not C.open and not terminal() and s.tick>tick)
+local draw=AC6Draw.sprite
+local painted=0
+AC6Draw.sprite=function(...)
+    painted=painted+1
+    if painted==24 then error("paint failure") end
+    return draw(...)
+end
+local before=s.tick
+toggle()
+AC6Draw.sprite=draw
+run(3)
+assert(not C.open and dismissed==1 and not terminal() and s.tick>before)
+-- Exercise actual acquisition, range and launch, not just displayed values.
+local sky={shot=function() return 1 end}
+local advance=W.advanceMission
+W.advanceMission=function() end
+s.targets={} s.selected=nil s.friends={} s.scan=0 s.mode=1 s.queue={}
+for i=1,4 do
+    local d=3500+i*10
+    s.targets[i]={id=i,x=pilot.x+pilot.fx*d,y=pilot.y,z=pilot.z+pilot.fz*d,kind='air',
+        model='mir',vx=0,vy=0,vz=0,health=3,maxHealth=3}
+end
+old(pilot,{launch=1},sky)
+local a=s.shots[1]
+assert(a.target and math.abs(a.range-304.8)<.01)
+local saved=a.profile
+toggle() cmd('mssl range 50000')
+assert(a.profile==saved and a.profile.range==1000 and s.racks[1].profile.range==50000)
+toggle()
+s.mode=2
+old(pilot,{launch=2},sky)
+assert(#s.shots==5 and #s.queue==0 and s.racks[2].ammo==4 and s.loaded[3] and s.loaded[6])
+assert(s.shots[3].target and s.shots[3].top==2200 and s.shots[3].lit)
+old(pilot,{},sky) assert(s.shots[3].authority==1)
+W.advanceMission=advance
+toggle()
+cmd('xma4 ammo 0') assert(not s.loaded[3] and s.racks[2].profile.unlimited==0)
+cmd('xma4 capacity 123') cmd('refill xma4') assert(s.racks[2].ammo==123)
+cmd('reset all') assert(s.racks[2].profile.range==22000 and s.racks[2].ammo==40)
+cmd('skip strigon') run(4)
+assert(pilot.weapons.interceptor=='strigon' and AC6Sortie.save==cp)
+toggle() cmd('skip escape') run(4)
+assert(pilot.weapons.finale.phase=='escape' and pilot.remainingTicks>35980)
+assert(#pilot.weapons.targets==52 and AC6Sortie.save==cp)
+tap('enter') run(2) tap('down') tap('enter') run(3)
+assert(pilot.weapons.finale.phase=='hold' and pilot.weapons.racks[1].ammo==900)
+toggle() cmd('skip nimbus') run(4)
+assert(pilot.weapons.finale.phase=='nimbus' and #pilot.weapons.finale.zones==1)
+assert(#pilot.weapons.finale.zones[1].shots==6)
+toggle() cmd('skip tgt') run(4)
+assert(pilot.weapons.finale.phase=='hold')
+toggle() cmd('skip line') run(4)
+assert(pilot.x-AC6Finale.west<600 and pilot.fx<-.99)
+-- Previously the 20 skipped objectives plus seven AI kills yielded 74%
+-- player credit and 5400 points without firing a shot.
+s=pilot.weapons
+assert(not s.summary and pilot.score==0)
+local n=0
+for _,o in ipairs(s.targets) do
+    if not o.required and o.health>0 and n<7 then
+        assert(W.damage(pilot,o,o.health,'ally'))
+        n=n+1
+    end
+end
+assert(n==7)
+run(226)
+assert(not AC6Debrief.phase and pilot.weapons.finale.phase=='egress')
+s.finale.exitLeft=3
+run(6)
+local e=AC6Debrief
+assert(e.phase=='report' and e.stats.own==0 and e.stats.team==7 and #e.rows==0)
+assert(e.stats.points==0 and e.f.score==1400 and e.stats.share==0 and not next(e.stats.weapons))
+snapshot('no_kills')
+OnRestart() run(3)
+assert(AC6Console and not AC6Console.open)
+toggle() assert(AC6Console.open and terminal())
+OnRestart() run(3)
+assert(AC6Console and not AC6Console.open and not terminal())
+toggle() assert(AC6Console.open and terminal())
+game='Skirmish' OnRestart() run(2)
+assert(not AC6Console and not terminal() and not AC6LocalCompiler)
+""")
+print("Sandbox gate, hotkey, commands, Lua compiler, profile isolation, launches, all jumps and retry passed")

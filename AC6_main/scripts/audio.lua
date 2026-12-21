@@ -27,7 +27,12 @@ local function gain()
 end
 local channel,key,repeatTrack
 local disabled=false
-local cue,cueLevel
+local cue,cueLevel,missionFx
+local function stopMissionFx()
+    local id=missionFx
+    missionFx=nil
+    if id and StopStream then pcall(StopStream,id) end
+end
 local function stopCue()
     local id=cue
     cue=nil
@@ -69,6 +74,7 @@ function music.stop()
         for _,id in pairs(oldEffects) do pcall(StopStream,id) end
     end
     stopCue()
+    stopMissionFx()
     stopChannel()
 end
 
@@ -131,26 +137,37 @@ function music.apply(field)
         end
     elseif AdjustStreamVolume then
         if valid(cue) then pcall(AdjustStreamVolume,cue,.04,cueLevel*gain()) end
+        if valid(missionFx) then pcall(AdjustStreamVolume,missionFx,.04,gain()) end
         for slot,id in pairs(effects) do
             pcall(AdjustStreamVolume,id,.04,(slot<=2 and .76 or .55)*gain())
         end
     end
 end
-function music.playing() return valid(channel) or valid(cue) end
+function music.playing() return valid(channel) or valid(cue) or valid(missionFx) end
 -- Narration replaces the last sentence only. The background score runs
 -- independently on the music channel, even during rapid manual advances.
-function music.briefLine(index)
+local function dialogue(folder,index)
     stopCue()
     if not index or not StartStream or gain()==0 then return end
     cueLevel=1
-    local file=path.."/media/menu/m01/line"..index..".mp3"
+    local file=path..folder..index..".mp3"
     local ok,id=pcall(StartStream,file,gain())
     if ok and valid(id) then cue=id end
+end
+function music.briefLine(index) dialogue("/media/menu/m01/line",index) end
+function music.reportLine(index) dialogue("/media/finale/report",index) end
+-- A weapon change must not interrupt the evacuation or strike cue.
+function music.missionEffect(name)
+    stopMissionFx()
+    if not name or not StartStream or gain()==0 then return end
+    local ok,id=pcall(StartStream,path.."/media/finale/"..name..".mp3",gain())
+    if ok and valid(id) then missionFx=id end
 end
 function music.pauseBrief(paused)
     if not PauseStream then return end
     if valid(channel) then pcall(PauseStream,channel,paused,0) end
     if valid(cue) then pcall(PauseStream,cue,paused,0) end
+    if valid(missionFx) then pcall(PauseStream,missionFx,paused,0) end
 end
 function music.startMatch()
     music.stop()
@@ -164,6 +181,7 @@ function music.complete(id,fromReplay)
         if id==fx then effects[k]=nil return end
     end
     if id==cue then cue=nil return end
+    if id==missionFx then missionFx=nil return end
     if fromReplay or not valid(id) or id~=channel then return end
     local nextKey=repeatTrack and key
     channel,key,repeatTrack=nil,nil,nil
