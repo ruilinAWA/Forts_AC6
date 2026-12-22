@@ -1,6 +1,6 @@
 -- Local-only preferences. Never put language, volume or presentation choices
 -- in the replicated room. Only already remapped inputs cross the network.
-local S={language=1,subtitles=1,pitch=1,camera=1,axes=1,display=1,
+local S={language=1,subtitles=1,pitch=1,camera=1,axes=1,display=1,instruments=1,fortsMusic=1,
     musicMode=1,musicVolume=70,fxMode=1,fxVolume=70}
 local codes={[2]="zh",[3]="en",[4]="ru"}
 function S.refresh()

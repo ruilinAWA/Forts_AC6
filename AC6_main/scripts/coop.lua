@@ -35,6 +35,7 @@ local function refresh(list,bodies,owner)
             list[i]=v
         end
         v.x,v.y,v.z,v.vx,v.vy,v.vz=b.x,b.y,b.z,b.vx,b.vy,b.vz
+        if b.role=="windhover" then copyPose(v,b) end
         if v.kind~=b.kind then
             v.since,v.secondary,v.locked=nil,false,false
             if owner then owner.scan=0 end
@@ -90,14 +91,14 @@ function N.damage(room,shooter,id,amount,leader,kind)
     for i=0,clients-1 do
         local p=room.pilots[i]
         if p then
-            W.damage(p,p.weapons.targets[id],amount,p==shooter and "player" or "ally",true)
+            W.damage(p,p.weapons.targets[id],amount,p==shooter and "player" or "ally",true,kind)
         end
     end
     body.health=max(0,body.health-amount)
     if not dead then return false end
     room.score=room.score+200
     AC6Finale.kill(b,body,not shooter,kind,200,shooter and shooter.client)
-    b.charge=min(5,b.charge+1)
+    AC6Orders.credit(b,body,not shooter)
     if body.required then
         b.remaining=b.remaining-1
         if b.remaining==0 and not AC6Mission.nextWave(shooter or leader,b) then b.awaitingRetreat=true end
@@ -310,7 +311,7 @@ local function pick()
     local current=requested or (s.selected and s.selected.id)
     local best,dist,fallback,nearest
     for _,o in ipairs(s.targets) do
-        if o.visible and o.health>0 and o.id~=current then
+        if o.visible and o.health>0 and o.id~=current and W.eligible(o,s.mode) then
             local x,y,z=o.x-c.x,o.y-c.y,o.z-c.z
             local d=x*c.fx+y*c.fy+z*c.fz
             if d>1 then
@@ -373,8 +374,11 @@ function N.send(keys,pressed)
     elseif lastSend<0 then Log("[AC6] Failed to send flight input") lastSend=room.frame end
 end
 function N.camera(cam) screenCam=cam end
-function N.label(id,x,y,k)
+local fadedGold=Colour(255,224,117,128)
+local fadedTeam=Colour(97,208,255,128)
+function N.label(id,x,y,k,faded)
     local color=id==0 and gold or team
+    if faded then color=id==0 and fadedGold or fadedTeam end
     local w=(id==0 and 75 or 68)*k
     D.sprite(id==0 and lead or wing,floor(x-w*.5-14*k),floor(y-12*k),floor(w),floor(24*k),-70,color)
     for n=0,1 do

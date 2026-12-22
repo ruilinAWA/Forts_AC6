@@ -48,14 +48,19 @@ for mode,feet in ipairs({7200,22000}) do
     o.z=r+.3048
     W.step(p,{launch=mode},free)
     local a=s.shots[1]
-    assert(not a.target and a.range==r and math.abs(a.top-(175+640)*1.35)<.001)
-    step(4200)
-    assert(#s.shots==0 and math.abs(a.travel-r)<.001 and o.health==4)
-    o.z=r
+    local ttl=(mode==1 and 10 or 15)*120
+    assert(not a.target and a.lifetime==ttl and a.top==1500)
+    o.x=8000
+    step(ttl-1)
+    assert(#s.shots==1 and a.age==ttl-1 and a.speed==1500 and a.travel>r)
+    step(1)
+    assert(#s.shots==0 and a.age==ttl and o.health==4)
+    o.x,o.z=0,r
     step(40)
     W.step(p,{launch=mode},free)
     assert(s.shots[1].target==o)
-    step(4200)
+    o.z=r+500
+    step(ttl)
     assert(o.health==(mode==1 and 1 or 0))
 end
 print("80 rounds in 10s, 800 round limit, range thresholds, distant hits and exact expiry passed")

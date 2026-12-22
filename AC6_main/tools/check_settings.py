@@ -25,8 +25,16 @@ function AdjustStreamVolume(n,t,v) assert(streams[n]) streams[n].gain=v adjust=a
 local function tap(...)
     for _,k in ipairs({...}) do OnKey(k,true) OnKey(k,false) run(2) end
 end
+local stock={}
+function ExecuteInScript(file,team,code)
+    if file=="scripts/music.lua" then
+        assert(team==1)
+        stock[#stock+1]=code
+    end
+end
 function Language() return "Russian" end
 OnRestart() run(2)
+assert(stock[1]=="PauseMusic(0)")
 assert(S.locale=="ru" and S.language==1 and S.subtitles==1)
 assert(S.musicMode==1 and S.fxMode==1 and S.musicVolume==70 and S.fxVolume==70)
 assert(streams[id].file:find("/music/42.mp3") and math.abs(streams[id].gain-.7)<.0001)
@@ -42,11 +50,23 @@ local voice,sub=S.dialogue()
 assert(voice=="en" and not sub and not S.caption({en="a"}))
 tap("enter","down","enter","down","enter","down","down","enter")
 assert(S.language==3 and S.locale=="en" and S.caption({en="a",ru="b"})=="a")
-tap("down","enter","down","enter")
-assert(S.display==2 and M.page=="options")
+tap("down","enter")
+assert(M.page=="display" and M.row==1 and S.display==1 and S.instruments==1 and S.fortsMusic==1)
+tap("d","down")
+assert(S.display==2 and active("menu/ui/en/display2h") and active("menu/ui/en/instrumentsvalue1"))
+tap("enter")
+assert(S.instruments==2 and active("menu/ui/en/instrumentsvalue2"))
+tap("a","b")
+assert(S.instruments==1 and M.page=="options")
 tap("down","enter","down")
 assert(M.page=="audio" and M.row==2)
 local serial=id
+tap("down","down","down")
+assert(M.row==5 and active("menu/ui/en/fortsMusicvalue1"))
+tap("d")
+assert(S.fortsMusic==2 and stock[#stock]=="ResumeMusic(0)" and id==serial)
+tap("a","up","up","up")
+assert(M.row==2 and S.fortsMusic==1 and stock[#stock]=="PauseMusic(0)" and id==serial)
 OnKey("a",true) run(55) OnKey("a",false)
 local level=S.musicVolume
 assert(level<60 and level>35 and adjust>10 and id==serial and streams[id].gain==level*.01)
@@ -90,7 +110,7 @@ for _,n in ipairs({"schinese","English","russian"}) do
     OnRestart() run(2)
     local lang=({schinese="zh",English="en",russian="ru"})[n]
     assert(S.locale==lang)
-    for k,size in pairs({main=4,options=5,controller=3,language=4,display=2,audio=4,subtitles=5,
+    for k,size in pairs({main=4,options=5,controller=3,language=4,display=2,audio=5,subtitles=5,
         prep=7,campaign=4,difficulty=6,gallery=7,map=15,hangar=15,loadout=3,brief=1,intro=1,
         stats=1,online=1,player=40}) do
         for r=1,size do
@@ -121,6 +141,10 @@ function textures()
     end
 end
 OnExit()
+assert(stock[#stock]=="ResumeMusic(0)")
+local total=#stock
+Cleanup()
+assert(#stock==total)
 """)
 for i,name in g.textures().items():assert Path(name).is_file(),(i,name)
 print('Auto locale, menus in 3 languages, captions, remaps, two-axis mouse inversion, linked/independent audio and hold repeat passed')

@@ -69,6 +69,7 @@ local gapStart,gapEnd=0,0
 local retainedEnd,retainedStart,spareFrames=0,0,0
 local airspaceUsed=false
 local radarStart,radarSpare=0,0
+local chartFrame,paintFrame=nil,0
 local function viewport(horizontal)
     if not ScreenToWorld or not IsPointVisible then return 0 end
     local lo,hi=0,16384
@@ -80,6 +81,7 @@ local function viewport(horizontal)
     return round((lo+hi)*.5)
 end
 function D.create()
+    chartFrame=nil
     -- Forts installs the UI functions after loading the script modules.
     -- Resolve the native states here, including all previously assigned IDs.
     if not registry and SetSpriteState and AC6FlightSprites then
@@ -121,6 +123,7 @@ function D.destroy()
     w,h,slots,used,count=nil,nil,{},0,0
 end
 function D.begin()
+    paintFrame=paintFrame+1
     count=0
     airspaceUsed=false
 end
@@ -233,6 +236,24 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
 end
 D.sprite=sprite
 
+-- Only the terrain behind the cockpit tracks can be retained. A changed
+-- viewport, slot range or intervening page forces a complete redraw.
+function D.chartTerrain(map,paint)
+    local x,z=round(map.ox*map.scale),round(map.oz*map.scale)
+    local f=chartFrame
+    if f and f.frame==paintFrame-1 and f.first==count and f.last<=used
+        and f.x==x and f.z==z and f.cx==map.cx and f.cy==map.cy and f.side==map.side then
+        f.frame,count=paintFrame,f.last
+        return
+    end
+    local ox,oz=map.ox,map.oz
+    map.ox,map.oz=x/map.scale,z/map.scale
+    chartFrame={frame=paintFrame,first=count,x=x,z=z,cx=map.cx,cy=map.cy,side=map.side}
+    paint(map)
+    map.ox,map.oz=ox,oz
+    chartFrame.last=count
+end
+
 -- Keep the chart and support controls in place when brackets or the pitch
 -- ladder enter/leave the viewport. Padding uses the same hidden-slot path
 -- as empty rails, so changing views and closing the map need no extra root.
@@ -337,8 +358,5 @@ function D.tri(x1,y1,x2,y2,x3,y3,z,col)
     D.face(ax,ay,3,z,col)
 end
 
-function D.cockpit()
-    sprite(70,0,0,w,h,-63,white)
-end
 AC6Draw=D
 

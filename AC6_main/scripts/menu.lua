@@ -6,7 +6,7 @@ local briefing,departure=AC6Briefing,AC6Departure
 local store=AC6Hangar
 local floor,min,max=math.floor,math.min,math.max
 local main={"campaign","online","options","stats"}
-local sizes={main=#main,campaign=5,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=4}
+local sizes={main=#main,campaign=5,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=5}
 local hangarPages={store=true,hangar=true,loadout=true,wingplane=true,wingloadout=true}
 function M.inHangar() return hangarPages[M.page] end
 local track={"01A","01B","02","03","04A","04B","05","06","07","08","09A","09B",
@@ -35,8 +35,10 @@ local function box(file,x,y,w,h,color)
 end
 local function ui(name,x,y,w,h,c) box("ui/"..S.locale.."/"..name,x,y,w,h,c) end
 local function val(n,x,y) ui("val"..n,x,y,500,54) end
-local lists={language=true,subtitles=true,display=true}
-local fields={controller={"pitch","camera","axes"},audio={"musicMode","musicVolume","fxMode","fxVolume"}}
+local lists={language=true,subtitles=true}
+local fields={controller={"pitch","camera","axes"},display={"display","instruments"},
+    audio={"musicMode","musicVolume","fxMode","fxVolume","fortsMusic"}}
+local choices={display="building",instruments="instruments",fortsMusic="fortsMusic"}
 local branches={"controller","subtitles","language","display","audio"}
 local repeatKey,repeatRow,repeatAt
 local function volumeRow()
@@ -173,8 +175,12 @@ function M.configureWing(s)
     local wing=s.wingman and s.friends[s.wingman]
     if not wing then return end
     local plane=store.planes[M.wingPlane or 1]
-    wing.aircraft=plane.code
-    wing.specialWeapon=plane.weapons[M.wingSlot or 1].code
+    local sp=plane.weapons[M.wingSlot or 1]
+    -- Reapplying the same loadout on checkpoint restore preserves spent SP.
+    if wing.aircraft~=plane.code or wing.specialWeapon~=sp.code or not wing.specialAmmo then
+        wing.specialAmmo=sp.ammo
+    end
+    wing.aircraft,wing.specialWeapon=plane.code,sp.code
     wing.model=({["F-16C"]="f16",["F/A-18F"]="f18",["Mirage2000-5"]="mir",["Rafale M"]="rafale"})[plane.code] or plane.code
 end
 function M.configure(p)
@@ -408,7 +414,10 @@ local function standard(k,r)
                 local v=tostring(n)
                 for i=1,#v do box("num"..v:sub(i,i),1632-23*(#v-i),yy+12,23,40,c) end
                 box("ui/percent",1659,yy+12,30,40,c)
-            else ui(k.."value"..n,994,yy,725,65,j==r and white or pale) end
+            else
+                local title=choices[fields[k][j]] or k
+                ui(title.."value"..n,994,yy,725,65,j==r and white or pale)
+            end
         end
     end
     local h=k..item.."h"

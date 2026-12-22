@@ -150,7 +150,12 @@ tap("enter") run(3)
 assert(events[#events].name=="confirm" and current:find("music/1.mp3"))
 assert(not M.page and #pilot.weapons.targets==0 and pilot.remainingTicks<216000)
 local wing=pilot.weapons.friends[pilot.weapons.wingman]
-assert(wing and wing.model=='f18' and wing.specialWeapon=='SAAM')
+assert(wing and wing.model=='f18' and wing.specialWeapon=='SAAM' and wing.specialAmmo==18)
+wing.specialAmmo=7
+AC6Sortie.leave(pilot,1,false)
+local resumed=AC6Sortie.restore(true)
+local restored=resumed.weapons.friends[resumed.weapons.wingman]
+assert(restored~=wing and restored.specialWeapon=="SAAM" and restored.specialAmmo==7)
 AC6Hangar.inventory[5]=nil
 local clock=pilot.remainingTicks
 tap('backspace') run(80)

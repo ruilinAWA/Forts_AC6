@@ -117,12 +117,14 @@ local function fire(x,z,scene)
     w.step(p,{tap=true},scene)
     local a=s.shots[1]
     for i=1,410 do w.step(p,{},scene) end
-    assert(#s.shots==0 and a.travel<=4000*.3048)
+    assert(#s.shots==0 and a.age<=180)
     return o.health,a.travel
 end
 assert(fire(0,4000*.3048,free)==2)
-local health,travel=fire(0,4000.01*.3048,free)
-assert(health==4) zero(travel-4000*.3048)
+assert(fire(0,1350,free)==2)
+assert(fire(0,1750,free)==2)
+local health,travel=fire(0,1950,free)
+assert(health==4) zero(travel-1255*1.5)
 assert(fire(12,900,free)==2 and fire(18,900,free)==4)
 local wall={shot=function(x,y,z,u,v,dz)
     if z<900 and z+dz>=900 then return (900-z)/dz end
@@ -188,5 +190,5 @@ display()
 assert(active("hud_w_kill") and not active("hud_w_hit") and s.notice==325)
 for i=1,325 do w.step(p,{},free) end
 assert(s.notice==0)
-print("Gun at 4000 vs 4000.01, proximity hit, obstruction, moving reticle and TGT tint passed")
+print("Gun lifetime beyond 4000 ft, proximity hit, obstruction, moving reticle and TGT tint passed")
 """)

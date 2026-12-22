@@ -1,6 +1,14 @@
 -- Direction pad. A tap is committed on release; a hold is committed once,
 -- on the mission clock. Dropping the key table (e.g. pause) cancels a press.
-local O={hold=72,duration=30*120,sectors={"west","north","east","bay"}}
+local O={hold=72,duration=20*120,coverDuration=30*120,sectors={"west","north","east","bay"}}
+-- A segment is one call. Use hundredths to avoid losing a call when
+-- several fractional awards add up to exactly one full segment.
+local weights={b52=40,ac130=40,c17=40}
+function O.credit(s,victim,ally)
+    local amount=weights[victim.model] or 20
+    if ally then amount=amount/4 end
+    s.charge=math.min(500,math.floor(s.charge*100+.5)+amount)/100
+end
 function O.matches(o,op)
     return not op or op==0 or o.role=="wing" or (o.sector or o.area)==O.sectors[op]
 end
@@ -21,9 +29,10 @@ local function issue(p,k,room,group)
             s.deniedUntil=s.tick+150
             return
         end
-        world.charge=world.charge-1
+        world.charge=(math.floor(world.charge*100+.5)-100)/100
         s.deniedUntil=nil
-        order.expires=world.tick+O.duration
+        order.expires=world.tick+(mode=="attack" and O.duration or O.coverDuration)
+        if mode=="attack" then AC6CombatAI.attackPlan(world,p,order) end
         world.support,world.signal=order,nil
         if room then
             for _,peer in pairs(room.pilots) do peer.weapons.charge=world.charge end

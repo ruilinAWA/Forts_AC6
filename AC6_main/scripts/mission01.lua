@@ -76,7 +76,7 @@ local function deployAllies(s)
     for sector,row in ipairs(patrol) do
         local f=fighter(row,1)
         f.id,f.formation=#s.friends+1,sector
-        f.x,f.y,f.z=f.x-615,f.y-90,f.z-405
+        f.x,f.y,f.z=f.x-115,f.y-20,f.z-115
         f.homeX,f.homeY,f.homeZ=f.x,f.y,f.z
         f.nextShot=1200+f.id*17
         s.friends[f.id]=f
@@ -187,6 +187,24 @@ local function deployTransports(s,add)
     end
 end
 
+-- A four-ship patrol and two lone fighters over the sea south of the fleet.
+-- Share angular velocity within the flight until individual fighters merge.
+local function deploySea(add)
+    local slots={{0,0},{-310,240},{310,240},{0,480}}
+    local routes={{227,334,"bay",4,195},{170,304,"bay",1,-185},{289,353,"bay",1,185}}
+    for i,r in ipairs(routes) do
+        local x,z=localPoint(r[1],r[2])
+        local step=r[5]/(120*2350)
+        for j=1,r[4] do
+            local side,aft=slots[j][1],slots[j][2]
+            add({kind="air",model=i==1 and "f4e" or i==2 and "mir" or "f16",
+                area=r[3],formation=32+i,member=j,patrol=true,
+                x=x+side,z=z+aft,y=1420+140*i+50*j,vx=0,vy=0,vz=-math.abs(r[5]),
+                turn=0,sine=math.sin(step),cosine=math.cos(step)},false)
+        end
+    end
+end
+
 function M.deploy(p,s,previous,shared)
     s.tick=previous and previous.tick or 0
     s.wave=previous and previous.wave or 0
@@ -216,6 +234,7 @@ function M.deploy(p,s,previous,shared)
         AC6CombatAI.addWingman(p,s)
         s.friends[s.wingman].formation=21
     end
+    AC6CombatAI.addWindhover(p,s)
     local function add(o,required,late)
         o.required=required or false
         o.model=o.model or (o.required and "b52" or "mir")
@@ -251,6 +270,7 @@ function M.deploy(p,s,previous,shared)
     end
     deployTransports(s,add)
     deployPickets(add)
+    deploySea(add)
 end
 
 -- Lateral and trailing offsets, then relative height.
@@ -285,35 +305,58 @@ function M.nextWave(p,s)
     return true
 end
 
--- Attrition relief belongs to the shared mission clock. Never advance
--- the required waves, or count transports and parachuting vehicles as CAP.
-M.reliefSeconds,M.reliefMinimum=60,12
+-- Keep the scripted objective waves independent from ordinary relief.
+-- Reserves en route count towards their destination, not the eastern gate.
+M.reliefSeconds=60
+local sectors={}
+for i,row in ipairs({{144,213,"west"},{304,121,"north"},{422,221,"east"},{240,300,"bay"}}) do
+    local x,z=localPoint(row[1],row[2])
+    sectors[i]={x=x,z=z,area=row[3]}
+end
+local function strength(s)
+    local count={0,0,0,0}
+    for _,o in ipairs(s.targets) do
+        if o.health>0 and not o.unmarked and o.kind=="air" and o.model~="c17" and not o.carrier then
+            local index=o.relief and not o.role and o.relief
+            if not index then
+                local nearest=math.huge
+                for i,g in ipairs(sectors) do
+                    local d=(o.x-g.x)^2+(o.z-g.z)^2
+                    if d<nearest then nearest,index=d,i end
+                end
+            end
+            count[index]=count[index]+1
+        end
+    end
+    return count
+end
 function M.relieve(s)
     local interval=M.reliefSeconds*120
     if not s.revealTick or s.tick<s.revealTick or s.tick%interval~=0
         or s.remaining<=0 or s.awaitingRetreat or s.finale then return end
-    local active=0
-    for _,o in ipairs(s.targets) do
-        if o.health>0 and not o.unmarked and o.kind=="air" and o.model~="c17" and not o.carrier then
-            active=active+1
-            if active>=M.reliefMinimum then return end
-        end
-    end
-    -- Two pairs cross the eastern boundary on separate tracks. Keep them
-    -- together on ingress, then hand each member to the normal combat AI.
+    local counts=strength(s)
     local east=AC6Region.bounds.east
-    local speed=360
-    local run=(east-M.centreX)/speed
+    local wave=s.tick/interval
     for flight=1,2 do
+        -- Rotate ties and re-evaluate after committing the first pair.
+        local index=(wave-1)%4+1
+        for i=1,3 do
+            local nextIndex=(wave-1+i)%4+1
+            if counts[nextIndex]<counts[index] then index=nextIndex end
+        end
+        counts[index]=counts[index]+2
+        local g=sectors[index]
         local side=flight==1 and 1 or -1
-        local formation=40+2*(s.tick/interval-1)+flight
+        local x,z=east-660,g.z+side*5900
+        local dx,dz=g.x-x,-side*5900
+        local run=math.sqrt(dx*dx+dz*dz)/360
         for j=1,2 do
             local id=#s.targets+1
-            s.targets[id]={id=id,formation=formation,member=j,kind="air",area="east",
-                model=flight==1 and "mir" or "f4e",required=false,health=3,maxHealth=3,
-                x=east-600+(j-1)*300,y=1550+flight*260+(j-1)*80,
-                z=M.centreZ+side*(6800+(j-1)*350),vx=-speed,vy=0,vz=-side*4400/run,
-                turn=s.tick+math.floor((run+18)*120),period=36*120}
+            s.targets[id]={id=id,formation=40+2*(wave-1)+flight,member=j,kind="air",
+                area=g.area,relief=index,model=flight==1 and "mir" or "f4e",
+                required=false,health=3,maxHealth=3,
+                x=x+(j-1)*300,y=1550+flight*260+(j-1)*80,z=z+side*(j-1)*350,
+                vx=dx/run,vy=0,vz=dz/run,arrival=s.tick+math.floor(run*120)}
         end
     end
     s.scan=0
@@ -419,9 +462,10 @@ function M.attack(o,s,scene)
     if dx*dx+dz*dz>4500^2 then return end
     local q=scene.shot(o.x,o.y,o.z,dx,dy,dz)
     if q<=0 then return end
+    local ticks=math.ceil(math.sqrt(dx*dx+dy*dy+dz*dz)*q*120/AC6Weapons.enemyTop)
     s.enemyMissiles[#s.enemyMissiles+1]={
         x=o.x,y=o.y,z=o.z,ox=o.x,oy=o.y,oz=o.z,
-        dx=dx*q,dy=dy*q,dz=dz*q,start=s.tick,duration=math.max(64,math.floor(math.sqrt(dx*dx+dy*dy+dz*dz)*q*.14)),
+        dx=dx*q,dy=dy*q,dz=dz*q,start=s.tick,duration=math.max(64,ticks),
         target=q>=1 and g or nil,source=o}
 end
 
@@ -429,13 +473,16 @@ function M.updateMissiles(s)
     local shots=s.enemyMissiles
     for i=#shots,1,-1 do
         local a=shots[i]
-        local t=math.min(1,(s.tick-a.start)/a.duration)
+        local age,life=s.tick-a.start,AC6Weapons.aiLifeTicks
+        local t=math.min(1,math.min(age,life)/a.duration)
         a.x,a.y,a.z=a.ox+a.dx*t,a.oy+a.dy*t,a.oz+a.dz*t
         if t>=1 then
             if a.target then a.target.health=math.max(0,a.target.health-1) end
             if #s.effects<10 then
                 s.effects[#s.effects+1]={x=a.x,y=a.y,z=a.z,size=43,age=0}
             end
+        end
+        if t>=1 or age>=life then
             shots[i]=shots[#shots]
             shots[#shots]=nil
         end

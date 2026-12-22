@@ -22,8 +22,21 @@ local function checkPoint(o,u,v)
 end
 close(p.heading,69)
 checkPoint(p,258,258)
+for i=1,4 do
+    local lead,second=s.friends[i],s.friends[20+i]
+    assert(second.formation==lead.formation)
+    close(lead.x-second.x,115) close(lead.y-second.y,20) close(lead.z-second.z,115)
+end
 local initial=#s.targets
-assert(initial==37 and s.remaining==15)
+assert(initial==43 and s.remaining==15)
+local sea={}
+for i=38,43 do
+    local o=s.targets[i]
+    assert(not o.required and not o.unmarked and o.kind=="air")
+    assert(o.z<s.friends[20].z-4000 and not b.isLand(o.x,o.z))
+    sea[o.formation]=(sea[o.formation] or 0)+1
+end
+assert(sea[33]==4 and sea[34]==1 and sea[35]==1)
 -- Count by local chart position, including contacts beyond the north
 -- edge that would be pinned to it. An isolated aircraft has 1.8 km clear.
 local function distribution(left,middle,right,minimum)
@@ -78,7 +91,7 @@ for _,o in ipairs(s.friends) do
     if o.kind~="air" then assert(b.isLand(o.x,o.z)==(o.kind=="base")) end
     assert(AC6Region.inside(o.x,o.z))
 end
-assert(groups.air==9 and groups.ship==14 and groups.base==114)
+assert(groups.air==13 and groups.ship==14 and groups.base==114)
 assert(s.friends[s.wingman].callsign=="Garuda2")
 local function formations(rows,required)
     local ids,n={},0
@@ -90,7 +103,7 @@ local function formations(rows,required)
     end
     return n
 end
-assert(formations(s.friends)==21 and formations(s.targets)==24 and formations(s.targets,true)==8)
+assert(formations(s.friends)==22 and formations(s.targets)==27 and formations(s.targets,true)==8)
 local delayed,escorts,bombers,cargo=0,0,0,0
 local carriers={}
 for i,o in ipairs(s.targets) do
@@ -151,7 +164,8 @@ for _,id in ipairs(carriers) do
 end
 assert(flights[1]==3 and flights[2]==3 and flights[3]==2)
 for _,o in ipairs(s.targets) do
-    assert((m.centreZ-o.z)/64+258<320,"unexpected southern flight")
+    if sea[o.formation] then assert(not b.isLand(o.x,o.z))
+    else assert((m.centreZ-o.z)/64+258<320,"unexpected southern flight") end
 end
 print("M01 charts, patrols, fleet, delayed contacts and respawn passed")
 

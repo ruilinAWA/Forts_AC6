@@ -117,8 +117,9 @@ for j=1,180 do
             local col=o.color
             if col[1]==63 and col[2]==237 and col[3]==100 and col[4]==162 then
                 edges=edges+1
-            elseif col[1]==106 and col[2]==255 and col[3]==159 and col[4]==255 then
+            elseif col[1]==25 and col[2]==229 and col[3]==255 and col[4]==142 then
                 if o.pos.y>charge.pos.y and o.pos.y<charge.pos.y+charge.size.y then bars=bars+1 end
+            elseif col[1]==106 and col[2]==255 and col[3]==159 and col[4]==255 then
                 if o.size.x>100 and o.size.y==1 and o.pos.x>map.pos.x+map.size.x then timer=timer+1 end
             end
         end

@@ -225,6 +225,9 @@ def menus():
                 if key=='main1':tree(key,True)
             single(key+'h',hint,1460,80,30)
     for key,s in [('controllervalue1','普通|Normal|Обычное'),('controllervalue2','反向|Reversed|Обратное'),
+                  ('buildingvalue1','标准|Standard|Стандартная'),('buildingvalue2','更高|Higher|Повышенная'),
+                  ('instrumentsvalue1','静态|Static|Статические'),('instrumentsvalue2','动态|Dynamic|Динамические'),
+                  ('fortsMusicvalue1','屏蔽|Muted|Отключена'),('fortsMusicvalue2','启用|Enabled|Включена'),
                   ('audiovalue1','独立|Independent|Независимо'),('audiovalue2','与游戏设置绑定|Use game settings|Как в игре')]:
         single(key,'<  '+t(s)+'  >',725,65,33)
     single('linked','使用游戏音量。先切换为独立模式再调整此项。|Switch to independent mode to adjust this slider.|Для регулировки выберите независимый режим.',1460,80)

@@ -23,6 +23,7 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if "--orders" in sys.argv and name not in ("ground","ground_lock","blocked","assigned","windhover"):return
     if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if alert:
         if name not in ('wpn1','wpn2','mssl','xma4','ready','empty','level','high_g','gunsight','hit','kill'):return
@@ -93,6 +94,22 @@ save('wingman')
 start(128,26)
 text('SHAMROCK',122,12,26,(98,193,255,255))
 save('garuda2')
+start(144,26)
+text('WINDHOVER',140,12,26,(98,193,255,255))
+save('windhover')
+start(14,25)
+d.polygon([(7*S,S),(13*S,24*S),(S,24*S)],fill=green,outline=dark,width=2)
+save('assigned')
+start(36,36)
+for a,b in ((2,34),(34,2)):
+    line([(a,2),(b,34)],(25,246,55,232),1.8)
+save('blocked')
+for name,ink in (('ground',(0,255,0,255)),('ground_lock',red)):
+    start(50,50)
+    line([(2,25),(13,5),(37,5),(48,25),(37,45),(13,45),(2,25)],ink,2)
+    if name=='ground_lock':
+        line([(25,9),(41,25),(25,41),(9,25),(25,9)],ink,2)
+    save(name)
 for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
                      ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73),('c17','C-17',60),('abn','ABN TANK',114),('ifv','IFV',48)]:
     start(w,24)

@@ -21,6 +21,7 @@ dofile(path.."/scripts/audio.lua")
 dofile(path.."/scripts/missile.lua")
 dofile(path.."/scripts/weapons.lua")
 dofile(path.."/scripts/radar.lua")
+dofile(path.."/scripts/cockpit.lua")
 dofile(path.."/scripts/sortie.lua")
 dofile(path.."/scripts/finale.lua")
 dofile(path.."/scripts/coop.lua")
@@ -355,9 +356,8 @@ local function update(callbackTime)
         draw.jet(p,cam)
     else
         draw.airspace() -- keep cockpit and fixed gauges in stable slots too
-        if view==2 then draw.cockpit() end
     end
-    camera.hud(p,cam,view)
+    camera.hud(p,cam,view,view==2 and draw.cockpit)
     weapons.hud(p,cam)
     AC6Radar.hud(p,cam.alert,cam.scopeLevel,hudTime)
     if not overlay then
@@ -480,6 +480,7 @@ function Load(gameStart)
     -- Some maps load the bot after this callback.
     if ScheduleCall then ScheduleCall(1,AC6DisableOpponent) end
     if not enabled then return end
+    AC6Music.stock()
     capture(true)
     if coop.active then AC6Music.startMatch() else menu.home(false) end
     Log("[AC6] Flight loaded. X cycles targets, V switches view."..
@@ -590,5 +591,5 @@ function OnRestart() Load(true) end
 function OnStreamComplete(id,fromReplay) AC6Music.complete(id,fromReplay) end
 function OnGameResult() stop() end
 function OnSeek() stop() end
-function Cleanup() stop() end
-function OnExit() stop() end
+function Cleanup() stop() AC6Music.stock(true) end
+function OnExit() stop() AC6Music.stock(true) end

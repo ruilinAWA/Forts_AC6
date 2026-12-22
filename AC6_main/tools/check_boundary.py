@@ -96,7 +96,7 @@ print("Real-time chart edges, zoom priority, close missile tone and 360 corner h
 
 local M=AC6Mission
 local interval=M.reliefSeconds*120
-assert(interval==7200 and M.reliefMinimum==12)
+assert(interval==7200)
 local function deplete(world,n)
     for _,o in ipairs(world.targets) do
         o.unmarked=false
@@ -108,12 +108,19 @@ end
 B.reset(p) W.reset(p)
 s=p.weapons
 local count=#s.targets
-deplete(s,12)
-s.remaining=9
 s.tick=interval-1
 W.step(p,{},B)
-assert(#s.targets==count,"reinforced a full airspace")
-deplete(s,11)
+assert(#s.targets==count+4,"missed scheduled reinforcement")
+B.reset(p) W.reset(p)
+s=p.weapons
+s.remaining=9
+deplete(s,12)
+-- Three sectors hold four aircraft each. The empty west needs both pairs.
+for i=1,12 do
+    local t=s.targets[i]
+    local pos=({{304,121},{422,221},{240,300}})[1+(i-1)%3]
+    t.x,t.z=M.centreX+(pos[1]-258)*64,M.centreZ+(258-pos[2])*64
+end
 -- Empty surviving C-17s still count as transports, never as fighters.
 for _,o in ipairs(s.targets) do if o.model=="c17" then o.cargo=0 end end
 s.tick=interval*2-2
@@ -136,20 +143,26 @@ end
 checkPair(s,count+1) checkPair(s,count+3)
 assert(s.targets[count+1].formation~=s.targets[count+3].formation)
 assert(s.targets[count+1].vz<0 and s.targets[count+3].vz>0)
+for i=count+1,count+4 do
+    local o=s.targets[i]
+    assert(o.area=="west" and o.arrival>s.tick)
+    local time=(o.arrival-s.tick)/120
+    assert(math.abs(o.x+time*o.vx-(M.centreX+(144-258)*64))<315)
+end
 local x=s.targets[count+1].x
 s.tick=interval*3-1
 W.step(p,{},B)
-assert(#s.targets==count+4 and s.targets[count+1].x<x)
+assert(#s.targets==count+8 and s.targets[count+1].x<x)
 assert(W.damage(p,s.targets[count+1],4,"player") and s.remaining==9)
 deplete(s,9)
 s.tick=interval*4-1
 W.step(p,{},B)
-assert(#s.targets==count+8 and s.wave==0)
+assert(#s.targets==count+12 and s.wave==0)
 s.remaining,s.awaitingRetreat=0,true
 s.tick=interval*5-1
 W.step(p,{},B)
-assert(#s.targets==count+8)
-print("Attrition threshold, eastern pairs, respawn, repeated checks and objective isolation passed")
+assert(#s.targets==count+12)
+print("Least populated sector, eastern pairs, respawn, repeated checks and objective isolation passed")
 
 function GetGameMode() return "Multiplayer" end
 function GetLocalClientIndex() return 0 end

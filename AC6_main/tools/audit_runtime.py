@@ -40,7 +40,7 @@ for _,locale in ipairs({"zh","en","ru"}) do
     M.free=true
     AC6Sortie.saved={}
     for k,n in pairs({main=4,campaign=5,difficulty=6,prep=7,gallery=7,options=5,
-        controller=3,subtitles=5,language=4,display=2,audio=4,loadout=3,
+        controller=3,subtitles=5,language=4,display=2,audio=5,loadout=3,
         map=15,hangar=15,player=40,stats=1,online=1,intro=1}) do
         for r=1,n do
             if not ((k=="campaign" or k=="prep") and r==4 or k=="gallery" and r~=7) then
@@ -60,6 +60,9 @@ for _,locale in ipairs({"zh","en","ru"}) do
     show("wingloadout")
     M.free=false show("loadout")
     M.standby=false
+    S.display,S.instruments,S.fortsMusic=2,2,2
+    show("display",2) show("audio",5)
+    S.display,S.instruments,S.fortsMusic=1,1,1
     S.pitch,S.fxMode=2,2
     show("controller") show("audio",4)
     S.pitch,S.fxMode=1,1
@@ -145,7 +148,8 @@ lua.execute("Sprites={} dofile('db/sprites.lua')")
 for sprite in lua.globals().Sprites.values():
     for state in sprite.States.values():
         used.add(Path(state.Frames[1].texture).as_posix())
-assert len([p for p in used if p.startswith('scripts/')])==35
+assert 'scripts/cockpit.lua' in used and 'media/f16/pit_static.png' in used
+assert len([p for p in used if p.startswith('scripts/')])==37
 from radio_motion import takes
 for key,(_,_,count) in takes.items():
     used.update(f'media/radio/motion/{key}{i}.png' for i in range(1,count+1))

@@ -118,6 +118,15 @@ local function window(frame)
     return table.concat({o.pos.x,o.pos.y,o.size.x,o.size.y},",")
 end
 local bounds=window(5)
+local y=active("radio/zh_ghost1").pos.y
+cam.chase,cam.mix=true,1
+show(8.3) assert(active("radio/zh_ghost1").pos.y>y)
+for mode=2,3 do
+    cam=AC6Camera.view(p,mode)
+    assert(cam.mix==0)
+    show(8.3)
+    assert(active("radio/zh_ghost1").pos.y==y and window(5)==bounds)
+end
 local voice=#files
 assert(math.abs(levels[voice]-.7)<.001 and math.abs(levels[1]-.434)<.001)
 A.switchWeapon(2) A.launch(1,1) A.missionEffect("burst")
@@ -159,7 +168,7 @@ s.objectives=12
 H.reset()
 seen={}
 for _,phase in ipairs({"opening","hold","nimbus","escape","egress"}) do
-    local duration=({opening=245,hold=8,nimbus=102,escape=115,egress=15})[phase]
+    local duration=({opening=335,hold=8,nimbus=102,escape=115,egress=15})[phase]
     if phase~="opening" then s.finale={phase=phase} end
     local untilTime=0
     for frame=0,duration*10-1 do
@@ -182,6 +191,44 @@ end
 for _,key in ipairs({"ghost","roger","turning","missiles","strigon","attack","evacuate","protest","clear","promise"}) do
     assert(seen[key],key)
 end
+for _,name in ipairs({"fleetcheck","sectorcall","goodwork","evacdone","needammo","shelter","holdline","citysaved","fleetfire"}) do
+    assert(seen[name],name)
+end
+local function setup()
+    H.reset()
+    B.reset(p) W.reset(p)
+    s=p.weapons
+    show(230)
+end
+setup()
+s.support={mode="attack",started=s.tick}
+show(230.1) assert(last("takeone"))
+setup()
+s.lastLaunch,s.lastRack=s.tick,2
+s.racks[2].ammo=4
+show(230.1) assert(last("lowxma"))
+setup()
+s.selected={visible=true,kind="air",x=p.x+500*p.fx,y=p.y,z=p.z+500*p.fz}
+show(230.1) assert(last("gunsrange"))
+setup()
+for _,o in ipairs(s.targets) do if o.model=="c17" then o.cargo=0 end end
+s.targets[#s.targets+1]={carrier=27,health=1,kind="ground"}
+show(230.1) assert(not last("dropclear"))
+s.targets[#s.targets].health=0
+show(231) show(231.2)
+assert(last("dropclear") and active("radio/zh_dropclear1"))
+setup()
+W.damage(p,s.targets[8],4,"player")
+show(230.5) show(231)
+-- Kill after the initial one-second quiet period.
+W.damage(p,s.targets[9],4,"player")
+show(231.1) assert(last("chopper"))
+setup()
+s.lastLaunch,s.lastRack=s.tick,1
+show(230.1) assert(last("foxtwo"))
+setup()
+s.lastLaunch,s.lastRack=s.tick,2
+show(230.1) assert(last("foxthree"))
 A.stop()
 print("Solo, coop, checkpoint, radio timelines, captions, tactical calls, pause and mixing passed")
 """)

@@ -36,7 +36,7 @@ def client(i,team,rate):
    local w=r.world
    local out={w.tick,w.wave,w.remaining,r.score,#w.targets,#w.enemyMissiles,#w.airMissiles,w.charge,
        w.support and w.support.mode or "-",w.signal and w.signal.mode or "-"}
-   assert(not w.wingman and #w.friends==((w.finale and w.finale.exitLeft) and 8 or 136))
+   assert(not w.wingman and #w.friends==((w.finale and w.finale.exitLeft) and 12 or 140))
    local function add(n) out[#out+1]=string.format("%.12g",n) end
    for i=0,31 do
      local p=r.pilots[i]
@@ -56,7 +56,7 @@ def client(i,team,rate):
      assert(o.role~="wing")
      add(o.x) add(o.y) add(o.z) add(o.health or 0)
    end
-   for _,a in ipairs(w.airMissiles) do add(a.x) add(a.y) add(a.z) add(a.target) end
+   for _,a in ipairs(w.airMissiles) do add(a.x) add(a.y) add(a.z) add(a.target or -1) add(a.age or 0) add(a.speed or 0) end
    if w.finale then
      local f=w.finale
      add(f.time) add(f.round or 0) add(f.burstTick or 0)
@@ -290,10 +290,10 @@ step(433)
 assert all(not g.AC6Debrief.phase and g.data.ac6Flight.world.finale.phase=="egress" for g in G)
 all_lua("""
 local r=data.ac6Flight
-assert(#r.world.targets==0 and #r.world.airMissiles==0 and #r.world.friends==8)
+assert(#r.world.targets==0 and #r.world.airMissiles==0 and #r.world.friends==12)
 for i,p in pairs(r.pilots) do
     assert(#p.weapons.targets==0 and #p.weapons.salvo==0 and not p.weapons.selected)
-    assert(#p.weapons.friends==8)
+    assert(#p.weapons.friends==12)
     for j,o in ipairs(p.weapons.friends) do
         assert(o.id==j and o.kind=='air' and o.model==r.world.friends[j].model)
     end

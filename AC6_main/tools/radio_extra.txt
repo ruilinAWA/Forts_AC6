@@ -1,0 +1,73 @@
+dropclear 6.51 16.46
+6.51 wing|空降战车已全部摧毁。|All airborne tanks have been destroyed.|Все десантные танки уничтожены.
+8.49 wing|Ghost Eye，地面情况如何？|Ghost Eye, how are things on the ground?|Гост Ай, как дела на земле?
+10.67 awacs|我们暂时挡住了他们，/但还得时刻保持警惕。|We've held them off so far,/but we have to stay alert.|Пока мы их сдерживаем,/но терять бдительность нельзя.
+15.54 wing|明白。|Roger that.|Вас понял.
+
+fleetcheck 20.08 24.93
+20.08 fleet|快，报告损伤情况！|I want a damage assessment, now!|Немедленно доложите о повреждениях!
+22.69 fleet|……好，我们还能继续战斗。|Okay, we're still in this one.|Ладно, мы ещё в строю.
+
+breakaway 70.76 72.94
+70.76 enemy|敌机发射导弹！快规避！|Enemy missile launch! Jink!|Пуск вражеской ракеты! Маневрируй!
+
+sectorcall 90.13 93.25
+90.13 tanks|我们前往 E-2 区域。/这里交给你们了。|We're heading for sector E-2./You guys take over here.|Идём в сектор E-2./Здесь вы за главных.
+
+chopper 96.83 98.39
+96.83 awacs|敌方直升机已击落。|Enemy chopper down.|Вражеский вертолёт сбит.
+
+evacdone 110.22 114.37
+110.22 police|我总算把所有人都撤出来了。|I managed to evacuate everyone.|Мне удалось всех эвакуировать.
+112.65 police|希望他们别往这儿扔炸弹。|I just hope they don't drop a bomb on us.|Лишь бы они не сбросили на нас бомбу.
+
+foxtwo 131.32 132.21
+131.32 awacs|Fox Two！|Fox Two!|Фокс-2!
+
+foxthree 133.69 134.84
+133.69 awacs|Fox Three！|Fox Three!|Фокс-3!
+
+checktail 135.64 137.42
+135.64 av|Talisman，注意身后！|Talisman, watch your tail!|Талисман, берегись сзади!
+
+goodwork 145.26 147.52
+145.26 army|咱们空军还真有两下子！|Our air force isn't half bad!|А наши лётчики молодцы!
+
+gunsrange 156.16 157.45
+156.16 awacs|已进入机炮射程。|In gun range.|Цель в зоне огня пушки.
+
+takeone 164.18 165.81
+164.18 air|这架交给我！|I'll take care of this one!|Этого беру на себя!
+
+finishfast 193.40 195.95
+193.40 wing|就是这样。赶快解决他们吧！|That's it! Let's get this over with quick!|Вот так! Давай покончим с ними поскорее!
+
+needammo 215.34 219.31
+215.34 army|Steve！我没弹药了！/快给我送弹药！|Steve! I'm out of ammo!/I need more, now!|Стив! Патроны кончились!/Срочно нужны ещё!
+
+shelter 250.55 255.06
+250.55 police|旧城区西侧的避难所被摧毁了！|The west sector shelter in the old quarter/is gone!|Убежище на западе старого города/уничтожено!
+253.40 police|现在我该把人们疏散到哪儿？|Where should I direct the people now?|Куда теперь направлять людей?
+
+talislock 257.29 258.90
+257.29 awacs|Talisman 已锁定目标。|Talisman has locked on.|Талисман захватил цель.
+
+holdline 285.36 287.18
+285.36 army|一个也别放过去！|Don't let any of them get by!|Никого не пропускайте!
+
+garudakill 290.11 291.76
+290.11 av|Garuda 1 击落一架！|Garuda 1 downed one!|Гаруда 1 сбил одного!
+
+citysaved 305.42 310.52
+305.42 army|还好城市没有被彻底摧毁。|Glad to see the city wasn't completely destroyed.|Хорошо, что город не разрушен до основания.
+308.34 army|空军可真是救了我们。|The air force really saved our hides.|Авиация нас здорово выручила.
+
+strafed 316.69 319.08
+316.69 enemy|我被扫射了！谁干的？！|I've been strafed! Who did that?!|Меня обстреляли! Кто это был?!
+
+fleetfire 325.52 330.60
+325.52 fleet|把他们打下来，/别让他们再有下次！|Shoot them down so they can never do this again!|Сбейте их, чтобы это не повторилось!
+328.09 fleet|一个敌人也不能放过！|We can't let any of the enemy survive!|Нельзя упустить ни одного врага!
+
+lowxma 342.24 344.04
+342.24 awacs|特殊武器即将耗尽。|Special weapons running low.|Мало спецбоеприпасов.

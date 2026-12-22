@@ -13,6 +13,7 @@ function GetDeviceCountSide(side) return 4 end
 function GetDeviceIdSide(side,i) return side+math.floor(i/2)*100 end
 function GetDeviceTeamIdActual(id) return id end
 function ExecuteInScript(file,id,code)
+    if file=="scripts/music.lua" then assert(id==1 and code=="PauseMusic(0)") return end
     assert(file=="ai/ai.lua")
     local flags={HumanAssist=id==102}
     local runBot=assert(loadstring(code))

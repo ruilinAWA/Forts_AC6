@@ -46,7 +46,7 @@ do
     W.respawn(q)
     local a=F.results(q.weapons)
     assert(a.own==1 and a.team==1 and a.points==200 and a.types[0]==1 and a.types[1]==0)
-    assert(a.tally[t[2].model].n==1 and q.weapons.charge==2 and q.score==400)
+    assert(a.tally[t[2].model].n==1 and q.weapons.charge==.5 and q.score==400)
     W.reset(q)
     assert(not q.weapons.summary and F.results(q.weapons).own==0)
 end
@@ -210,7 +210,7 @@ s.tick=233*120-1
 local score,kills=pilot.score,s.summary.total
 local wing=s.friends[s.wingman]
 run(5)
-assert(#s.targets==0 and #s.salvo==0 and not s.selected and #s.friends==9 and #s.shots==0)
+assert(#s.targets==0 and #s.salvo==0 and not s.selected and #s.friends==13 and #s.shots==0)
 assert(s.friends[s.wingman]==wing and wing.role=='wing')
 for i,o in ipairs(s.friends) do assert(o.kind=='air' and o.id==i) end
 assert(#s.airMissiles==0 and #s.enemyMissiles==0 and #s.candidates==0)
@@ -331,7 +331,7 @@ local function fly()
 end
 local impacts={}
 for i=1,12240 do
-    k.e=i%1560<710
+    k.e=i%1440<650
     fly()
     for _,g in ipairs(s.finale.zones) do
         assert(#g.shots==6)

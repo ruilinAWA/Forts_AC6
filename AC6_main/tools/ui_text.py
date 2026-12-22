@@ -50,8 +50,8 @@ pages={
 ('英语|English|Английский','使用英语菜单。|Show menus in English.|Английский интерфейс.'),
 ('俄语|Russian|Русский','使用俄语菜单。|Show menus in Russian.|Русский интерфейс.')]),
 'display':('显示设置|Display|Графика',[
-('标准|Standard|Стандартная','近距离也精简桥梁装饰，保留主缆和桥塔。|Simplify bridge details even at close range. Keep towers and cables.|Меньше деталей вблизи моста. Башни и тросы сохраняются.'),
-('更高的渲染数|Higher object count|Больше объектов','不推荐任何配置的计算机。靠近桥梁可能明显降低帧率。|Not recommended on any system. Frame rates may drop near the bridge.|Не рекомендуется на любых ПК. Вблизи моста возможны просадки частоты кадров.')]),
+('建筑性能|Building detail|Детализация зданий','标准模式简化近景桥梁装饰。更高模式保留更多细节。|Standard simplifies nearby bridge details. Higher draws more detail.|Стандартный режим упрощает мост вблизи. Повышенный сохраняет больше деталей.'),
+('座舱仪表|Cockpit instruments|Приборы кабины','9700X实测，动态模式下1000fps会掉到700fps|On a 9700X, dynamic instruments reduced frame rate from 1000 to 700 FPS.|На 9700X частота кадров с динамическими приборами снизилась с 1000 до 700 FPS.')]),
 'loadout':('初始武器|Starting weapon|Начальное оружие',[
 ('MSSL|MSSL|MSSL','普通导弹。飞行中按 Tab 切换武器。|Standard missile. Use Tab to switch weapons in flight.|Стандартная ракета. Смена оружия в полёте — Tab.'),
 ('XMA4|XMA4|XMA4','可锁定四个空中目标。|Air-to-air missile with up to four targets.|Ракета «воздух — воздух» с захватом до четырёх целей.')])
@@ -66,7 +66,8 @@ mode='按确认键切换独立音量或跟随游戏。|Confirm to switch between
 vol='A 减小，D 增大。按住连续调整。|A lowers the volume, D raises it. Hold to repeat.|A — тише, D — громче. Удерживайте для быстрой регулировки.'
 pages['audio']=('声音设置|Sound|Звук',[
 ('背景音乐|Background music|Фоновая музыка',mode),('背景音乐音量|Music volume|Громкость музыки',vol),
-('音效|Sound effects|Звуковые эффекты',mode),('音效音量|Effects volume|Громкость эффектов',vol)])
+('音效|Sound effects|Звуковые эффекты',mode),('音效音量|Effects volume|Громкость эффектов',vol),
+('原版背景音乐|Forts music|Музыка Forts','启用或屏蔽 Forts 原版背景音乐，不影响 AC6 音乐和音效。|Enable or mute the Forts soundtrack without changing AC6 music or effects.|Включить или отключить музыку Forts, не меняя музыку и звуки AC6.')])
 missions=[
 'Gracemeria (首都) 侵攻作战|Invasion of Gracemeria|Вторжение в Грейсмерию',
 'Vitoze 防空战|Vitoze Aerial Defense|Оборона Витозе',

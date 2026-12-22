@@ -31,11 +31,15 @@ local function station(p,o)
     local fx,fy,fz=p.trackX or p.fx,p.trackY or p.fy,p.trackZ or p.fz
     local h=sqrt(fx*fx+fz*fz)
     if h>.12 then o.sideX,o.sideZ=fz/h,-fx/h end
-    return p.x-210*fx+145*o.sideX,max(40,p.y-210*fy+22),p.z-210*fz+145*o.sideZ
+    local back,side=o.back or 210,o.lateral or 145
+    -- Keep the high flight above the lead, including in a steep climb.
+    if o.role=="windhover" then fx,fy,fz=-o.sideZ,0,o.sideX end
+    return p.x-back*fx+side*o.sideX,max(40,p.y-back*fy+(o.height or 22)),p.z-back*fz+side*o.sideZ
 end
-function A.addWingman(p,s)
-    local o={kind="air",model="f16",callsign="Garuda2",name="SHAMROCK",role="wing",health=4,
-        id=#s.friends+1,sideX=p.rx,sideZ=p.rz}
+local function join(p,s,o)
+    o.kind,o.model,o.id="air","f16",#s.friends+1
+    o.sideX,o.sideZ=p.rx,p.rz
+    for _,axis in ipairs({"fx","fy","fz","rx","ry","rz","ux","uy","uz"}) do o[axis]=p[axis] end
     o.x,o.y,o.z=station(p,o)
     o.vx,o.vy,o.vz=velocity(p)
     o.history={}
@@ -44,7 +48,21 @@ function A.addWingman(p,s)
         o.history[i]={o.x+o.vx*t,o.y+o.vy*t,o.z+o.vz*t,o.vx,o.vy,o.vz}
     end
     s.friends[o.id]=o
+    return o
+end
+function A.addWingman(p,s)
+    local sp=AC6HangarCatalog[1].weapons[1]
+    local o=join(p,s,{callsign="Garuda2",name="SHAMROCK",role="wing",health=4,
+        aircraft=AC6HangarCatalog[1].code,specialWeapon=sp.code,specialAmmo=sp.ammo})
     s.wingman,s.wing=o.id,"cover"
+end
+function A.addWindhover(p,s)
+    -- Right echelon in the lead's horizontal heading frame, 90 m per axis.
+    for i=1,4 do
+        local n=i-1
+        join(p,s,{role="windhover",formation=22,slot=i,health=6,aircraft="F-16C",
+            callsign="WINDHOVER "..i,name="WINDHOVER",back=660+90*n,lateral=-210+90*n,height=630-20*n})
+    end
 end
 local function observe(o,p,tick)
     -- Keep observing during an attack so return-to-cover uses recent motion.
@@ -61,9 +79,12 @@ local function observe(o,p,tick)
 end
 local function follow(o,scene,tick)
     local vx,vy,vz=o.wantVX,o.wantVY,o.wantVZ
-    o.vx=o.vx+clamp(1.55*(o.wantX-vx*dt-o.x)+2.45*(vx-o.vx),155)*dt
-    o.vy=o.vy+clamp(1.55*(o.wantY-vy*dt-o.y)+2.45*(vy-o.vy),110)*dt
-    o.vz=o.vz+clamp(1.55*(o.wantZ-vz*dt-o.z)+2.45*(vz-o.vz),155)*dt
+    -- Windhover flies its own wider turns instead of mirroring each jink.
+    local pull,damp=1.55,2.45
+    if o.role=="windhover" then pull,damp=.45,1.32 end
+    o.vx=o.vx+clamp(pull*(o.wantX-vx*dt-o.x)+damp*(vx-o.vx),155)*dt
+    o.vy=o.vy+clamp(pull*(o.wantY-vy*dt-o.y)+damp*(vy-o.vy),110)*dt
+    o.vz=o.vz+clamp(pull*(o.wantZ-vz*dt-o.z)+damp*(vz-o.vz),155)*dt
     local cap=660^2/(o.vx^2+o.vy^2+o.vz^2+.0001)
     if cap<1 then
         local k=sqrt(cap)
@@ -198,18 +219,50 @@ local function defend(o,t,tick,finale)
     end
 end
 
+-- Missile SP stores use the special launch envelope and flight time.
+-- Bombs, rockets and electronic stores cannot substitute for a guided shot.
+local airSP={XMA4=true,XMA6=true,XLAA=true,QAAM=true,SAAM=true,ADMM=true}
+local surfaceSP={XAGM=true,LASM=true,ADMM=true}
+local function compatible(code,t)
+    if t.kind=="air" then return airSP[code] end
+    return surfaceSP[code]
+end
+
 -- AI fire has a launch cone, a real flight time, limited corrections and
 -- terrain collision. Player fire and these shots share the same kill path.
-local function fire(o,t,s,scene,ally,player)
+local function fire(o,t,s,scene,ally,player,call,attack)
     if s.finale and s.finale.phase=="egress" then return end
     local tick=s.tick
-    if tick<(o.nextShot or (player and 660 or 240)+o.id*9)
+    -- Each paid call starts ready. Neither its first shot nor subsequent
+    -- launches wait on (or overwrite) the autonomous fire timer.
+    -- Direct ATTACK orders share the wingman's reloads across repeated taps.
+    -- A paid attack has its own timers so the first volley is always ready.
+    local rack=attack and o.role=="wing" and (call or o)
+    if rack then
+        if tick<(rack.wingReady or 0) then return end
+    elseif call then
+        if o.lastCall==call.started and tick<o.nextSupportShot then return end
+    elseif tick<(o.nextShot or (player and 660 or 240)+o.id*9)
         or (player and tick<(s.nextPass or 0)) then return end
     local x,y,z=t.x-o.x,t.y-o.y,t.z-o.z
     local d=sqrt(x*x+y*y+z*z)
-    if d<240 or d>AC6Weapons.ranges[1] then return end
+    local weapons=AC6Weapons
+    local sp
+    if d<240 then return end
+    if d>weapons.ranges[1] then
+        if not rack or d>weapons.ranges[2] or (o.specialAmmo or 0)<=0
+            or not compatible(o.specialWeapon,t) or tick<(rack.wingSP or 0) then return end
+        sp=o.specialWeapon
+    elseif rack and tick<(rack.wingMSSL or 0) then return end
     local dot=x*o.vx+y*o.vy+z*o.vz
-    if dot<.85*d*sqrt(o.vx^2+o.vy^2+o.vz^2) or scene.shot(o.x,o.y,o.z,x,y,z)<1 then return end
+    local speed=sqrt(o.vx^2+o.vy^2+o.vz^2)
+    if rack then
+        -- Only the angular gate is shared here. Store compatibility above
+        -- already checks both air-to-air and air-to-surface targets.
+        local cone=sp and (sp=="QAAM" and "QAAM" or "XMA4") or "MSSL"
+        if dot<=0 or not weapons.inCone(cone,dot/max(.01,speed),d*d,true) then return end
+    elseif dot<.85*d*speed then return end
+    if scene.shot(o.x,o.y,o.z,x,y,z)<1 then return end
     if player then
         -- Give the pilot time to break a sustained lock before launch.
         if o.tracked~=tick-1 or o.clientId~=(t.client or 0) then
@@ -220,7 +273,7 @@ local function fire(o,t,s,scene,ally,player)
         t.incoming=tick+8
         if tick<o.ready then return end
     end
-    local a={x=o.x,y=o.y,z=o.z,ox=o.x,oy=o.y,oz=o.z,travel=0,speed=320,
+    local a={x=o.x,y=o.y,z=o.z,age=0,speed=320,weapon=sp or "MSSL",
         source=o.id,ally=ally,player=player,target=player and (t.client or 0) or t.id,
         sortie=t.sortie}
     local vx,vy,vz=velocity(t)
@@ -229,8 +282,22 @@ local function fire(o,t,s,scene,ally,player)
     local len=max(1,sqrt(x*x+y*y+z*z))
     a.dx,a.dy,a.dz=x/len,y/len,z/len
     s.airMissiles[#s.airMissiles+1]=a
-    o.nextShot=tick+(player and 2460 or o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
+    local interval=(player and 2460 or o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
+    if rack then
+        if sp then
+            o.specialAmmo=o.specialAmmo-1
+            rack.wingSP=tick+weapons.reloadTicks[2]
+        else
+            rack.wingMSSL=tick+weapons.reloadTicks[1]
+        end
+        rack.wingReady=tick+36
+    elseif call then
+        o.lastCall,o.nextSupportShot=call.started,tick+interval
+    else
+        o.nextShot=tick+(ally and 2 or 1)*interval
+    end
     if player then s.nextPass=tick+2160 end
+    return true
 end
 
 local function impact(s,p,room,t,a)
@@ -248,25 +315,32 @@ local function impact(s,p,room,t,a)
 end
 local function advance(a,s,p,room,scene)
     local t
-    if a.player then
-        if room then t=room.pilots[a.target] else t=p end
-        if not active(t,s.tick) or a.sortie~=t.sortie then return true end
-        -- The missile itself owns the inbound warning. Refreshing the
-        -- pre-launch lock here would chirp again after a hit or a miss.
-    else
-        t=(a.ally and s.targets or s.friends)[a.target]
-        if not t or t.health<=0 then return true end
+    if a.target then
+        if a.player then
+            if room then t=room.pilots[a.target] else t=p end
+            if not active(t,s.tick) or a.sortie~=t.sortie then t=nil end
+        else
+            t=(a.ally and s.targets or s.friends)[a.target]
+            if t and t.health<=0 then t=nil end
+        end
     end
-    local x,y,z=t.x-a.x,t.y-a.y,t.z-a.z
-    local d=sqrt(x*x+y*y+z*z)
+    local special=a.weapon and a.weapon~="MSSL"
+    if special and t and not compatible(a.weapon,t) then t=nil end
     a.age=(a.age or 0)+1
-    -- Shorter buildup for the scripted AI engagements at close quarters.
-    a.speed=AC6Weapons.motor(a.speed,970,580,a.age,40)
-    local range=AC6Weapons.ranges[1]
-    local step=min(a.speed*dt,range-a.travel)
-    local dot=x*a.dx+y*a.dy+z*a.dz
-    if dot<0 and d>42 then return true end
-    if d>42 then
+    local w=AC6Weapons
+    a.speed=w.motor(a.speed,a.ally and w.allyTop or w.enemyAirTop,580,a.age,40)
+    local step=a.speed*dt
+    local x,y,z,d
+    if t then
+        x,y,z=t.x-a.x,t.y-a.y,t.z-a.z
+        d=sqrt(x*x+y*y+z*z)
+        if d>42 and x*a.dx+y*a.dy+z*a.dz<0 then t=nil end
+    end
+    -- A missed shot coasts until timeout. Clear its warning and never
+    -- reacquire the pilot on a respawn or a reused client ID.
+    if not t then
+        a.target=nil
+    elseif d>42 then
         local vx,vy,vz=velocity(t)
         local leadTime=min(2,d/a.speed)
         local u,v,w=x+vx*leadTime,y+vy*leadTime,z+vz*leadTime
@@ -279,13 +353,12 @@ local function advance(a,s,p,room,scene)
     end
     local dx,dy,dz=a.dx*step,a.dy*step,a.dz*step
     if scene.shot(a.x,a.y,a.z,dx,dy,dz)<1 then return true end
-    if d<(a.player and 18 or 36) then
-        if AC6Weapons.withinRange(a.ox,a.oy,a.oz,t,1)
-            and scene.shot(a.x,a.y,a.z,x,y,z)>=1 then impact(s,p,room,t,a) end
+    if t and d<(a.player and 18 or 36) then
+        if scene.shot(a.x,a.y,a.z,x,y,z)>=1 then impact(s,p,room,t,a) end
         return true
     end
-    a.x,a.y,a.z,a.travel=a.x+dx,a.y+dy,a.z+dz,a.travel+step
-    return a.travel>=range
+    a.x,a.y,a.z=a.x+dx,a.y+dy,a.z+dz
+    return a.age>=(special and w.lifeTicks[2] or w.aiLifeTicks)
 end
 
 -- A single flight owns pursuit. If lost, one surviving sector flight can
@@ -396,14 +469,107 @@ local function taskTarget(o,s,p,order)
     return best
 end
 
+-- Only a removed, hidden, landed or destroyed contact releases its attackers.
+-- Camera visibility, lock range and changes of heading do not break an order.
+local function attackable(t)
+    return available(t) and t.kind=="air"
+end
+local function participating(o,order)
+    return o and o.kind=="air" and o.health>0 and (o.role=="guard" or o.role=="windhover"
+        or (o.role=="wing" and not order.wingOverride))
+end
+
+-- Bind by friendly ID, not by array position. Removing one aircraft must
+-- never rotate the rest of the flight onto different enemies.
+function A.attackPlan(s,p,order)
+    local ids=order.targets or {}
+    local assigned=order.assignments or {}
+    -- Check the bound aircraft only. No per-frame scan of the batteries,
+    -- ships or unassigned targets. Ranking below always uses mission order.
+    if order.assignments then
+        local ready=#ids>0 or s.tick<(order.retry or 0)
+        for id,target in pairs(assigned) do
+            if not participating(s.friends[id],order) then
+                assigned[id]=nil
+                ready=false
+            elseif not attackable(s.targets[target]) then
+                ready=false
+            end
+        end
+        if ready then return end
+    end
+
+    local loads,free={},0
+    for _,o in ipairs(s.friends) do
+        if participating(o,order) then
+            local id=assigned[o.id]
+            if id and attackable(s.targets[id]) then
+                loads[id]=(loads[id] or 0)+1
+            else
+                assigned[o.id]=nil
+                free=free+1
+            end
+        end
+    end
+    for i=#ids,1,-1 do
+        if not loads[ids[i]] then table.remove(ids,i) end
+    end
+
+    -- Rank only vacant slots, using the issuing pilot's nose at this instant.
+    local limit=min(free,4-#ids)
+    if limit>0 then
+        local picks,scores={},{}
+        for _,t in ipairs(s.targets) do
+            if not loads[t.id] and attackable(t) and AC6Orders.matches(t,order.operation) then
+                local x,y,z=t.x-p.x,t.y-p.y,t.z-p.z
+                local distance=sqrt(x*x+y*y+z*z)
+                local dot=(x*p.fx+y*p.fy+z*p.fz)/max(1,distance)
+                local score=1-dot+.0005*min(1,distance/22000)
+                local i=1
+                while scores[i] and scores[i]<=score do i=i+1 end
+                if i<=limit then
+                    for j=min(limit,#picks+1),i+1,-1 do picks[j],scores[j]=picks[j-1],scores[j-1] end
+                    picks[i],scores[i]=t.id,score
+                end
+            end
+        end
+        for _,id in ipairs(picks) do ids[#ids+1]=id loads[id]=0 end
+    end
+    if #ids>0 then
+        for _,o in ipairs(s.friends) do
+            if participating(o,order) and not assigned[o.id] then
+                local best=ids[1]
+                for i=2,#ids do
+                    if loads[ids[i]]<loads[best] then best=ids[i] end
+                end
+                assigned[o.id]=best
+                loads[best]=loads[best]+1
+            end
+        end
+    end
+    order.targets,order.assignments=ids,assigned
+    order.markCount,order.retry=#ids,s.tick+24
+end
+
 local function assist(o,s,p,scene,order)
     local wing=o.role=="wing"
-    if wing then observe(o,p,s.tick) end
+    local escort=o.role=="windhover"
+    if wing or escort then observe(o,p,s.tick) end
+    if escort and not order then
+        o.tactic,o.focus,o.directive,o.issued="formation",nil,nil,nil
+        follow(o,scene,s.tick)
+        orient(o)
+        return
+    end
     local attack=order and order.mode=="attack"
     local phase=attack and "attack" or "cover"
     local t=s.targets[o.focus]
     local issued=order and order.started
-    if o.directive~=phase or o.issued~=issued or not o.search or s.tick>=o.search or (t and not available(t)) then
+    if attack and order==s.support then
+        o.focus=order.assignments[o.id]
+        t=s.targets[o.focus]
+        o.directive,o.issued=phase,issued
+    elseif o.directive~=phase or o.issued~=issued or not o.search or s.tick>=o.search or (t and not available(t)) then
         if order then
             t=taskTarget(o,s,p,order)
             o.focus=t and t.id
@@ -423,7 +589,7 @@ local function assist(o,s,p,scene,order)
         local side=sin(o.id*2.4+s.tick*.003)*min(.26,780/max(1,d))
         local dx,dz=t.x-o.x,t.z-o.z
         fly(o,dx+t.vx*leadTime+side*dz,t.y+offset-o.y,dz+t.vz*leadTime-side*dx,min(515,225+d*.065))
-    elseif wing then
+    elseif wing or (escort and (not t or separation(t,p)>=3600^2 or separation(o,p)>=4800^2)) then
         o.tactic="formation"
         follow(o,scene,s.tick)
     else
@@ -442,15 +608,30 @@ local function assist(o,s,p,scene,order)
             fly(o,dx+2*vx,p.y+90+vy-o.y,dz+2*vz,v)
         end
     end
-    if wing then orient(o) end
-    if t then fire(o,t,s,scene,true,false) end
+    if wing or escort then orient(o) end
+    if t then
+        local call=order==s.support and order
+        if fire(o,t,s,scene,true,false,call,attack) then return end
+        -- During a solo attack, keep steering toward the designated target,
+        -- but take a clear shot in the same sector while turning to engage.
+        -- Allied attack stays on its shared four marked targets.
+        if wing and attack and not call and s.tick>=(o.wingReady or 0)
+            and s.tick>=(o.opportunity or 0) then
+            o.opportunity=s.tick+12
+            for _,other in ipairs(s.targets) do
+                if other~=t and available(other) and AC6Orders.matches(other,order.operation)
+                    and fire(o,other,s,scene,true,false,nil,true) then break end
+            end
+        end
+    end
 end
 -- Inbound and objective flights keep their route until a local engagement.
 -- After the merge each fighter chooses and pursues its own opponent.
 local function enterCombat(o,s,p)
     if o.unmarked or (s.tick+o.id)%24~=0 then return end
     -- Detached patrols hold their own sectors until a close encounter.
-    local near=p and separation(o,p)<(o.patrol and 2500^2 or 4600^2)
+    if o.relief and s.tick<o.arrival then return end
+    local near=o.relief or p and separation(o,p)<(o.patrol and 2500^2 or 4600^2)
     if not near then
         for _,t in ipairs(s.friends) do
             if t.role=="guard" and t.health>0 and separation(o,t)<(o.patrol and 2600^2 or 5500^2) then near=true break end
@@ -484,9 +665,11 @@ function A.step(s,scene,solo,room)
             end
         end
     end
+    local group=commander and s.support
+    if group and group.mode=="attack" then A.attackPlan(s,commander,group) end
     for _,o in ipairs(s.friends) do
         if o.kind=="air" and o.health>0 then
-            if commander and (o.role=="wing" or (s.support and o.role=="guard")) then
+            if commander and (o.role=="wing" or o.role=="windhover" or (group and o.role=="guard")) then
                 local order=s.support
                 if o.role=="wing" and (not order or order.wingOverride) then order=s.wingOrder end
                 assist(o,s,commander,scene,order)

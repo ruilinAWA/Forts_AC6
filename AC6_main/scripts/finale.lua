@@ -132,8 +132,11 @@ local function wave(s,p,f,entry,paired)
         local at=first+(j-1)*interval
         local x,y,z=F.centre(g,at)
         local fan=(j-3.5)*32
+        -- Preserve the timed detonation point and fan direction at the new speed.
+        local vx,vy,vz=-1020+fan,-335,-1570-fan
+        local k=AC6Weapons.enemyTop/math.sqrt(vx*vx+vy*vy+vz*vz)
         g.shots[j]={x=x,y=y,z=z,at=at,launch=at-approach,
-            vx=-1020+fan,vy=-335,vz=-1570-fan,seed=(n-1)*count+j}
+            vx=vx*k,vy=vy*k,vz=vz*k,seed=(n-1)*count+j}
     end
     f.zones[#f.zones+1]=g
 end

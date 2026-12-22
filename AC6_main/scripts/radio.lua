@@ -16,8 +16,10 @@ local timeline={
         {3,"alert"},{8,"ghost"},{13,"orders"},{21.5,"roger"},
         {29,"windhover"},{36.5,"special"},{44,"fleet"},{52,"bombers"},
         {59,"bulletin"},{71,"safe"},{74,"identify"},{80,"reaction"},
-        {93,"tanks"},{121,"knock"},{134,"runway"},{162,"east"},
-        {170,"armor"},{177,"tail"},{206,"police"},
+        {93,"tanks"},{101,"fleetcheck"},{112,"sectorcall"},{121,"knock"},
+        {134,"runway"},{141,"goodwork"},{162,"east"},{170,"armor"},
+        {177,"tail"},{187,"evacdone"},{206,"police"},{222,"needammo"},
+        {260,"shelter"},{285,"holdline"},{305,"citysaved"},{325,"fleetfire"},
     },
     hold={{0,"turning"}},
     nimbus={
@@ -66,6 +68,18 @@ local function play(q,name,t)
     A.radio(name)
 end
 local progress={"progress","push","tired"}
+local function dropsCleared(s)
+    local deployed=false
+    for _,o in ipairs(s.targets) do
+        if o.carrier then
+            if o.health>0 then return false end
+            deployed=true
+        elseif o.model=="c17" and o.health>0 and o.cargo and o.cargo>0 then
+            return false
+        end
+    end
+    return deployed
+end
 local function tactical(q,p,cam,t,room)
     local s=p.weapons
     local killed=s.feed[1]
@@ -76,15 +90,49 @@ local function tactical(q,p,cam,t,room)
     local acquired=locked and not q.locked
     local scored=killed and not killed.ally and killed~=q.kill and killed.ttl>780
     q.kill,q.alert,q.incoming,q.locked=killed,cam.missileAlert,incoming,locked
-    if t<q.busy or room<1.7 then return end
+    -- Preserve brief events across the end of a current transmission.
+    -- Drop old calls rather than reporting a launch many seconds later.
+    if s.lastLaunch and s.lastLaunch~=q.launch and s.tick-s.lastLaunch<24 then
+        q.launch=s.lastLaunch
+        local rack=s.racks[s.lastRack]
+        if s.lastRack==2 and rack.ammo<=4 and not q.low then q.lowPending=true end
+        if t>=q.nextLaunch then
+            local missile=s.shots[#s.shots]
+            if missile and missile.target and missile.target.kind=="air" and not q.enemyCall then
+                q.launchLine="breakaway"
+            else
+                q.launchLine=s.lastRack==2 and "foxthree" or "foxtwo"
+            end
+            q.launchEnd=t+1.6
+        end
+    end
+    if t<q.busy or room<1 then return end
     local name
     if t>=q.warning then
-        if danger then name="warning"
+        if danger then name=q.tailCall and "checktail" or "warning"
         elseif tracked and wingAlive(p) then name=q.short and "radar" or "tracked" end
         if name and clips[name].length<=room then
             q.warning=t+18
+            if danger then q.tailCall=not q.tailCall end
             q.short=not q.short
             return play(q,name,t)
+        end
+    end
+    if q.lowPending and room>=clips.lowxma.length then
+        q.low,q.lowPending=true,nil
+        return play(q,"lowxma",t)
+    end
+    if s.support and s.support.mode=="attack" and s.support.started~=q.called
+        and s.tick-s.support.started<360 and room>=clips.takeone.length then
+        q.called=s.support.started
+        return play(q,"takeone",t)
+    end
+    if q.phase=="opening" and t>=102 and not q.cleared and t>=q.dropCheck
+        and room>=clips.dropclear.length and wingAlive(p) then
+        q.dropCheck=t+1
+        if dropsCleared(s) then
+            q.cleared=true
+            return play(q,"dropclear",t)
         end
     end
     if q.phase=="opening" and t>=85 and q.progress<=#progress
@@ -101,10 +149,31 @@ local function tactical(q,p,cam,t,room)
         return play(q,"west",t)
     end
     if t>=q.call and (scored or acquired) then
-        name=scored and "down" or "lock"
+        if scored then
+            if killed.model=="ah64" then name="chopper"
+            elseif killed.weapon==0 then name="strafed"
+            elseif s.remaining>0 and s.remaining<=3 and wingAlive(p) then name="finishfast"
+            else name=q.otherKill and "garudakill" or "down" end
+        else name=q.otherLock and "talislock" or "lock" end
         if clips[name].length<=room then
+            if scored then q.otherKill=not q.otherKill else q.otherLock=not q.otherLock end
             q.call=t+14
-            play(q,name,t)
+            return play(q,name,t)
+        end
+    end
+    if q.launchLine and t<=q.launchEnd and room>=clips[q.launchLine].length then
+        name=q.launchLine
+        q.enemyCall=name=="breakaway"
+        q.launchLine,q.nextLaunch=nil,t+11
+        return play(q,name,t)
+    end
+    local o=s.selected
+    if t>=q.nextGuns and o and o.visible and o.kind=="air" and p.weapons.gunAmmo>0
+        and room>=clips.gunsrange.length then
+        local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+        if x*x+y*y+z*z<=1000^2 and x*p.fx+y*p.fy+z*p.fz>0 then
+            q.nextGuns=t+26
+            return play(q,"gunsrange",t)
         end
     end
 end
@@ -143,7 +212,7 @@ local function draw(q,t,cam)
     local k=math.min(D.w/1920,D.h/1080)
     local _,lang=S.dialogue()
     if lang then
-        local y=(cam.mix or 0)>0 and 126 or 24
+        local y=cam.chase and (cam.mix or 0)>0 and 126 or 24
         D.sprite(texture(lang.."_"..clip[index][2]),D.cx-576*k,y*k,1152*k,140*k,-70,white)
     end
     transmission(q.name,clip,index,age,k)
@@ -161,7 +230,8 @@ function R.hud(p,cam)
         or t<state.time or t-state.time>1 then
         R.reset()
         state={phase=phase,pilot=p,sortie=p.sortie,index=1,busy=0,start=0,
-            call=t+1,warning=t+.5,progress=1,follow=0,kill=s.feed[1]}
+            call=t+1,warning=t+.5,progress=1,follow=0,kill=s.feed[1],
+            nextLaunch=t,nextGuns=t,dropCheck=t}
     end
     local q=state
     q.time=t

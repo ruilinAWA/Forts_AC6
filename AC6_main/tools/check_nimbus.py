@@ -36,6 +36,7 @@ local a=group[1]
 assert(a.launch<=f.time and a.at-f.time==F.warningTicks)
 assert(F.position(a,a.at)==nil and F.position(a,a.launch-1)==nil)
 local x,y,z=F.position(a,a.at-120)
+assert(math.abs(math.sqrt(a.vx^2+a.vy^2+a.vz^2)-1500)<.001)
 assert(x==a.x-a.vx and y==a.y-a.vy and z==a.z-a.vz)
 local function frame(mode,t)
     f.time=t
@@ -152,7 +153,7 @@ assert(math.abs(r.x-l.x-2550)<.01 and r.at-l.at==33)
 assert(l.x<lead.x-1000 and r.x>lead.x+1000)
 p.x,p.y,p.z=(l.x+r.x)/2,l.y,l.z
 local _,incoming,circles=frame(1,l.at-1)
-assert(incoming==11 and circles==2,incoming)
+assert(incoming==12 and circles==2,incoming)
 snapshot('nimbus_pair')
 local _,all,markers=frame(3,l.at-1)
 assert(all==12 and markers==2)

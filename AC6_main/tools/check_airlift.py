@@ -18,7 +18,7 @@ local function advance(tick)
     while s.tick<tick do W.step(p,{},B) end
 end
 reset()
-local initial=#s.targets
+local initial=#s.targets+4 -- first scheduled relief before the drop
 local firstLoad=initial+1
 local transports={}
 for _,o in ipairs(s.targets) do
@@ -48,7 +48,7 @@ for _,o in ipairs(s.targets) do
         assert((o.landingX-g.x)^2+(o.landingZ-g.z)^2<1300^2)
     end
 end
-for j=1,32 do assert(groups[j],j) end
+for j=1,35 do assert(groups[j],j) end
 local groundHealth=s.friends[10].health
 advance(180*120)
 local fired=false
@@ -58,7 +58,7 @@ for i=firstLoad,initial+8 do
     if o.health>0 and o.base then fired=true end
 end
 assert(fired and s.friends[10].health<groundHealth)
-print("32 enemy formations, 8 single-load transports, river-safe landing and assault passed")
+print("35 initial enemy formations, 8 single-load transports, river-safe landing and assault passed")
 
 reset()
 assert(W.damage(p,s.targets[second],4,"player"))
@@ -75,6 +75,42 @@ for i=firstLoad+1,initial+7 do assert(s.targets[i].carrier>second) end
 assert(s.objectives==15 and s.summary.pilots.solo.tally.abn.n==1)
 print("Kills before/after release, parachute interception, scoring and respawn passed")
 
+reset()
+-- Drive an airborne vehicle through the actual touchdown while XMA4
+-- holds it as primary. A queued secondary must not fire at a landed IFV.
+local x,z=p.x+p.fx*1800,p.z+p.fz*1800
+local vehicle={id=1,model="abn",kind="air",carrier=1,station=1,x=x,y=p.y,z=z,
+    landingX=x,landingZ=z,floorY=5,vx=0,vy=-23,vz=0,maxHealth=2,health=2}
+s.friends,s.targets,s.wingman,s.mode={},{vehicle},nil,2
+advance(40)
+assert(s.selected==vehicle and vehicle.locked and s.salvo[1]==vehicle)
+local function marker(name)
+    D.begin() W.hud(p,AC6Camera.view(p,3)) D.finish()
+    assert(active("hud_w_"..name),name)
+end
+marker("special")
+W.step(p,{launch=2},B)
+assert(s.shots[1].target==vehicle)
+vehicle.floorY=vehicle.y-.001
+s.queue[1]={slot=2,target=vehicle,due=s.tick+1}
+local ammo=s.racks[2].ammo
+W.step(p,{},B)
+assert(vehicle.kind=="ground" and not s.selected and not vehicle.locked and #s.salvo==0)
+assert(not s.shots[1].target and #s.queue==0 and s.racks[2].ammo==ammo)
+marker("blocked")
+s.designate,s.cycles,s.scan=1,1,0
+W.step(p,{},B)
+assert(not s.selected)
+W.press(p,{},"1")
+W.step(p,{},B)
+marker("ground")
+advance(s.tick+32)
+assert(s.selected==vehicle and vehicle.locked)
+marker("ground_lock")
+W.press(p,{},"2")
+W.step(p,{},B)
+assert(not s.selected and not vehicle.locked)
+marker("blocked")
 reset()
 local t=s.targets[first]
 s.friends,s.targets,s.wingman={}, {t}, nil
@@ -142,6 +178,7 @@ C.start(true)
 for i=0,1 do AC6FlightInput(i,1,0,1,0,0,0) end
 local room=data.ac6Flight
 local world=room.world
+firstLoad=#world.targets+1
 local plane=world.targets[first]
 plane.release,plane.unmarked=1,false
 C.update(1)

@@ -24,7 +24,7 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','video','departure','hangar','hangar_catalog','menu','finale','debrief','console')) {
+foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
@@ -89,6 +89,10 @@ foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fi
 foreach ($sprite in 'hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud_w_alert_xma4','hud_r_alert_scope') {
     if (-not $files.ContainsKey("media\$sprite.png")) {throw "Missing HUD alert sprite: $sprite"}
 }
+foreach ($item in @('panel','static','disc','index','search','track','missile') + (0..9)) {
+    if (-not $files.ContainsKey("media\f16\pit_$item.png")) { throw "Missing cockpit instrument $item" }
+}
+if (-not $files.ContainsKey('media\cockpit.png')) { throw 'Missing cockpit frame' }
 foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','departure_card.png')) {
     if (-not $files.ContainsKey("media\menu\m01\$item")) { throw "Missing briefing asset: $item" }
 }
@@ -116,7 +120,7 @@ foreach ($rel in $files.Keys) {
     if ($CheckOnly) {
         $item = Get-Item -LiteralPath $dest
         $bytes += $item.Length
-        if (($rel -like '*.lua' -or $rel -like 'media\radio\*' -or $rel -like 'media\weapons\*' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\*.mp3' -or $rel -like 'media\menu\m01\*') -and
+        if (($rel -like '*.lua' -or $rel -eq 'media\cockpit.png' -or $rel -like 'media\f16\pit_*.png' -or $rel -like 'media\radio\*' -or $rel -like 'media\weapons\*' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\*.mp3' -or $rel -like 'media\menu\m01\*') -and
             (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) { throw "Different release file $rel" }
         continue
     }

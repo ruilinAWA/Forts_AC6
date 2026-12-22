@@ -25,7 +25,10 @@ end
 local function shown(name)
     local n=0
     for _,o in pairs(controls) do
-        if o.show and o.file=='./media/hud_w_'..name..'.png' then n=n+1 end
+        if name=="target" then
+            if o.show and o.file=="./media/solid.png" and o.color[1]==0 and o.color[2]==255
+                and o.color[3]==0 and o.size.x>o.size.y then n=n+.5 end
+        elseif o.show and o.file=='./media/hud_w_'..name..'.png' then n=n+1 end
     end
     return n
 end
@@ -42,7 +45,7 @@ assert(shown("lock")==1 and shown("special")==0 and s.selected==s.targets[1])
 local start=pilot.x
 OnKey("X",true) OnKey("X",true) run(2)
 assert(pilot.x>start and pilot.x-start<9 and s==pilot.weapons)
-assert(s.selected==s.targets[3] and #s.salvo==0 and active("hud_w_target"))
+assert(s.selected==s.targets[3] and #s.salvo==0 and shown("target")>0)
 run(16) OnKey("X",false)
 assert(s.selected==s.targets[3])
 tap("x") run(16)
@@ -131,7 +134,7 @@ s=fresh()
 tap("mouse left")
 OnKey("left mouse",true)
 run(98)
-assert(s.gunAmmo==786 and count(s,0)==8 and pilot.score==score+200)
+assert(s.gunAmmo==786 and count(s,0)==12 and pilot.score==score+200)
 assert(AC6Finale.results(s).types[0]==1)
 assert(s.racks[1].ammo==99 and s.racks[2].ammo==40)
 OnKey("left mouse",false)
@@ -260,7 +263,7 @@ for mode=1,2 do
         assert(dot>=math.cos(ramp*math.min(rate,lateral/a.speed)/120)-1e-9)
         assert(math.abs(a.fx^2+a.fy^2+a.fz^2-1)<1e-8)
     end
-    assert(a.speed==a.top)
+    assert(a.top==1500 and a.speed>1100 and a.speed<a.top)
 end
 print("Weapon HUD, input, cooldowns, bounds, obstacles, impacts and scoring passed. Peak shots",peak)
 """)

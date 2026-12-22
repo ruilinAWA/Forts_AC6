@@ -657,7 +657,7 @@ for i=1,n do
     local cam=AC6Camera.view(p,mode)
     AC6Islands.draw(cam,false)
     local sceneCount=d.count()
-    if mode==1 then d.jet(p,cam) elseif mode==2 then d.cockpit() end
+    if mode==1 then d.jet(p,cam) elseif mode==2 then d.cockpit(p,cam) end
     AC6Camera.hud(p,cam,mode)
     local used=d.finish()
     assert(active(mode==1 and "hud_simple" or "hud_full"))
@@ -684,8 +684,8 @@ for i=1,n do
         used=used-(jetStart-sceneCount)
     elseif mode==2 then
         local glass=active('cockpit')
-        assert(glass.show and glass.pos.x==0 and glass.pos.y==0)
-        assert(glass.size.x==d.w and glass.size.y==d.h)
+        assert(glass.show and math.abs(glass.pos.x+glass.size.x*.5-d.cx)<=1)
+        assert(glass.pos.y+glass.size.y>d.h and math.abs(glass.size.x-1.5*glass.size.y)<2)
     else assert(not active("cockpit")) end
     sum=sum+used
     peak=math.max(used,peak)

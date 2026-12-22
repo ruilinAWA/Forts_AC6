@@ -31,6 +31,7 @@ for j=0,9 do digits[j]=tex("digit"..j) end
 local white=Colour(255,255,255,255)
 local green=Colour(106,255,159,255)
 local blue=Colour(89,192,255,255)
+local blueMissile=Colour(39,141,255,255)
 local blinkOff=Colour(255,255,255,0)
 local enemy=Colour(47,240,89,255)
 local function draw(id,x,y,w,h,c)
@@ -43,7 +44,7 @@ local function number(x,y,value,count,k,c)
     end
 end
 
-local function tracked(o,s)
+function R.tracked(o,s)
     return not o.stealthBit or (o.lastSeen and s.tick-o.lastSeen<AC6Weapons.trackTicks)
 end
 -- Only solid, playable limits affect automatic range. The dashed return
@@ -53,13 +54,16 @@ local function borderZoom(p)
     if d<=wideRange then return d<=mediumRange and 2 or 3,d end
 end
 -- The receiver still has three urgency levels. The map stops at level 2.
+function R.inbound(p,a)
+    return a.player and not a.ally and a.target==(p.client or 0) and a.sortie==p.sortie
+end
 function R.threat(p)
     local s=p.weapons
     if not s then return 3 end
     local forced=borderZoom(p)
     local zoom,tone=3,nil
     for _,a in ipairs(s.airMissiles) do
-        if a.player and not a.ally and a.target==(p.client or 0) and a.sortie==p.sortie then
+        if R.inbound(p,a) then
             local x,z=a.x-p.x,a.z-p.z
             local d2=x*x+z*z
             if d2<=urgentRange^2 then zoom,tone=2,1 break end
@@ -69,7 +73,7 @@ function R.threat(p)
     end
     if not forced and zoom==3 then
         for _,o in ipairs(s.targets) do
-            if o.health>0 and o.kind=="air" and not o.unmarked and tracked(o,s)
+            if o.health>0 and o.kind=="air" and not o.unmarked and R.tracked(o,s)
                 and (o.x-p.x)^2+(o.z-p.z)^2<=mediumRange^2 then
                 zoom=2
                 break
@@ -93,7 +97,7 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
     local ink=ally and blue or red or enemy
     local outline,bar=ally and blue or green,white
     if o.stealthBit then
-        if not tracked(o,s) then return end
+        if not R.tracked(o,s) then return end
         local age=s.tick-o.lastSeen
         if age>0 then
             local a=max(1,round(255*(1-age/AC6Weapons.trackTicks)))
@@ -106,25 +110,23 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
         if red then red=blinkOff end
     end
     local op=s and s.operation
+    local unit=map.small and (o.kind=="base" or o.kind=="ground") and .75*k or k
     local radius=map.side*.5-8*k
     if extent>radius then
         local q=radius/extent
-        draw(1,x+dx*q-4*k,y+dy*q-3*k,8*k,6*k,ink)
+        draw(1,x+dx*q-4*unit,y+dy*q-3*unit,8*unit,6*unit,ink)
         return
     end
     x,y=x+dx,y+dy
     if op and op~=0 and o.role~="wing" and AC6Orders.matches(o,op) then
         draw(ring,x-14*k,y-14*k,28*k,28*k,outline)
     end
-    if ally and o.kind and o.kind~="air" then
-        draw(1,x-6*k,y-6*k,12*k,12*k,blue)
-        return
-    end
-    local vx,vz=o.vx or 0,o.vz or 0
-    local dir=math.atan2(vx*ca-vz*sa,vz*ca+vx*sa)
-    if o.carrier then
-        draw(1,x-6*k,y-6*k,12*k,12*k,ink)
+    if o.kind and o.kind~="air" then
+        draw(1,x-6*unit,y-6*unit,12*unit,12*unit,ink)
+        if ally then return end
     else
+        local vx,vz=o.vx or 0,o.vz or 0
+        local dir=math.atan2(vx*ca-vz*sa,vz*ca+vx*sa)
         draw(jets[round(dir*18/math.pi)%36],x-10*k,y-10*k,20*k,20*k,ink)
     end
     if (o.required and not overviewMode) or selected or o.secondary then
@@ -336,7 +338,7 @@ local function tactical(m)
         end
     end
 end
-local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
+local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
     local s=p.weapons
     local ox,oz,ca,sa=p.x,p.z,1,0
     local heading=math.rad(p.heading or 0)
@@ -354,10 +356,10 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     local scale=extent/span
     local cx,cy=x+side*.5,y-side*.5
     -- Keep a 200 m fringe at every zoom. Charts retain all tracks.
-    local map={cx=cx,cy=cy,ox=ox,oz=oz,ca=ca,sa=sa,scale=scale,side=side,
+    local map={cx=cx,cy=cy,ox=ox,oz=oz,ca=ca,sa=sa,scale=scale,side=side,small=mode==1,
         limit=mode==1 and extent*.5+200*scale or math.huge}
     if mode==2 then
-        tactical(map)
+        if ddi then D.chartTerrain(map,tactical) else tactical(map) end
     else
         draw(alert and D.red[chart] or chart,x,y-side,side,side)
     end
@@ -371,6 +373,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     end
     if s.finale then AC6Debrief.plot(s.finale,cx,cy,ox,oz,ca,sa,scale,side,draw) end
     local marker=k*(mode==1 and 1 or mode==2 and 1.12 or .58)
+    if ddi then marker=max(.17,k*(mode==2 and 1.12 or .94)) end
     for _,o in ipairs(s.friends) do
         -- At map scale one friendly battery or flotilla occupies a dot.
         -- Resolve its members nearby, or if the anchor has been lost.
@@ -392,7 +395,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
             contact(map,mate,marker*1.25,true,false)
             for _,a in ipairs(mate.weapons.shots) do
                 if a.kind~=0 then
-                    missile(map,a,a.fx,a.fz,blue,max(10,14*k))
+                    missile(map,a,a.fx,a.fz,blueMissile,max(ddi and 4 or 12,18*k))
                 end
             end
         end
@@ -401,10 +404,10 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     local px,py=cx+(p.x-ox)*scale,cy-(p.z-oz)*scale
     withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
     local dir=mode==1 and 0 or round(heading*18/math.pi)%36
-    local size=mode==1 and 23*k or 18*k
+    local size=ddi and max(5,24*k) or mode==1 and 23*k or 18*k
     draw(jets[dir],px-size*.5,py-size*.5,size,size,white)
 
-    local sizeMissile=max(10,(mode==3 and 13 or 17)*k)
+    local sizeMissile=max(ddi and 3 or 10,(mode==3 and 13 or 17)*k)
     for _,a in ipairs(s.shots) do
         if a.kind~=0 then
             missile(map,a,a.fx,a.fz,white,sizeMissile)
@@ -414,7 +417,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
         missile(map,a,a.dx,a.dz,enemy,sizeMissile)
     end
     for _,a in ipairs(s.airMissiles) do
-        missile(map,a,a.dx,a.dz,a.ally and blue or enemy,sizeMissile)
+        missile(map,a,a.dx,a.dz,a.ally and blueMissile or enemy,a.ally and sizeMissile*1.18 or sizeMissile)
     end
     local f=s.finale
     if f and f.phase=="nimbus" then
@@ -432,6 +435,26 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
 end
 function R.pause(p,x,y,side)
     plot(p,x,y+side,side/516,3,side,true)
+end
+function R.ddi(p,x,y,side,mode,alert)
+    plot(p,x,y+side,side/516,mode,side,true,alert,nil,nil,true)
+end
+-- Five translucent cells. The whole lit portion changes colour together.
+local function band(r,g,b)
+    return {Colour(r,g,b,142),Colour(r,g,b,191),Colour(r,g,b,226)}
+end
+local charging,ready,reserve,full=band(45,236,92),band(255,239,49),band(25,229,255),band(54,255,113)
+local function supportMeter(x,y,k,value)
+    draw(charge,x,y,290*k,20*k)
+    local color=value>=5 and full or value>=3 and reserve or value>=1 and ready or charging
+    for j=0,4 do
+        local fraction=min(1,value-j)
+        if fraction<=0 then break end
+        local left,width=x+(1+j*58)*k,54*k*fraction
+        draw(1,left,y+2*k,width,16*k,color[1])
+        draw(1,left,y+2*k,width,k,color[3])
+        draw(1,left,y+16*k,width,2*k,color[2])
+    end
 end
 function R.hud(p,alert,zoom,dt)
     local s=p.weapons
@@ -453,13 +476,10 @@ function R.hud(p,alert,zoom,dt)
     elseif call then
         draw((s.signal and request or support)[call.mode],wx,y-146*k,220*k,28*k)
         if not s.signal then
-            draw(1,wx,y-117*k,220*k*(call.expires-s.tick)/AC6Orders.duration,2*k,green)
+            draw(1,wx,y-117*k,220*k*(call.expires-s.tick)/(call.expires-call.started),2*k,green)
         end
     end
-    draw(charge,x+304*k,y+8*k,290*k,20*k)
-    for j=0,s.charge-1 do
-        draw(1,x+(306+j*58)*k,y+11*k,51*k,14*k,green)
-    end
+    supportMeter(x+304*k,y+8*k,k,s.charge)
 
     -- Draw all fixed strips before the variable number of map contacts.
     plot(p,x,y,k,mode,side,false,alert,span,chart)

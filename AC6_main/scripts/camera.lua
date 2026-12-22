@@ -53,8 +53,9 @@ function C.look(keys,dt)
     C.external=true
 end
 function C.view(p,mode)
-    c.chase=mode==1
+    c.chase,c.cockpit=mode==1,mode==2
     if mode~=1 then
+        c.mix=0
         -- Both pilot views share an exact rigid transform. Keep the HUD
         -- pinned even when the pitch ladder rotates through the vertical.
         c.rx,c.ry,c.rz=p.rx,p.ry,p.rz
@@ -171,9 +172,6 @@ local function instruments(p,mode,x,y,orbit)
     local k=min(D.h/1000,D.w/(orbit and 1370 or 1100))
     local offset=orbit and 590 or 365
     if orbit then y=D.h*.025+274*k end
-    if p.fx*p.fx+p.fz*p.fz>.00001 then
-        p.heading=(math.atan2(p.fx,p.fz)*180/math.pi)%360
-    end
     local heading=p.heading or 0
     local top=y-216.5*k
     local right=x+350*k
@@ -216,13 +214,17 @@ local function instruments(p,mode,x,y,orbit)
 end
 -- The short pre-launch tracking timer only triggers CAUTION. Use live
 -- missiles for the red HUD, including overlapping shots in a shared room.
-function C.hud(p,cam,mode)
+function C.hud(p,cam,mode,panel)
     cam.scopeLevel,cam.missileLevel=AC6Radar.threat(p)
     missileThreat=cam.missileLevel~=nil
     alert=missileThreat or AC6Finale.insideWarning(p.weapons and p.weapons.finale,p.x,p.z)
     cam.alert,cam.missileAlert=alert,missileThreat
     if alert then mint,pale,shade=D.warningInk,D.warningInk,redShadow
     else mint,pale,shade=normal,light,shadow end
+    if p.fx*p.fx+p.fz*p.fz>.00001 then
+        p.heading=(math.atan2(p.fx,p.fz)*180/math.pi)%360
+    end
+    if panel then panel(p,cam) end
     local x,y=D.cx,D.cy
     if mode==1 and cam.mix>0 then
         instruments(p,1,x,y,true)

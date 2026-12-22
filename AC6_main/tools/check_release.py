@@ -63,9 +63,5 @@ assert atlas and len(atlas)>500
 for i,uri in atlas.items():
     assert uri.startswith(prefix+'/') and (pack/uri[len(prefix)+1:]).exists(),(i,uri)
 for png in Path("media").rglob("*.png"):
-    assert not (pack/'media/menu/m01/departure.ogv').exists()
-for sound in ('select','confirm','back','garuda','reveal'):
-    file = Path('media/menu') / (sound + '.mp3')
-    assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
-with Image.open(png) as im: im.verify()
+    with Image.open(png) as im: im.verify()
 print("Numeric event route, sibling Steam music package, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")

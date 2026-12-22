@@ -26,7 +26,22 @@ local function gain()
     return S.fxMode==1 and S.fxVolume*.01 or 1
 end
 local channel,key,repeatTrack
-local disabled=false
+-- The Forts music script owns its channels. PauseMusic also handles the
+-- delayed intro and does not silence the AC6 streams on the same client.
+local stockPaused=false
+function music.stock(release)
+    local mute=not release and S.fortsMusic==1
+    if not mute and not stockPaused then return end
+    if ExecuteInScript then
+        local ok,result=pcall(ExecuteInScript,"scripts/music.lua",1,
+            mute and "PauseMusic(0)" or "ResumeMusic(0)")
+        if ok and result~=false then stockPaused=mute return end
+    end
+    -- Older hosts may only expose the original match-level switch.
+    local switch=DisableMusic
+    if not mute then switch=EnableMusic end
+    if switch and pcall(switch) then stockPaused=mute end
+end
 local cue,cueLevel,missionFx
 local function stopMissionFx()
     local id=missionFx
@@ -179,7 +194,6 @@ function music.play(name,loop)
         if ok and found==false then return false end
     end
     stopChannel()
-    if not disabled and DisableMusic then disabled=pcall(DisableMusic) end
     local ok,id
     -- Independent playback avoids the native music bus. Repeat via
     -- OnStreamComplete. Linked playback uses the native music fader.
@@ -202,7 +216,6 @@ local clips={"impact","gameover_1","gameover_2"}
 function music.clip(index)
     music.stop()
     if not StartStream or gain()==0 or not clips[index] then return false end
-    if not disabled and DisableMusic then disabled=pcall(DisableMusic) end
     cueLevel=index==1 and .95 or .8
     local ok,id=pcall(StartStream,path.."/media/"..clips[index]..".mp3",cueLevel*gain())
     if ok and valid(id) then cue=id return true end
@@ -216,6 +229,7 @@ function music.failure()
 end
 
 function music.apply(field)
+    if field=="fortsMusic" then music.stock() return end
     if field=="musicMode" or field=="musicVolume" then
         if not valid(channel) then return end
         if field=="musicVolume" and AdjustStreamVolume then
@@ -267,7 +281,6 @@ function music.pauseBrief(paused)
 end
 function music.startMatch()
     music.stop()
-    disabled=false
     return music.play("01A")
 end
 

@@ -42,7 +42,7 @@ To test the ending, run `skip line`, cross the dashed line and turn back. A jump
 | `skip escape` · `skip line` | Start the withdrawal timer or spawn 600 m east of the exit line |
 | `show mssl` · `show xma4` | Inspect the weapon settings |
 | `mssl ammo 999` · `xma4 ammo 40` | Set the ammunition count |
-| `xma4 lock 45000` · `xma4 range 60000` | Set lock distance and maximum range in HUD feet |
+| `xma4 lock 45000` · `xma4 lifetime 15` | Set lock distance in feet and flight time in seconds |
 | `refill all` · `reset all` | Refill both weapons or restore difficulty defaults |
 | `=s.tick/120` · `lua p.damage=0` | Read elapsed flight time in seconds or repair the aircraft |
 
@@ -60,6 +60,13 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 | X · R | Cycle visible targets · switch radar and map scales |
 | Tab · 1 / 2 | Toggle weapons · select MSSL / XMA4 |
 | Left mouse · right mouse or Space | Fire the cannon · launch the selected missile |
+| Tap ↑ / ↓ | Order the wingman to attack / cover |
+| Hold ↑ / ↓ for 0.6 s | Spend one support segment on allied attack (20 s) / cover (30 s) |
+| ← / → | Cycle sectors or select ALL |
+
+Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,200 ft, up to 22,000 ft.
+
+Player missiles reach 1,500 m/s. MSSL lasts 10 seconds, XMA4 lasts 15 seconds and cannon rounds last 1.5 seconds. Enemy air-to-air missiles reach 1,200 m/s. Enemy frames fade with distance. The F-16 cockpit starts with static instruments. Enable live gauges in Display settings and Forts music in Sound settings.
 
 Each new sortie starts with **MSSL** selected. Radio calls include animated portraits and subtitles. The radar smoothly zooms from level 3 to level 2 as soon as a threat approaches. It zooms back out after two seconds clear. A steady tone warns of an enemy lock. Incoming missiles trigger three pulse rates that get faster as the nearest missile closes. The HUD turns red at any altitude over a Nimbus warning circle.
 

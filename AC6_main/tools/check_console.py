@@ -81,7 +81,7 @@ tap('Insert') run(2) assert(not C.open)
 toggle() assert(C.open and terminal() and AC6Menu.page=='main' and panels==1)
 cmd('mssl ammo 900')
 cmd('xma4 lock 40000')
-cmd('xma4.range=60000')
+cmd('xma4.lifetime=16')
 local priorKills=AC6Menu.stats[3]
 cmd('skip')
 assert(not C.open and AC6Debrief.phase=='film' and AC6Sortie.save)
@@ -89,7 +89,7 @@ tap('enter') run(4)
 local s=pilot.weapons
 assert(s.wave==2 and s.remaining==0 and s.finale.phase=='nimbus' and pilot.score==0)
 assert(not s.summary and s.charge==0 and AC6Menu.stats[3]==priorKills)
-assert(s.racks[1].ammo==900 and s.racks[2].profile.lock==40000 and s.racks[2].profile.range==60000)
+assert(s.racks[1].ammo==900 and s.racks[2].profile.lock==40000 and s.racks[2].profile.lifetime==16*120)
 local cp=AC6Sortie.save
 assert(cp.pilot.weapons.finale.phase=='hold')
 local tick=s.tick
@@ -113,7 +113,9 @@ cmd('xma4 locktime 0')
 cmd('xma4 reload 0')
 cmd('xma4 interval 0')
 cmd('xma4 accel 1500')
-cmd('xma4 speed 2200')
+typein('xma4 speed 1501') tap('enter') run(2)
+assert(last():find('! ') and s.racks[2].profile.speed==1500)
+cmd('xma4 speed 1400')
 cmd('xma4 ignite 0')
 cmd('xma4 ramp 0')
 cmd('xma4 full 0')
@@ -122,7 +124,7 @@ cmd('xma4 lateral 900')
 cmd('xma4 radius 20')
 cmd('xma4 unlimited 1')
 cmd('mssl lockrange 50000')
-cmd('mssl range 1000')
+cmd('mssl lifetime 2.5')
 cmd('mssl locktime 0')
 cmd('show mssl')
 typein('mssl ammo -1') tap('enter') run(2)
@@ -164,7 +166,7 @@ toggle()
 AC6Draw.sprite=draw
 run(3)
 assert(not C.open and dismissed==1 and not terminal() and s.tick>before)
--- Exercise actual acquisition, range and launch, not just displayed values.
+-- Exercise actual acquisition, lifetime and launch, not just displayed values.
 local sky={shot=function() return 1 end}
 local advance=W.advanceMission
 W.advanceMission=function() end
@@ -176,26 +178,26 @@ for i=1,4 do
 end
 old(pilot,{launch=1},sky)
 local a=s.shots[1]
-assert(a.target and math.abs(a.range-304.8)<.01)
+assert(a.target and a.lifetime==300)
 local saved=a.profile
-toggle() cmd('mssl range 50000')
-assert(a.profile==saved and a.profile.range==1000 and s.racks[1].profile.range==50000)
+toggle() cmd('mssl lifetime 11')
+assert(a.profile==saved and a.profile.lifetime==300 and s.racks[1].profile.lifetime==1320)
 toggle()
 s.mode=2
 old(pilot,{launch=2},sky)
 assert(#s.shots==5 and #s.queue==0 and s.racks[2].ammo==4 and s.loaded[3] and s.loaded[6])
-assert(s.shots[3].target and s.shots[3].top==2200 and s.shots[3].lit)
+assert(s.shots[3].target and s.shots[3].top==1400 and s.shots[3].lit)
 old(pilot,{},sky) assert(s.shots[3].authority==1)
 W.advanceMission=advance
 toggle()
 cmd('xma4 ammo 0') assert(not s.loaded[3] and s.racks[2].profile.unlimited==0)
 cmd('xma4 capacity 123') cmd('refill xma4') assert(s.racks[2].ammo==123)
-cmd('reset all') assert(s.racks[2].profile.range==22000 and s.racks[2].ammo==40)
+cmd('reset all') assert(s.racks[2].profile.lifetime==1800 and s.racks[2].ammo==40)
 cmd('skip strigon') run(4)
 assert(pilot.weapons.interceptor=='strigon' and AC6Sortie.save==cp)
 toggle() cmd('skip escape') run(4)
 assert(pilot.weapons.finale.phase=='escape' and pilot.remainingTicks>35980)
-assert(#pilot.weapons.targets==37+8+8 and AC6Sortie.save==cp)
+assert(#pilot.weapons.targets==43+8+8 and AC6Sortie.save==cp)
 tap('enter') run(2) tap('down') tap('enter') run(3)
 assert(pilot.weapons.finale.phase=='hold' and pilot.weapons.racks[1].ammo==900)
 toggle() cmd('skip nimbus') run(4)

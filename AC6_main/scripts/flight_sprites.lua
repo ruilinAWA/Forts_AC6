@@ -30,6 +30,7 @@ function AC6FlightSprites(emit)
     series("bar",60)
     series("dash",60)
     for _,file in ipairs({"nose","vee","pole","flame","hud_alert_warning","hud_stall",
+        "hud_w_windhover","hud_w_assigned","hud_w_ground","hud_w_ground_lock","hud_w_blocked",
         "hud_w_caution","hud_w_garuda2","hud_w_wingman","hud_w_blast","hud_r_overview",
         "hud_r_range","hud_r_charge","hud_r_standby","hud_r_attack","hud_r_cover",
         "hud_r_all_attack","hud_r_all_cover","hud_r_ask_attack","hud_r_ask_cover","hud_r_no_support"}) do
@@ -70,6 +71,11 @@ function AC6FlightSprites(emit)
     add("hud_w_spark")
     add("hud_w_exhaust")
     add("bay/smoke")
+    add("cockpit")
+    series("f16/pit_",10)
+    for _,name in ipairs({"panel","static","disc","index","search","track","missile"}) do
+        add("f16/pit_"..name)
+    end
     add("f16/body")
     series("f16/store",6,1)
     for _,part in ipairs({"flapl","flapr","rudder","stabl","stabr","brake"}) do

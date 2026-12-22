@@ -22,16 +22,16 @@ function AC6CreateConsole()
         C.dirty=true
     end
     local fields={
-        "ammo","capacity","unlimited","reload","lock","range","angle","locktime","damage","radius",
+        "ammo","capacity","unlimited","reload","lock","lifetime","angle","locktime","damage","radius",
         "speed","accel","boost","multiplier","thrust","turn","lateral","lead","ignite","drop",
         "ramp","full","salvo","interval"
     }
-    local seconds={reload=true,locktime=true,thrust=true,ignite=true,ramp=true,full=true,interval=true}
+    local seconds={lifetime=true,reload=true,locktime=true,thrust=true,ignite=true,ramp=true,full=true,interval=true}
     local integer={ammo=true,capacity=true,unlimited=true,salvo=true}
-    local low={capacity=1,range=1,multiplier=.01,radius=.01,salvo=1}
-    local high={ammo=9999,capacity=9999,unlimited=1,range=500000,lock=500000,angle=360,
+    local low={capacity=1,lifetime=1/120,multiplier=.01,radius=.01,salvo=1}
+    local high={ammo=9999,capacity=9999,unlimited=1,speed=W.playerTop,lock=500000,angle=360,
         turn=120,multiplier=100,radius=10000,lead=60,damage=100000}
-    local aliases={count="ammo",amount="ammo",lockrange="lock",lockdistance="lock",distance="lock",
+    local aliases={life="lifetime",ttl="lifetime",count="ammo",amount="ammo",lockrange="lock",lockdistance="lock",distance="lock",
         lockangle="angle",cooldown="reload",maxspeed="speed",acceleration="accel",infinite="unlimited",
         maxlocks="salvo",salvointerval="interval",ignition="ignite",turnrate="turn"}
     local function alias(k)
@@ -235,7 +235,7 @@ function AC6CreateConsole()
         local cmd=line:lower()
         if cmd=="help" or cmd=="?" then
             output("skip tgt | film | nimbus | strigon | escape | line")
-            output("mssl ammo 999    xma4 lock 45000    xma4 range 60000")
+            output("mssl ammo 999    xma4 lock 45000    xma4 lifetime 15")
             output("show mssl / show xma4    refill all    reset mssl / reset all")
             output("Lua: mssl.damage=8    p.damage=0    =s.tick/120")
             output("Distances: HUD ft    Times: s    Speed: m/s    Angle: deg")
@@ -329,8 +329,8 @@ function AC6CreateConsole()
         end
         row(1,"AC6   /   SANDBOX   /   LUA      "..(staging and "NEXT SORTIE" or "PAUSED").."      Enter  Run      Esc  Close")
         for i,r in ipairs(p.weapons.racks) do
-            row(i+1,string.format("%s    AMMO %s    LOCK %g ft    RANGE %g ft    DMG %g",
-                names[i],r.profile.unlimited==1 and "INF" or tostring(r.ammo),r.profile.lock,r.profile.range,r.profile.damage))
+            row(i+1,string.format("%s    AMMO %s    LOCK %g ft    LIFE %g s    DMG %g",
+                names[i],r.profile.unlimited==1 and "INF" or tostring(r.ammo),r.profile.lock,r.profile.lifetime/120,r.profile.damage))
         end
         row(4,"skip film   /   skip nimbus   /   skip strigon   /   skip escape   /   help")
         for i=1,10 do row(4+i,lines[#lines-10+i] or "") end
