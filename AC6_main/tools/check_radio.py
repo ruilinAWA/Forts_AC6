@@ -29,6 +29,7 @@ for _,delta in ipairs({-1,0,1}) do
     local p={score=0}
     B.reset(p) W.reset(p) R.start()
     local s=p.weapons
+    local initial=#s.targets
     s.tick=limit+delta
     clear(p)
     if delta<=0 then
@@ -37,10 +38,10 @@ for _,delta in ipairs({-1,0,1}) do
         clear(p)
         assert(s.wave==2 and s.remaining==4 and not R.final(s))
         clear(p)
-        assert(s.objectives==20 and p.score==4000)
+        assert(s.objectives==23 and p.score==4600)
     else
-        assert(s.wave==0 and #s.targets==36 and s.objectives==12)
-        assert(p.score==2400 and F.results(s).own==12)
+        assert(s.wave==0 and #s.targets==initial and s.objectives==15)
+        assert(p.score==3000 and F.results(s).own==15)
     end
     F.step(s,p) R.advance(p,1)
     assert(R.final(s) and s.finale.phase=="hold" and R.save)
@@ -57,7 +58,7 @@ for _,delta in ipairs({-1,0,1}) do
     D.begin() AC6Radio.hud(p,{}) D.finish()
     assert(active("radio/zh_strigon1"))
     F.step(s,p)
-    assert(s.interceptor=="strigon" and #s.targets==(delta<=0 and 52 or 44))
+    assert(s.interceptor=="strigon" and #s.targets==initial+(delta<=0 and 8 or 0)+8)
 end
 function GetGameMode() return 'Multiplayer' end
 function GetLocalClientIndex() return 0 end
@@ -67,6 +68,7 @@ for _,delta in ipairs({0,1}) do
     for i=0,1 do AC6FlightInput(i,1,0,1,0,0,0) end
     local room=data.ac6Flight
     local world=room.world
+    local initial=#world.targets
     world.tick=limit+delta
     clear(room.pilots[1],room)
     if delta==0 then
@@ -76,7 +78,7 @@ for _,delta in ipairs({0,1}) do
         assert(world.wave==2 and not room.checkpoint)
         clear(room.pilots[1],room)
     else
-        assert(#world.targets==36 and room.score==2400 and world.wave==0)
+        assert(#world.targets==initial and room.score==3000 and world.wave==0)
     end
     F.step(world,room.pilots[0],room)
     for i=0,1 do assert(room.checkpoint[i] and R.final(room.pilots[i].weapons)) end

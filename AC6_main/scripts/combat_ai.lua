@@ -165,10 +165,9 @@ local function choose(o,list,wing)
     end
     o.focus=best
 end
-local function defend(o,t,tick)
+local function defend(o,t,tick,finale)
     local dx,dz=o.homeX-o.x,o.homeZ-o.z
-    local b=AC6Region.bounds
-    local edge=o.z>b.north-1400 or o.x>b.east-1400 or o.x<b.west+1400 or o.z<b.south+1400
+    local edge=AC6Region.clearance(o.x,o.z,finale)<1400
     if edge or dx*dx+dz*dz>9000^2 then o.regroup=tick+720 end
     if o.regroup and o.regroup>tick then
         o.tactic="return"
@@ -364,7 +363,7 @@ local function update(o,s,p,scene,ally,room)
     end
     local t=list[o.focus]
     if t and t.health<=0 then t=nil end
-    defend(o,t,s.tick)
+    defend(o,t,s.tick,s.finale)
     if t then fire(o,t,s,scene,ally,false) end
 end
 
@@ -450,10 +449,11 @@ end
 -- After the merge each fighter chooses and pursues its own opponent.
 local function enterCombat(o,s,p)
     if o.unmarked or (s.tick+o.id)%24~=0 then return end
-    local near=p and separation(o,p)<4600^2
+    -- Detached patrols hold their own sectors until a close encounter.
+    local near=p and separation(o,p)<(o.patrol and 2500^2 or 4600^2)
     if not near then
         for _,t in ipairs(s.friends) do
-            if t.role=="guard" and t.health>0 and separation(o,t)<5500^2 then near=true break end
+            if t.role=="guard" and t.health>0 and separation(o,t)<(o.patrol and 2600^2 or 5500^2) then near=true break end
         end
     end
     if near then
@@ -476,10 +476,10 @@ function A.step(s,scene,solo,room)
     if p and s.tick%120==0 then assign(s,p) end
     for _,o in ipairs(s.targets) do
         if o.health>0 then
-            if o.member and not o.role then enterCombat(o,s,p) end
+            if o.member and not o.role and not o.unmarked then enterCombat(o,s,p) end
             if o.role=="guard" then update(o,s,p,scene,false,room)
             else
-                AC6Mission.move(o,s.tick)
+                AC6Mission.move(o,s.tick,s)
                 if o.base and not (s.finale and s.finale.phase=="egress") then AC6Mission.attack(o,s,scene) end
             end
         end
@@ -494,11 +494,13 @@ function A.step(s,scene,solo,room)
                 if o.directive then o.search,o.focus,o.directive=nil,nil,nil end
                 update(o,s,p,scene,true)
             elseif o.role=="wing" then orient(o)
-            else AC6Mission.move(o,s.tick) end
+            else AC6Mission.move(o,s.tick,s) end
         end
     end
+    -- An inactive solo pilot still owns the score for allied hits.
+    -- advance() separately checks active() for missiles aimed at the pilot.
     for i=#s.airMissiles,1,-1 do
-        if advance(s.airMissiles[i],s,p,room,scene) then table.remove(s.airMissiles,i) end
+        if advance(s.airMissiles[i],s,p or solo,room,scene) then table.remove(s.airMissiles,i) end
     end
 end
 AC6CombatAI=A

@@ -36,7 +36,7 @@ def client(i,team,rate):
    local w=r.world
    local out={w.tick,w.wave,w.remaining,r.score,#w.targets,#w.enemyMissiles,#w.airMissiles,w.charge,
        w.support and w.support.mode or "-",w.signal and w.signal.mode or "-"}
-   assert(not w.wingman and #w.friends==((w.finale and w.finale.exitLeft) and 12 or 28))
+   assert(not w.wingman and #w.friends==((w.finale and w.finale.exitLeft) and 8 or 136))
    local function add(n) out[#out+1]=string.format("%.12g",n) end
    for i=0,31 do
      local p=r.pilots[i]
@@ -60,7 +60,7 @@ def client(i,team,rate):
    if w.finale then
      local f=w.finale
      add(f.time) add(f.round or 0) add(f.burstTick or 0)
-     add(f.westLimit or 0) add(f.exitLeft or 0) add(f.endTick or 0)
+     add(f.westLimit or 0) add(f.northLimit or 0) add(f.returnX or 0) add(f.exitLeft or 0) add(f.endTick or 0)
      for _,zone in ipairs(f.zones) do
        for _,a in ipairs(zone.shots) do
          add(a.seed) add(a.at) add(a.x) add(a.y) add(a.z)
@@ -281,18 +281,19 @@ assert(r.pilots[0].weapons.targets[n].lastSeen)
 assert(not r.pilots[1].weapons.targets[n].lastSeen)
 """)
 assert r.world.finale.phase=="escape" and r.pilots[1].remainingTicks==r.pilots[0].remainingTicks
-all_lua("data.ac6Flight.world.finale.left=AC6Finale.escapeTicks-AC6Finale.lineTicks")
+assert r.world.finale.westLimit==G[0].AC6Region.bounds.west-4800
+assert r.world.finale.returnX==G[0].AC6Region.bounds.west-500
+assert r.world.finale.northLimit==G[0].AC6Region.bounds.north+4800
 step(432)
-assert r.world.finale.lineReady
 all_lua("data.ac6Flight.pilots[0].x=AC6Finale.west-5 data.ac6Flight.pilots[1].damage=23")
 step(433)
 assert all(not g.AC6Debrief.phase and g.data.ac6Flight.world.finale.phase=="egress" for g in G)
 all_lua("""
 local r=data.ac6Flight
-assert(#r.world.targets==0 and #r.world.airMissiles==0 and #r.world.friends==12)
+assert(#r.world.targets==0 and #r.world.airMissiles==0 and #r.world.friends==8)
 for i,p in pairs(r.pilots) do
     assert(#p.weapons.targets==0 and #p.weapons.salvo==0 and not p.weapons.selected)
-    assert(#p.weapons.friends==12)
+    assert(#p.weapons.friends==8)
     for j,o in ipairs(p.weapons.friends) do
         assert(o.id==j and o.kind=='air' and o.model==r.world.friends[j].model)
     end

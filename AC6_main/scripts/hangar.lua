@@ -389,7 +389,7 @@ local function backdrop(w)
     H.box(w and "hangar_f16/"..w.code or "hangar_f16/aircraft",0,0,1920,1080)
     return true
 end
-function H.standby(box,plane,slot,wing,wingSlot)
+function H.standby(box,plane,slot,wing,wingSlot,departing)
     H.box=box
     box(wing and "hangar_f16/formation" or "hangar_f16/solo",0,0,1920,1080)
     art("shade",0,0,1920,1080)
@@ -400,6 +400,11 @@ function H.standby(box,plane,slot,wing,wingSlot)
     end
     loadout(plane,slot,198)
     if wing then loadout(wing,wingSlot,370) end
+    label(departing and "deploy_order" or "deploy_question",150,822,1548,60)
+    if not departing then
+        label("deploy_buttons",0,937,1920,143)
+        box("ui/"..AC6Settings.locale.."/buttons",1270,976,530,60)
+    end
     H.box=nil
 end
 function H.draw(box,dt,stats)

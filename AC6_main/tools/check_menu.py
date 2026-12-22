@@ -8,7 +8,14 @@ exec(base)
 lua.execute("""
 local M,C=AC6Menu,AC6Crash
 local current,id,impactAt=nil,0,nil
+local ui,events=nil,{}
 function StartStream(file,gain)
+    local name=file:match("/media/menu/(%a+)%.mp3$")
+    if name then
+        events[#events+1]={name=name,gain=gain,overlap=ui~=nil}
+        ui=10000+#events
+        return ui
+    end
     if file:find("/m01/line") then return 9000 end
     if file=='./media/impact.mp3' then
         assert(not current and not impactAt)
@@ -19,7 +26,8 @@ function StartStream(file,gain)
     current=file id=id+1 return id
 end
 function StopStream(n)
-    if n==9001 then impactAt=nil OnStreamComplete(n,false)
+    if n==ui then ui=nil OnStreamComplete(n,false)
+    elseif n==9001 then impactAt=nil OnStreamComplete(n,false)
     elseif n==id then current=nil OnStreamComplete(n,false) end
 end
 function Log(s) if not s:find('playing') and not s:find('loaded') and not s:find('draw=') then error(s) end end
@@ -38,9 +46,11 @@ local function inactive(row)
 end
 inactive(5) inactive(6)
 assert(not active("menu/ui/zh/main5") and not active("menu/ui/zh/main6"))
-tap('up') assert(M.row==4)
-tap('enter') assert(M.page=='stats')
-tap('b','down') assert(M.page=='main' and M.row==1)
+assert(#events==0)
+tap('up') assert(M.row==4 and events[1].name=='select')
+tap('enter') assert(M.page=='stats' and events[2].name=='confirm')
+tap('b') assert(events[3].name=='back')
+tap('down') assert(M.page=='main' and M.row==1)
 tap('enter') inactive(3)
 tap('enter','up','up')
 assert(M.page=='difficulty' and not M.free and M.row==5)
@@ -127,7 +137,17 @@ tap('down') assert(M.row==5)
 tap('s') assert(M.row==1)
 tap('w','enter','enter')
 assert(M.standby and M.wingPlane==5 and active('menu/hangar_ui/shortSAAM'))
-tap('enter') run(90)
+local hangarTrack=id
+tap('enter') run(82)
+assert(events[#events].name=="garuda" and ui and current:find('music/31.mp3') and id==hangarTrack)
+assert(M.page=="departure" and not pilot and active("menu/hangar_f16/formation"))
+assert(active("menu/hangar_ui/zh/standby") and not active("menu/hangar_ui/zh/deploy_buttons"))
+tap("space","b","enter","mouse left") run(220)
+assert(M.page=="departure" and not pilot and active("menu/m01/departure_card"))
+assert(active("menu/m01/zh/sortie_practice") and active("menu/m01/zh/sortie_level6"))
+assert(events[#events].name=="reveal" and not current)
+tap("enter") run(3)
+assert(events[#events].name=="confirm" and current:find("music/1.mp3"))
 assert(not M.page and #pilot.weapons.targets==0 and pilot.remainingTicks<216000)
 local wing=pilot.weapons.friends[pilot.weapons.wingman]
 assert(wing and wing.model=='f18' and wing.specialWeapon=='SAAM')
@@ -200,7 +220,9 @@ click(1550,713) assert(M.page=='wingplane' and H.index==1 and not active('menu/h
 click(1580,226) assert(M.page=='wingloadout' and active('menu/hangar_ui/zh/wing'))
 click(318,450) assert(not M.standby and image('XMA4') and not H.notice)
 click(193,450) assert(M.standby and image('formation') and not active('menu/ui/zh/confirm'))
-click(1600,1008) assert(not M.standby and M.page=='wingloadout' and image('XMA4'))
+assert(active("menu/hangar_ui/zh/deploy_question") and active("menu/ui/zh/buttons"))
+tap("mouse right") assert(not M.standby and M.page=='wingloadout' and image('XMA4'))
+assert(events[#events].name=="back")
 tap('b') assert(M.page=='wingplane')
 tap('backspace') assert(M.page=='loadout' and image('XMA4') and song==id)
 tap('b','b') assert(M.page=='prep' and current:find('music/41.mp3'))
@@ -210,7 +232,22 @@ click(1280,1005) assert(M.page=='wingplane' and current:find('music/31.mp3'))
 tap('enter','enter')
 assert(M.standby and image('formation') and current:find('music/31.mp3'))
 tap('down','tab') assert(M.standby and H.slot==1)
-click(1450,1005) run(12)
+assert(active("menu/hangar_ui/zh/deploy_question"))
+hangarTrack=id
+click(1600,1005) run(12)
+assert(current:find('music/31.mp3') and id==hangarTrack)
+assert(active("menu/hangar_ui/zh/deploy_order") and not active("menu/hangar_ui/zh/deploy_question"))
+assert(events[#events].name=="garuda" and ui)
+local launches=0
+for _,event in ipairs(events) do
+    assert(not event.overlap and event.gain>0 and event.gain<=1)
+    if event.name=="garuda" then launches=launches+1 end
+end
+assert(launches==2 and M.page=="departure")
+run(310)
+assert(AC6Departure.ready and M.page=="departure" and not current)
+click(1660,1005) run(12)
+print("Keyboard and mouse cues, isolated UI audio and two confirmed sorties passed")
 assert(not M.page and pilot.weapons.mode==1 and pilot.weapons.racks[2].ammo==40)
 assert(current:find('music/1.mp3'))
 assert(pilot.weapons.friends[pilot.weapons.wingman].model=='f16')
@@ -245,6 +282,7 @@ GetMousePos=nil
 assert(AC6Sortie.saved.restart)
 tap('enter') assert(M.page=='brief' and M.free)
 tap('space','enter','enter','enter','enter','enter','enter')
+run(310) tap('enter')
 assert(not M.page and not AC6Sortie.saved and pilot.damage==0 and pilot.weapons.mode==1)
 OnExit() assert(not locked and not current and not next(controls))
 for k,c in pairs(controls) do assert(false,k) end

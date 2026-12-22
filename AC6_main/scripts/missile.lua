@@ -26,6 +26,9 @@ for _,f in ipairs(M.faces) do
 end
 local white=Colour(255,255,255,255)
 local metal=Colour(194,209,222,255)
+local shade=Colour(124,143,156,255)
+local fin=Colour(78,96,111,255)
+local nozzle=Colour(55,61,69,255)
 local fire=Colour(255,182,82,249)
 local puff=D.texture("hud_w_exhaust")
 local trails={}
@@ -70,13 +73,65 @@ local function project(p,c,x,y,z)
     end
     return u,v,k
 end
-local function body(p,c,a)
+-- At chase distance the casing spans only 2-10 pixels. Project its two
+-- end sections and nose, plus four actual fin tips in the launch frame.
+-- Reconstruct the silhouette instead of submitting hidden cylinder faces.
+local function slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
+    local fx,fy,fz=a.fx,a.fy,a.fz
+    local bx,by,bz=a.x+fx*1.04,a.y+fy*1.04,a.z+fz*1.04
+    local u,v,k=project(p,c,bx,by,bz)
+    if not u then return end
+    local dx,dy=u-x,v-y
+    local length=sqrt(dx*dx+dy*dy)
+    local r=max(.65,s*.078)
+    if r>=1 then
+        -- The projected fins also rotate when the missile flies along
+        -- the line of sight, where a screen-space roll is undefined.
+        local tx,ty,tz=a.x-fx*1.42,a.y-fy*1.42,a.z-fz*1.42
+        local j,l=project(p,c,a.x-fx*.88,a.y-fy*.88,a.z-fz*.88)
+        if j then
+            for sign=-1,1,2 do
+                local ax,ay,az=(rx+sign*ux)*.174,(ry+sign*uy)*.174,(rz+sign*uz)*.174
+                for side=-1,1,2 do
+                    local h,g=project(p,c,tx+side*ax,ty+side*ay,tz+side*az)
+                    if h then
+                        local sx,sy=h-x,g-y
+                        local scale=1.1*r/max(1,sqrt(sx*sx+sy*sy))
+                        D.tri(round(x+sy*scale),round(y-sx*scale),round(h),round(g),
+                              round(j-sy*scale),round(l+sx*scale),-61,fin)
+                    end
+                end
+            end
+        end
+    end
+    if length>.5 then
+        local nx,ny=-dy/length,dx/length
+        local t=max(.6,k*.082)
+        local x0,y0,x1,y1=round(x+nx*r),round(y+ny*r),round(x-nx*r),round(y-ny*r)
+        local u0,v0,u1,v1=round(u+nx*t),round(v+ny*t),round(u-nx*t),round(v-ny*t)
+        D.tri(x0,y0,x1,y1,u1,v1,-61,shade)
+        D.tri(x0,y0,u1,v1,u0,v0,-61,metal)
+        local h,g=project(p,c,bx+.47*fx,by+.47*fy,bz+.47*fz)
+        if h then D.tri(u0,v0,u1,v1,round(h),round(g),-61,white) end
+    end
+    if not a.lit or length<r then
+        local rear=s>=k
+        local radius=rear and r or max(.6,.082*k)
+        D.sprite(1,round((rear and x or u)-radius),round((rear and y or v)-radius),
+                 round(2*radius),round(2*radius),-61,rear and nozzle or metal)
+    end
+end
+local function body(p,c,a,x,y,s,k)
     local fx,fy,fz=a.fx,a.fy,a.fz
     local rx,ry,rz=a.uy*fz-a.uz*fy,a.uz*fx-a.ux*fz,a.ux*fy-a.uy*fx
     local len=sqrt(rx*rx+ry*ry+rz*rz)
     if len<.001 then rx,ry,rz=a.rx,a.ry,a.rz
     else rx,ry,rz=rx/len,ry/len,rz/len end
     local ux,uy,uz=fy*rz-fz*ry,fz*rx-fx*rz,fx*ry-fy*rx
+    if max(k,s)<80 then
+        slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
+        return
+    end
     for _,v in ipairs(vertices) do
         local u,w=project(p,c,a.x+rx*v.x+ux*v.y+fx*v.z,
             a.y+ry*v.x+uy*v.y+fy*v.z,a.z+rz*v.x+uz*v.y+fz*v.z)
@@ -103,7 +158,9 @@ local function streak(rays,x,y,u,v,color)
     end
 end
 local function trail(p,c,a,x,y,k,budget)
-    local stride=k<.5 and 4 or k<2 and 2 or 1
+    -- Retain the actual swept path. Combine nearby samples on the same
+    -- track, keeping the near end attached to the nozzle even in a turn.
+    local stride=k<2 and 4 or k<12 and 3 or 2
     for i=1,min(length,a.samples),stride do
         if budget<=0 then break end
         local t=a.trail[(a.samples-i)%length+1]
@@ -119,7 +176,7 @@ local function trail(p,c,a,x,y,k,budget)
                 local t=(j-.5)/n
                 stamp(id,x+dx*t,y+dy*t,min(190,width*1.28/n),fade[i])
             end
-            if width<28 and s>1.2 then
+            if width<28 and s>1.2 and (i==1 or width>9) then
                 stamp(puff,u,v,min(16,(.62+i*.16)*s),fade[i])
             end
             budget=budget-n
@@ -138,7 +195,7 @@ function R.draw(p,c,shots,rays,spark,budget)
                 local u,v,s=project(p,c,a.x-a.fx*1.47,a.y-a.fy*1.47,a.z-a.fz*1.47)
                 if u then
                     if a.lit and budget>0 then budget=trail(p,c,a,u,v,s,budget) end
-                    if k>=11 then body(p,c,a)
+                    if k>=11 then body(p,c,a,u,v,s,k)
                     elseif k>=1 then
                         local l,m=project(p,c,a.x+a.fx*1.5,a.y+a.fy*1.5,a.z+a.fz*1.5)
                         if l then streak(rays,u,v,l,m,metal) end

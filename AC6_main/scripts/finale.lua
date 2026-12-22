@@ -1,6 +1,7 @@
 -- Mission 01 after the last required target. All times below are 120 Hz
 -- world ticks. The cutscene is a separate clock, never part of flight time.
-local F={west=AC6Region.bounds.west,extension=2400,lineTicks=180,exitTicks=1800,
+local bounds=AC6Region.bounds
+local F={west=bounds.west-500,extension=4800,exitTicks=1800,
     filmTicks=6656,escapeTicks=36000,strigonTick=60*120}
 local max,min,floor=math.max,math.min,math.floor
 -- Retain totals only. Checkpoint copies need no camera samples or event history.
@@ -239,12 +240,10 @@ function F.step(s,p,room)
         end
     elseif f.phase=="escape" then f.left=f.left-1 end
     if f.phase=="escape" then
-        -- Move the actual western perimeter before revealing the old edge as
-        -- the return line. The HUD reads this same per-sortie world coordinate.
-        local u=min(1,(F.escapeTicks-f.left)/F.lineTicks)
-        f.westLimit=F.west-F.extension*u*u*(3-2*u)
-        f.lineReady=u>=1
-        if f.lineReady and p.x<=F.west and AC6Region.inside(p.x,p.z,f) and p.damage<100 then
+        -- The crossing line and both collision limits change on the same tick.
+        f.westLimit,f.northLimit=bounds.west-F.extension,bounds.north+F.extension
+        f.returnX=F.west
+        if p.x<=f.returnX and AC6Region.inside(p.x,p.z,f) and p.damage<100 then
             f.phase,f.exitLeft="egress",F.exitTicks
             -- Despawn, never damage. No extra kills, score or support charge.
             s.targets,s.airMissiles,s.enemyMissiles={},{},{}

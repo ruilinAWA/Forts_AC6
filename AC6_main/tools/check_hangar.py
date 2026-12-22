@@ -11,7 +11,7 @@ H,M,S=AC6Hangar,AC6Menu,AC6Settings
 function Log(s) if not s:find('playing') and not s:find('loaded') and not s:find('draw=') then error(s) end end
 local id=0
 function StartStream(file,volume)
-    if file:find('/m01/') then return 9000 end
+    if file:find('/media/menu/') then return 9000 end
     id=id+1 music=file return id
 end
 function StopStream(ch) if ch==id then music=nil end end
@@ -309,7 +309,7 @@ tap('enter','up','enter','enter','enter','enter')
 assert(H.inventory[1].UGB and H.credits==initial-3900)
 tap('backspace','backspace','up','enter')
 assert(M.page=='hangar' and M.row==1)
-tap('enter','enter','enter') run(5)
+tap('enter','enter','enter') run(310) tap('enter') run(5)
 assert(not M.page and M.stats[1]==1)
 tap('enter','down','down','down','enter')
 assert(M.page=='main' and H.credits==initial-3900)

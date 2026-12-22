@@ -23,6 +23,7 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if alert:
         if name not in ('wpn1','wpn2','mssl','xma4','ready','empty','level','high_g','gunsight','hit','kill'):return
         name='alert_'+name
@@ -93,10 +94,11 @@ start(128,26)
 text('SHAMROCK',122,12,26,(98,193,255,255))
 save('garuda2')
 for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
-                     ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73)]:
+                     ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73),('c17','C-17',60),('abn','ABN TANK',114),('ifv','IFV',48)]:
     start(w,24)
     text(label,2+13.2*len(label),11,24)
     save(name)
+if "--airlift" in sys.argv:sys.exit(0)
 red=(255,121,113,250)
 start(44,22)
 for i,c in enumerate('TGT'):

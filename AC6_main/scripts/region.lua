@@ -19,9 +19,17 @@ local b={}
 b.west,b.north=R.fromOverview(map.areaMin,map.areaMin)
 b.east,b.south=R.fromOverview(map.areaMax,map.areaMax)
 R.bounds=b
+-- The withdrawal expands the playable rectangle for this sortie only.
+-- Collision, radar range and chart projection share these exact limits.
+function R.limits(finale)
+    return finale and finale.westLimit or b.west,b.east,b.south,finale and finale.northLimit or b.north
+end
+function R.clearance(x,z,finale)
+    local west,east,south,north=R.limits(finale)
+    return min(x-west,east-x,z-south,north-z)
+end
 function R.inside(x,z,finale)
-    local west=finale and finale.westLimit or b.west
-    return x>=west and x<=b.east and z>=b.south and z<=b.north
+    return R.clearance(x,z,finale)>=0
 end
 
 local function rgb(r,g,b) return Colour(r,g,b,255) end

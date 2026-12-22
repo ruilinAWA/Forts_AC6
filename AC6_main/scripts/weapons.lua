@@ -28,7 +28,7 @@ local secondary,friend,allyAir=tex("secondary"),tex("friend"),tex("friendly_air"
 local shamrock,wingBox=tex("garuda2"),tex("wingman")
 local modelLabels,labelWidths={},{}
 for _,entry in ipairs({{"b52",60},{"mir",134},{"uh9",60},{"f18",100},{"rafale",112},
-    {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76}}) do
+    {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76},{"c17",60},{"abn",114},{"ifv",48}}) do
     modelLabels[entry[1]],labelWidths[entry[1]]=tex(entry[1]),entry[2]
 end
 local noticeTicks=3*120
@@ -243,8 +243,8 @@ local function acquire(s,p,scene,mode)
         local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
         local forward=x*p.fx+y*p.fy+z*p.fz
         local d2=x*x+y*y+z*z
-        o.physical=o.health>0 and d2<=visible2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
-        o.visible=o.physical and not o.unmarked
+        o.physical=o.health>0 and not o.unmarked and d2<=visible2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
+        o.visible=o.physical
         if o.stealthBit then
             if o.inView and o.visible then o.lastSeen=s.tick end
             if not o.lastSeen or s.tick-o.lastSeen>=W.trackTicks then
@@ -439,7 +439,7 @@ local function guide(a)
     local x,y,z=goal.x-a.x,goal.y-a.y,goal.z-a.z
     -- Give scripted crossing patrols a short look-ahead. Taper to zero
     -- at contact and keep the same turn cap and physical hit radius.
-    if goal.turn or goal.role or goal.model=="ah64" then
+    if goal.turn or goal.role or goal.carrier or goal.model=="ah64" then
         local lead=min(g.lead,sqrt(x*x+y*y+z*z)/a.speed)
         x,y,z=x+goal.vx*lead,y+(goal.vy or 0)*lead,z+goal.vz*lead
     end
@@ -530,7 +530,7 @@ local function updateShot(a,s,p,scene,room)
     local gun=a.kind==0
     local radius=gun and W.burstRadius or a.profile.radius
     for _,o in ipairs(s.targets) do
-        if o.health>0 then
+        if o.health>0 and not o.unmarked then
             local x,y,z=o.x-a.x,o.y-a.y,o.z-a.z
             local along=x*fx+y*fy+z*fz
             if along>=-radius and along<step*t+radius then
@@ -585,6 +585,7 @@ function W.advanceMission(s,scene,p,room)
     end
     AC6CombatAI.step(s,scene,p,room)
     AC6Mission.updateMissiles(s)
+    AC6Mission.relieve(s)
 end
 
 function W.step(p,keys,scene,room)
@@ -613,7 +614,9 @@ function W.step(p,keys,scene,room)
     for i,o in ipairs(s.friends) do
         if o.y and (o.visible==nil or (s.tick+i)%16==0) then
             local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
-            o.visible=x*x+y*y+z*z<=14000^2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
+            local d2=x*x+y*y+z*z
+            o.close=d2<2400^2
+            o.visible=(not o.section or o.close) and d2<=14000^2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
         end
     end
     trackContacts(s,p)
@@ -702,7 +705,23 @@ local function aircraft(c,o,tick)
         local r,n=v(h,i,j)
         if l and x and r then D.tri(l,m,x,y,r,n,-61,color) end
     end
-    if friendlyJet and (o.client or o.model=="f16") then
+    if o.model=="c17" then
+        -- Wide swept high wing, four nacelles and a T tail in body axes.
+        for side=-1,1,2 do
+            tri(deck,0,3,9,side*26,2,-6,0,3,-6)
+            tri(skin,side*26,2,-6,side*26,2,-10,0,3,-6)
+            for j=1,2 do
+                local r=side*(j*7+2)
+                local q=9-j*4
+                tri(hull,r-1.8,0,q,r+1.8,0,q,r,-1,q-7)
+                tri(intake,r-1.8,0,q,r+1.8,0,q,r,2.2,q)
+            end
+            tri(side==1 and deck or skin,0,0,26,side*3,-3,-14,0,4,-12)
+            tri(skin,side*3,-3,-14,0,4,-12,0,2,-25)
+            tri(sunlit,0,12,-17,side*10,12,-24,0,12,-24)
+        end
+        tri(hull,0,2,-13,0,13,-22,0,2,-25)
+    elseif friendlyJet and (o.client or o.model=="f16") then
         -- Body-axis F-16 silhouette for formation flight. Draw the far wing
         -- first, then the fuselage, canopy, swept stabilisers and exhaust.
         local x,y,z=c.x-o.x,c.y-o.y,c.z-o.z
@@ -778,17 +797,91 @@ local function aircraft(c,o,tick)
         if o.model=="rafale" then tri(hull,0,0,-3,0,3.7,-7,0,0,-7) end
     end
 end
+-- The load and canopy are separate world-space geometry. The harness
+-- stays vertical through camera roll and disappears only at touchdown.
+local olive=Colour(70,78,57,255)
+local canopy=Colour(100,111,82,255)
+local web=Colour(41,47,41,196)
+local function vehicle(c,o,x,y,k)
+    -- Hold a legible silhouette at the 16-21 kft ranges on the chart.
+    local load=o.model=="abn"
+    local scale=load and max(1,min(5,D.h/(1850*k))) or 1
+    local function point(a,b,h)
+        return deckPoint(c,o.x+a*scale,o.y+h*scale,o.z+b*scale)
+    end
+    local function tri(color,x1,y1,x2,y2,x3,y3)
+        if x1 and x2 and x3 then D.tri(x1,y1,x2,y2,x3,y3,-61,color) end
+    end
+    if load then
+        -- Three round canopies. Project their vertical axes separately,
+        -- with the rim perpendicular to the horizontal viewing direction.
+        local u,v=c.fz,-c.fx
+        local mag=max(.001,sqrt(u*u+v*v))
+        u,v=u/mag,v/mag
+        local function dome(dx,dz,h)
+            local tx,ty=point(dx,dz,h+4)
+            local l,m=point(dx-4.9*u,dz-4.9*v,h)
+            local r,n=point(dx+4.9*u,dz+4.9*v,h)
+            if not (tx and l and r) then return end
+            if k<.55 then
+                tri(olive,l,m,r,n,tx,ty)
+                return
+            end
+            local a,b=point(dx-3.3*u,dz-3.3*v,h+3)
+            local e,f=point(dx+3.3*u,dz+3.3*v,h+3)
+            tri(olive,l,m,a,b,tx,ty)
+            tri(canopy,l,m,tx,ty,r,n)
+            tri(olive,r,n,tx,ty,e,f)
+            local ax,ay=point(dx*.24,dz*.24,1)
+            if ax then
+                local wx=math.abs(u*c.rx+v*c.rz)>.7 and 1 or 0
+                local wy=1-wx
+                tri(web,l,m,ax,ay,ax+wx,ay+wy)
+                tri(web,r,n,ax,ay,ax+wx,ay+wy)
+            end
+        end
+        dome(-5,-3,16)
+        dome(5,-3,16)
+        dome(0,5,18)
+    end
+    if k<.8 then
+        mark(1,x,y,max(2,k*7*scale),max(1,k*3*scale),olive)
+        return
+    end
+    -- Drop pallet, sloped hull and turret. Draw the dark tracks below
+    -- the deck so the vehicle is still recognisable after chute release.
+    local function panel(color,a,b,h1,d,e,h2,f,g,h3,j,l,h4)
+        local x1,y1=point(a,b,h1)
+        local x2,y2=point(d,e,h2)
+        local x3,y3=point(f,g,h3)
+        local x4,y4=point(j,l,h4)
+        tri(color,x1,y1,x2,y2,x3,y3)
+        tri(color,x1,y1,x3,y3,x4,y4)
+    end
+    local side=c.z>o.z and 1 or -1
+    local face=c.x>o.x and 1 or -1
+    panel(intake,-3,side*1.5,-1.4,3,side*1.5,-1.4,3.5,side*1.5,-.4,-3.5,side*1.5,-.4)
+    panel(olive,-3.5,side*1.6,-.4,3.5,side*1.6,-.4,2.6,side*1.5,.8,-3.2,side*1.5,.8)
+    panel(hull,face*3.5,-1.6,-.8,face*3.5,1.6,-.8,face*3,1.5,.8,face*3,-1.5,.8)
+    panel(canopy,-3.2,-1.5,.8,2.6,-1.5,.8,2.6,1.5,.8,-3.2,1.5,.8)
+    panel(olive,-1.3,side,.8,1.2,side,.8,.8,side,1.8,-1,side,1.8)
+    panel(hull,.6,0,1.2,4.6,0,1.6,4.6,0,1.85,.6,0,1.6)
+end
 local function renderGroup(c,group,tick)
     for _,o in ipairs(group) do
-        if (o.physical or o.visible) and o.health>0 and o.kind~="base" then
+        if (o.physical or o.visible) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
             local x,y,k=project(c,o.x,o.y,o.z)
             if x and x>-.2*D.w and x<D.w*1.2 and y>-.2*D.h and y<D.h*1.2 then
-                if o.kind=="ship" then
+                if o.carrier or o.kind=="base" then
+                    vehicle(c,o,x,y,k)
+                elseif o.model=="c17" and k>.14 then
+                    aircraft(c,o,tick)
+                elseif o.kind=="ship" then
                     if k*127>=6 then vessel(c,o) end
                 elseif (o.wave or o.role or o.model=="ah64" or o.model=="uh9") and k>.8 then
                     aircraft(c,o,tick)
                 else
-                    local span=min(D.h*.32,k*(o.model=="b52" and 50 or o.model=="ac130" and 40 or 14))
+                    local span=min(D.h*.32,k*((o.model=="b52" or o.model=="c17") and 50 or o.model=="ac130" and 40 or 14))
                     local step=round(math.atan2(c.ry-(x-D.cx)*c.fy/D.focal,
                         c.uy+(y-D.cy)*c.fy/D.focal)*18/math.pi)%36
                     mark(rollViews[step],x,y,span,step==0 and span*.51 or span)
@@ -979,7 +1072,7 @@ function W.hud(p,c)
     end
     -- Draw the primary last so an overlapping contact cannot obscure its range.
     local current=s.selected
-    if current and current.health>0 then
+    if current and current.health>0 and not current.unmarked then
         local x,y=project(c,current.x,current.y,current.z)
         if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
             gunsight(p,c,current,k)

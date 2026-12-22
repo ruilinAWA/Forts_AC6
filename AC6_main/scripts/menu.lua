@@ -2,7 +2,7 @@
 -- formation directly and never waits for another client's menu choices.
 local M={view=1,weapon=1,level=2,stats={0,0,0,0,0}}
 local D,A,S=AC6Draw,AC6Music,AC6Settings
-local briefing=AC6Briefing
+local briefing,departure=AC6Briefing,AC6Departure
 local store=AC6Hangar
 local floor,min,max=math.floor,math.min,math.max
 local main={"campaign","online","options","stats"}
@@ -104,6 +104,7 @@ end
 local function page(key,row)
     M.standby=false
     if M.page=="brief" then briefing.stop() end
+    if M.page=="departure" then departure.stop() end
     if M.page=="player" then stopPlayer() end
     repeatKey=nil
     M.page,M.row,M.time=key,row or 1,0
@@ -117,6 +118,7 @@ local function page(key,row)
     if key=="player" then stopPlayer()
     elseif key=="intro" then A.stop()
     elseif key=="brief" then briefing.start()
+    elseif key=="departure" then departure.start()
     elseif key=="store" then store.enter() A.play("HANGAR")
     elseif hangarPages[key] then
         if key=="hangar" then store.enter(M.row)
@@ -155,6 +157,7 @@ end
 function M.close()
     M.standby=false
     if M.page=="brief" then briefing.stop() end
+    if M.page=="departure" then departure.stop() end
     if M.page=="player" then stopPlayer() end
     M.page,M.paused,M.preparing,continuing=nil,false,false,false
     history={}
@@ -257,7 +260,7 @@ local function pointer(click)
     if not click and x==mx and y==my then return end
     mx,my=x,y
     if M.standby then
-        if click then return y>=960 and x>=1540 and "b" or "enter" end
+        if click then return "enter" end
         return
     end
     local k,r=M.page
@@ -298,8 +301,7 @@ local function pointer(click)
         return x>=1550 and "b" or "enter"
     elseif click then return "enter" end
 end
-function M.key(name)
-    local k=M.page
+local function handle(name,k)
     repeatKey=nil
     if k=="brief" then
         if name=="mouseleft" or name=="enter" or name=="right" or name=="d" then
@@ -309,13 +311,12 @@ function M.key(name)
         end
         return
     end
-    if name=="mouseleft" then name=pointer(true) end
     if M.standby then
         if name=="b" or name=="mouseright" or name=="backspace" then
             M.standby=false
         elseif name=="enter" or name=="space" then
             if not continuing then M.weapon=1 end
-            return continuing and "continue" or "deploy"
+            page("departure")
         end
         return
     end
@@ -354,6 +355,35 @@ function M.key(name)
     elseif k=="map" or dy~=0 then
         M.row=move(k,M.row,dy+dx)
     elseif dx<0 then return back() else return choose() end
+end
+local function changed(row,choice,tab)
+    return row~=M.row or (M.inHangar() and (choice~=store.choice or tab~=store.page))
+end
+-- Return the cue with the command so a scene change can stop old streams
+-- before the new sound starts. Only actual navigation should tick.
+function M.key(name)
+    local k,row,choice,tab=M.page,M.row,store.choice,store.page
+    if k=="departure" then
+        if departure.ready and (name=="enter" or name=="space" or name=="mouseleft") then
+            return continuing and "continue" or "deploy","confirm"
+        end
+        return
+    end
+    local panel,ready=store.dialog,M.standby
+    local field=fields[k] and fields[k][row]
+    local value=field and S[field]
+    if name=="mouseleft" and k~="brief" then name=pointer(true) end
+    local command=handle(name,k)
+    if M.page=="departure" then return end
+    if command or k~=M.page or ready~=M.standby or panel~=store.dialog then
+        local cancel=name=="backspace" or name=="b" or name=="mouseright" or name=="a"
+        return command,cancel and "back" or "confirm"
+    end
+    if not ready and (name=="enter" or name=="space") and
+        (k=="player" or k=="brief" or (field and not volumeRow())) then
+        return nil,"confirm"
+    end
+    if changed(row,choice,tab) or (field and S[field]~=value) then return nil,"select" end
 end
 local function standard(k,r)
     local item=index(k,r)
@@ -424,7 +454,9 @@ function M.draw(dt,held,suspended)
     local k=M.page
     scale=min(D.w/1920,D.h/1080)
     ox,oy=(D.w-1920*scale)*.5,(D.h-1080*scale)*.5
+    local row,choice,tab=M.row,store.choice,store.page
     pointer(false)
+    if changed(row,choice,tab) then A.menu("select") end
     if repeatKey then
         if not held or not held[repeatKey] or not volumeRow() or M.row~=repeatRow then repeatKey=nil
         else
@@ -437,9 +469,15 @@ function M.draw(dt,held,suspended)
     local r=M.row
     D.begin()
     D.sprite(1,0,0,D.w,D.h,-70,ink)
-    if k~="brief" and not hangarPages[k] then box("base",0,0,1920,1080) end
+    if k~="brief" and k~="departure" and not hangarPages[k] then box("base",0,0,1920,1080) end
     if sizes[k] then standard(k,r)
-    elseif M.standby then store.standby(box,M.plane,M.slot,M.free and M.wingPlane or nil,M.wingSlot)
+    elseif M.standby or k=="departure" then
+        if k=="departure" then departure.update(dt,suspended==true) end
+        if k=="departure" and departure.ready then
+            departure.draw(box,M.level,M.free)
+        else
+            store.standby(box,M.plane,M.slot,M.free and M.wingPlane or nil,M.wingSlot,k=="departure")
+        end
     elseif hangarPages[k] then store.draw(box,dt,M.stats)
     elseif k=="map" then chart(r)
     elseif k=="intro" then
@@ -460,17 +498,19 @@ function M.draw(dt,held,suspended)
     if sizes[k] or k=="stats" or k=="online" then
         ui((k=="main" or k=="prep") and "accept" or fields[k] and "adjust" or "buttons",1270,976,530,60)
     end
-    if M.time<.16 then
+    if k~="departure" and M.time<.16 then
         box(false,0,0,1920,1080,Colour(2,3,14,floor(168*(1-M.time/.16))))
     end
-    if mx and my then box("cursor",mx,my,26,31) end
+    if mx and my and (k~="departure" or departure.ready) then box("cursor",mx,my,26,31) end
     D.finish()
 end
 function M.overlay(p,dt)
     M.time=M.time+dt
     scale=min(D.w/1920,D.h/1080)
     ox,oy=(D.w-1920*scale)*.5,(D.h-1080*scale)*.5
+    local row,choice,tab=M.row,store.choice,store.page
     pointer(false)
+    if changed(row,choice,tab) then A.menu("select") end
     box("pausepanel",243,122,1420,784)
     ui("pause_header",275,142,850,42)
     for i=1,5 do

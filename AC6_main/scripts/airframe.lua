@@ -102,10 +102,11 @@ local function chase(p)
             j=floor((a.joint.angle-a[2])*a[4]/(a[3]-a[2])+.5)
             j=max(0,min(a[4],j))
         end
-        if not a.mount or not p.weapons or p.weapons.loaded[a.mount] then
-            D.sprite(a.ids[j],floor(cx+a[5]*k+.5),floor(cy+a[6]*k+.5),
-                floor(a[7]*k+.5),floor(a[8]*k+.5),-61,neutral)
-        end
+        -- Keep every rail in place when a salvo leaves. Only visibility
+        -- changes, so the surfaces and HUD after it retain their slots.
+        D.sprite(a.ids[j],floor(cx+a[5]*k+.5),floor(cy+a[6]*k+.5),
+            floor(a[7]*k+.5),floor(a[8]*k+.5),-61,neutral,
+            a.mount and p.weapons and not p.weapons.loaded[a.mount])
     end
     local b=M.burner
     b.u,b.v,b.scale=cx+AC6Burner[1]*k,cy+AC6Burner[2]*k,AC6Burner[3]*k

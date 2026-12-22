@@ -47,7 +47,7 @@ for i=2,3 do
     s.radar=i assert(draw(1) and active('hud_r_alert_mission'))
     for _,o in pairs(controls) do
         if o.show and o.file=='./media/solid.png' and o.size.x>200 and o.size.y>200 then
-            error("unexpected map fill")
+            assert(i==2 and o.color[1]<10 and o.color[2]<=60,"unexpected alert tint over terrain")
         end
     end
 end

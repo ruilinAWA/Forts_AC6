@@ -20,7 +20,7 @@ function StartStream(path)
 end
 run(4)
 tap('mouse left','enter','enter','enter','enter','space','enter','enter','enter','enter')
-run(16)
+run(310) tap("enter") run(16)
 assert(pilot and not M.page and not R.save)
 for i=1,3 do
     local s=pilot.weapons
@@ -103,30 +103,29 @@ function evacuate()
     assert(not active('finale/zhwest') and active('finale/update') and AC6Sortie.save==save)
 end
 evacuate()
-local function checkEdge(west,dash)
+local function checkEdge(west,guide,dash)
     local m=AC6Region.overview
     local lines={}
     AC6Radar.perimeter(f,258,258,m.x,m.z,1,0,516/m.span,516,false,
         function(_,x,y,w,h) lines[#lines+1]={x=x,y=y,w=w,h=h} end)
-    assert(math.abs(lines[1].x-west)<.2 and (#lines>4)==dash)
+    assert(math.abs(lines[1].x-west)<.2 and math.abs(lines[4].y-west)<.2)
+    assert(lines[2].x==457 and lines[3].y==457 and (#lines>5)==dash)
+    assert(lines[5] and f.returnX==F.west)
     for i=5,#lines do
         local a=lines[i]
-        assert(a.x==126 and a.y>126 and a.y+a.h<457 and a.x>lines[1].x)
+        assert(math.abs(a.x-guide)<.1 and a.y>=lines[4].y-.01 and a.y+a.h<=458.01 and a.x>lines[1].x)
     end
 end
-checkEdge(126,false)
-f.left=F.escapeTicks-89
-run(1)
-checkEdge(120,false)
-run(47)
-checkEdge(114,true)
+checkEdge(102,123.5,true)
+run(92)
+checkEdge(102,123.5,true)
 local n=0
 AC6Radar.perimeter(f,144,144,F.west,0,.8,.6,288/4000,288,false,
     function(_,x,y,w,h)
         assert(x>=0 and y>=0 and x+w<=288 and y+h<=288)
         n=n+1
     end)
-assert(n>30)
+assert(n>5 and n<=24,"return line must use clipped segments, not pixels")
 local function arrows(mode,heading,dir)
     local radar,angle=s.radar,pilot.heading
     s.radar,pilot.heading=mode,heading
@@ -191,7 +190,16 @@ assert(not filmId and not E.phase and f.phase=="nimbus")
 PlayMovie=nil
 evacuate()
 run(92)
-assert(f.lineReady and f.westLimit==F.west-F.extension)
+local b=AC6Region.bounds
+assert(F.extension==4800 and f.westLimit==b.west-F.extension and f.northLimit==b.north+F.extension)
+assert(F.west==b.west-500 and f.returnX==F.west)
+assert(AC6Region.inside(b.west-450,b.north+4800,f))
+assert(not AC6Region.inside(b.west-450,b.north+4800))
+assert(not AC6Region.inside(b.west,b.north+4801,f))
+assert(not AC6Region.inside(b.east+1,0,f) and not AC6Region.inside(0,b.south-1,f))
+pilot.x=b.west-490
+F.step(s,pilot)
+assert(f.phase=="escape","the original west edge must not end the mission")
 assert(E.gradeFor(233*120)=="B" and E.gradeFor(180*120)=="S" and E.gradeFor(421*120)=="D")
 pilot.x=F.west+0.01
 pilot.fx,pilot.fy,pilot.fz=-1,0,0
@@ -202,7 +210,7 @@ s.tick=233*120-1
 local score,kills=pilot.score,s.summary.total
 local wing=s.friends[s.wingman]
 run(5)
-assert(#s.targets==0 and #s.salvo==0 and not s.selected and #s.friends==13 and #s.shots==0)
+assert(#s.targets==0 and #s.salvo==0 and not s.selected and #s.friends==9 and #s.shots==0)
 assert(s.friends[s.wingman]==wing and wing.role=='wing')
 for i,o in ipairs(s.friends) do assert(o.kind=='air' and o.id==i) end
 assert(#s.airMissiles==0 and #s.enemyMissiles==0 and #s.candidates==0)
@@ -210,7 +218,7 @@ assert(score==pilot.score and s.summary.total==kills)
 for j=0,35 do assert(not active("hud_r_withdraw"..j)) end
 assert(not E.phase and f.phase=="egress" and active("finale/clear"))
 assert(AC6Hangar.credits==0 and AC6Sortie.save==save)
-assert(f.endTick and f.score>=4000 and F.results(s).own>0)
+assert(f.endTick and f.score>=4600 and F.results(s).own>0)
 """)
 snap('accomplished')
 lua.execute("""
@@ -222,7 +230,7 @@ local exited=false
 for i=1,f.exitLeft do
     if AC6Bay.step(straight,{},1/120) then exited=true break end
 end
-assert(exited,"Straight flight at cruise should leave the expanded perimeter")
+assert(not exited and straight.x>f.westLimit and straight.x<x-1900,"Insufficient turning room at cruise")
 local left=f.exitLeft
 tap('enter') run(3)
 assert(f.exitLeft==left)

@@ -25,7 +25,7 @@ local patrols={}
 for _,o in ipairs(s.friends) do
     if o.role=="guard" then patrols[o.sector]=(patrols[o.sector] or 0)+1 end
 end
-for _,area in ipairs({"west","east","north","bay"}) do assert(patrols[area]==3) end
+for _,area in ipairs({"west","east","north","bay"}) do assert(patrols[area]==2) end
 local t=s.targets[19]
 t.x,t.y,t.z=p.x,p.y,p.z+2000
 t.unmarked=false

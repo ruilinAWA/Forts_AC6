@@ -11,6 +11,10 @@ local streams,id,adjust={},0,0
 function Log(s) if not s:find("playing") and not s:find("loaded") and not s:find("draw=") then error(s) end end
 function StartStream(f,v)
     assert(v>=0 and v<=1)
+    if f:match("/media/menu/%a+%.mp3$") then
+        streams[9002]={file=f,gain=v,mode="ui"}
+        return 9002
+    end
     id=id+1 streams[id]={file=f,gain=v,mode="stream"} return id
 end
 function StartMusic(f,loop,random)
@@ -61,9 +65,9 @@ assert(S.fxMode==2 and streams[id].gain==.76)
 tap("enter") assert(S.fxMode==1)
 OnKey("down",true) OnKey("down",false)
 OnKey("a",true) run(190) OnKey("a",false)
-assert(S.fxVolume==0)
+assert(S.fxVolume==0 and (not streams[9002] or streams[9002].gain==0))
 serial=id A.launch(1,2) assert(id==serial)
-tap("b","b")
+tap("b","b") assert(not streams[9002])
 -- Check actual mouse inversion in the chase camera, including both axes.
 local c,p=AC6Camera,{}
 AC6Bay.reset(p)
@@ -102,6 +106,7 @@ for _,n in ipairs({"schinese","English","russian"}) do
     M.plane,M.slot,M.wingPlane,M.wingSlot=1,1,1,1
     M.page,M.standby,M.free='wingloadout',true,true
     run(2)
+    assert(active("menu/hangar_ui/"..lang.."/deploy_question") and active("menu/ui/"..lang.."/buttons"))
     assert(active("menu/hangar_ui/"..lang.."/standby") and active("menu/hangar_f16/formation"))
     M.page,M.free='loadout',false
     run(2)

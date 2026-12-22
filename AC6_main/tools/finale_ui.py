@@ -13,6 +13,7 @@ def canvas(w,h,color=None):
     im=Image.new('RGBA',(w,h),color or (0,0,0,0))
     d=ImageDraw.Draw(im)
 def save(key):
+    if "--airlift" in sys.argv and key not in ("row_c17","row_abn","row_ifv"):return
     if '--thanks' in sys.argv and key not in ('zhthanks','enthanks','ruthanks'):
         return
     if '--panels' in sys.argv and key not in ('zhpanel','enpanel','rupanel'):
@@ -119,10 +120,11 @@ for g in 'SABCD':
     canvas(32,36)
     txt(16,18,g,30,width=32,mid=True,mono=True)
     save('grade'+g)
-for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON').items():
+for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON',c17='C-17',abn='ABN TANK',ifv='IFV').items():
     canvas(240,36)
     txt(1,18,v,30,mono=True)
     save('row_'+k)
+if "--airlift" in sys.argv:sys.exit(0)
 report=[
 '由于你的英勇奋战，我军/摆脱了在战场上被歼灭的危险。|Our military has escaped destruction because of your valiant efforts on the battlefield.|Благодаря вашей отваге наши войска избежали разгрома на поле боя.',
 '但我们的首都 Gracemeria 暂时被/Estovakian 军队所占领，|But our capital, Gracemeria, has been temporarily occupied by Estovakian forces.|Однако наша столица Грейсмерия временно оккупирована войсками Эстовакии.',

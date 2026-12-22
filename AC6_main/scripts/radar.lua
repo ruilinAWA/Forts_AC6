@@ -20,18 +20,18 @@ local support={attack=tex("all_attack"),cover=tex("all_cover")}
 local request={attack=tex("ask_attack"),cover=tex("ask_cover")}
 local empty=tex("no_support")
 local models={}
-for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33"}) do
+for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv"}) do
     models[name]=tex(name)
 end
-local jets,sheets,digits,missiles,arrows={},{},{},{},{}
+local jets,digits,missiles,arrows={},{},{},{}
 for j=0,35 do arrows[j]=tex("withdraw"..j) end
 for j=0,17 do missiles[j]=tex("missile"..j) end
 for j=0,35 do jets[j]=tex("jet"..j) end
-for j=0,15 do sheets[j]=tex("sheet"..j) end
 for j=0,9 do digits[j]=tex("digit"..j) end
 local white=Colour(255,255,255,255)
 local green=Colour(106,255,159,255)
 local blue=Colour(89,192,255,255)
+local blinkOff=Colour(255,255,255,0)
 local enemy=Colour(47,240,89,255)
 local function draw(id,x,y,w,h,c)
     D.sprite(id,round(x),round(y),max(1,round(w)),max(1,round(h)),-70,c or white)
@@ -43,39 +43,40 @@ local function number(x,y,value,count,k,c)
     end
 end
 
--- Small scope is heading up. Tactical sheets and the overview are north up.
--- Overlapping sheets leave 4 km of margin and 2 km of hysteresis at seams.
-local function sheet(pos,index,lo,hi)
-    if index and abs(pos-index*18000)<10000 then return index end
-    return min(hi,max(lo,round(pos/18000)))
-end
 local function tracked(o,s)
     return not o.stealthBit or (o.lastSeen and s.tick-o.lastSeen<AC6Weapons.trackTicks)
+end
+-- Only solid, playable limits affect automatic range. The dashed return
+-- line is an objective, not a collision boundary.
+local function borderZoom(p)
+    local d=AC6Region.clearance(p.x,p.z,p.weapons.finale)
+    if d<=wideRange then return d<=mediumRange and 2 or 3,d end
 end
 -- The receiver still has three urgency levels. The map stops at level 2.
 function R.threat(p)
     local s=p.weapons
     if not s then return 3 end
+    local forced=borderZoom(p)
     local zoom,tone=3,nil
     for _,a in ipairs(s.airMissiles) do
         if a.player and not a.ally and a.target==(p.client or 0) and a.sortie==p.sortie then
             local x,z=a.x-p.x,a.z-p.z
             local d2=x*x+z*z
-            if d2<=urgentRange^2 then return 2,1 end
+            if d2<=urgentRange^2 then zoom,tone=2,1 break end
             if d2<=mediumRange^2 then zoom=2 end
             tone=min(tone or 3,zoom)
         end
     end
-    if zoom==3 then
+    if not forced and zoom==3 then
         for _,o in ipairs(s.targets) do
-            if o.health>0 and o.kind=="air" and (not o.unmarked or o.flight) and tracked(o,s)
+            if o.health>0 and o.kind=="air" and not o.unmarked and tracked(o,s)
                 and (o.x-p.x)^2+(o.z-p.z)^2<=mediumRange^2 then
                 zoom=2
                 break
             end
         end
     end
-    return zoom,tone
+    return forced or zoom,tone
 end
 -- Test the rotating square before pinning a marker to its nearest edge.
 local function project(map,o)
@@ -99,6 +100,11 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
             ink,outline,bar=Colour(47,240,89,a),Colour(106,255,159,a),Colour(255,255,255,a)
         end
     end
+    -- Selection is independent of seeker range, lock time and salvo size.
+    if selected and s.tick%60>=30 then
+        ink,outline,bar=blinkOff,blinkOff,blinkOff
+        if red then red=blinkOff end
+    end
     local op=s and s.operation
     local radius=map.side*.5-8*k
     if extent>radius then
@@ -116,8 +122,12 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
     end
     local vx,vz=o.vx or 0,o.vz or 0
     local dir=math.atan2(vx*ca-vz*sa,vz*ca+vx*sa)
-    draw(jets[round(dir*18/math.pi)%36],x-10*k,y-10*k,20*k,20*k,ink)
-    if (o.required and not overviewMode) or selected then
+    if o.carrier then
+        draw(1,x-6*k,y-6*k,12*k,12*k,ink)
+    else
+        draw(jets[round(dir*18/math.pi)%36],x-10*k,y-10*k,20*k,20*k,ink)
+    end
+    if (o.required and not overviewMode) or selected or o.secondary then
         draw(ring,x-11*k,y-11*k,22*k,22*k,red or outline)
     end
     if selected then draw(1,x-4*k,y+12*k,8*k,2*k,bar) end
@@ -134,57 +144,59 @@ local function missile(map,a,vx,vz,c,size)
     draw(missiles[round(angle*18/math.pi)%18],cx+dx*q-size*.5,cy+dy*q-size*.5,size,size,c)
 end
 
-local function warningFrame(x,y,side,width)
-    draw(1,x,y,side,width,D.warningInk)
-    draw(1,x,y+side-width,side,width,D.warningInk)
-    draw(1,x,y,width,side,D.warningInk)
-    draw(1,x+side-width,y,width,side,D.warningInk)
+local function chartFrame(x,y,side,width,ink)
+    draw(1,x,y,side,width,ink)
+    draw(1,x,y+side-width,side,width,ink)
+    draw(1,x,y,width,side,ink)
+    draw(1,x+side-width,y,width,side,ink)
 end
 local boundary=Colour(63,237,100,162)
+local nearBoundary=Colour(117,255,150,255)
 -- Project a world edge as a unit direction and a distance interval in pixels.
 -- Clip before dashing so the close rotating scope never draws the whole map.
 local function clip(lo,hi,start,rate,h)
     if abs(rate)<1e-7 then
-        if abs(start)>h then return 1,0 end
+        if abs(start)>h+1e-6 then return 1,0 end
         return lo,hi
     end
     local a,b=(-h-start)/rate,(h-start)/rate
     return max(lo,min(a,b)),min(hi,max(a,b))
 end
-function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint)
-    local b=AC6Region.bounds
-    local west=f and f.westLimit or b.west
+function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small)
+    local west,east,south,north=AC6Region.limits(f)
     local half=side/2-2
-    local function edge(x,z,dx,dz,length,dashed)
+    local thick=small and 2 or 1
+    local solid=alert and D.warningInk or small and nearBoundary or boundary
+    local function edge(x,z,dx,dz,length,dashed,guide)
         local u,v=(x-ox)*scale,(z-oz)*scale
         local a,c=u*ca-v*sa,-u*sa-v*ca
         local ax,ay=dx*ca-dz*sa,-dx*sa-dz*ca
         local lo,hi=clip(0,length*scale,a,ax,half)
         lo,hi=clip(lo,hi,c,ay,half)
         if hi<=lo then return end
-        local color=alert and D.warningInk or dashed and green or boundary
+        local color=guide and green or solid
         local step=dashed and min(26,max(8,scale*2600)) or hi-lo+1
         local start=dashed and floor(lo/step)*step or lo
         for t=start,hi,step do
             local l,r=max(lo,t),min(hi,t+(dashed and step*.42 or step))
             if r>l then
                 local px,py=cx+a,cy+c
+                local x1,y1,x2,y2=px+ax*l,py+ay*l,px+ax*r,py+ay*r
                 if abs(ax)<1e-7 or abs(ay)<1e-7 then
-                    paint(1,px+min(ax*l,ax*r),py+min(ay*l,ay*r),
-                        abs(ax)*(r-l)+1,abs(ay)*(r-l)+1,color)
+                    paint(1,min(x1,x2),min(y1,y2),abs(x2-x1)+thick,abs(y2-y1)+thick,color)
                 else
-                    local stride=1/max(abs(ax),abs(ay))
-                    for i=l,r,stride do paint(1,px+ax*i,py+ay*i,1,1,color) end
+                    local kind,left,top,w,h=D.lineBounds(x1,y1,x2,y2,thick)
+                    paint(kind,left,top,w,h,color)
                 end
             end
         end
     end
-    edge(west,b.south,0,1,b.north-b.south)
-    edge(b.east,b.south,0,1,b.north-b.south)
-    edge(west,b.south,1,0,b.east-west)
-    edge(west,b.north,1,0,b.east-west)
-    if f and f.lineReady then
-        edge(AC6Finale.west,b.south+500,0,1,b.north-b.south-1000,true)
+    edge(west,south,0,1,north-south)
+    edge(east,south,0,1,north-south)
+    edge(west,south,1,0,east-west)
+    edge(west,north,1,0,east-west)
+    if f and f.returnX and f.returnX>west then
+        edge(f.returnX,south,0,1,north-south,true,true)
     end
 end
 
@@ -192,8 +204,8 @@ end
 -- every map. West is straight ahead on a heading of 270 degrees.
 local function withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
     local f=s.finale
-    if not f or f.phase~="escape" or not f.lineReady then return end
-    local age=AC6Finale.escapeTicks-f.left-AC6Finale.lineTicks
+    if not f or f.phase~="escape" or not f.returnX then return end
+    local age=AC6Finale.escapeTicks-f.left
     local size=26*k
     local dir=round(math.atan2(-ca,-sa)*18/math.pi)%36
     local limit=(side-size)/2
@@ -207,10 +219,10 @@ local function withdrawal(s,px,py,cx,cy,ox,oz,ca,sa,scale,side,k,mode)
         end
     end
     if mode==1 then return end
-    local b=AC6Region.bounds
-    local x=cx+(AC6Finale.west-ox)*scale
+    local _,_,south,north=AC6Region.limits(f)
+    local x=cx+(f.returnX-ox)*scale
     for n=0,4 do
-        local z=b.south+(b.north-b.south)*(.2+.15*n)
+        local z=south+(north-south)*(.2+.15*n)
         local y=cy-(z-oz)*scale
         for j=0,2 do
             local u=(age/198+j*.16)%1
@@ -236,10 +248,20 @@ local function ease(goal,dt)
     if abs(blend-goal)<.003 and abs(velocity)<.03 then blend,velocity=goal,0 end
 end
 local function scope(p,zoom,dt)
-    local goal=zoom==2 and 1 or 0
+    local forced,distance=borderZoom(p)
+    local goal=(forced or zoom)==2 and 1 or 0
     if owner~=p.weapons or sortie~=p.sortie or not dt then
         owner,sortie,blend,velocity=p.weapons,p.sortie,goal,0
-        hold=goal*zoomOutDelay
+        hold=forced and 0 or goal*zoomOutDelay
+    elseif forced then
+        -- Bypass the normal two-second hold. Preserve smooth zoom where
+        -- possible but never let the near edge fall outside the scope.
+        hold=0
+        ease(goal,dt)
+        if forced==3 then
+            local limit=(wideRange/distance-1)/(wideRange/mediumRange-1)
+            if blend>limit then blend,velocity=limit,0 end
+        end
     elseif dt>0 then
         -- Only zoom out after two uninterrupted seconds clear of threats.
         -- A brief crossing must not reverse an in-progress zoom in.
@@ -261,6 +283,59 @@ local function rangeCircle(cx,cy,side,span,metres,alert,opacity)
     local ink=alert and Colour(252,87,69,alpha) or Colour(84,229,116,alpha)
     D.sprite(rangeMark,cx-size*.5,cy-size*.5,size,size,-70,ink)
 end
+-- A tactical chart scrolls continuously under the pilot. Cache the same
+-- world geometry as the overview, then clip visible faces to the panel.
+local terrain
+local colors={land=Colour(4,57,21,249),water=Colour(1,12,12,247),
+    hill=Colour(8,73,34,244),bridge=Colour(52,157,84,235),
+    apron=Colour(33,110,63,236),runway=Colour(102,184,126,235)}
+local sea=Colour(1,12,12,222)
+local tx,ty={},{}
+local function collect(kind,v)
+    local l,r,b,t=v[1],v[1],v[2],v[2]
+    for i=3,#v,2 do
+        l,r=min(l,v[i]),max(r,v[i])
+        b,t=min(b,v[i+1]),max(t,v[i+1])
+    end
+    -- Shore strips have a long straight interior and one sloping shore.
+    -- Split once, so no thin diagonal masks run across the entire plain.
+    if kind=="land" and #v==8 and v[1]==v[7] and v[3]==v[5] and v[6]==v[8] then
+        local base=max(v[2],v[4])
+        terrain[#terrain+1]={ink=colors.land,l=l,r=r,b=base,t=t}
+        if v[2]==v[4] then return end
+        v={l,v[2],r,v[4],v[2]<v[4] and l or r,base}
+        t=base
+    end
+    terrain[#terrain+1]={points=v,ink=colors[kind],l=l,r=r,b=b,t=t}
+end
+local function tactical(m)
+    if not terrain then terrain={} AC6Bay.chart(collect) end
+    local half,scale=m.side*.5,m.scale
+    local l,r=round(m.cx-half),round(m.cx+half)
+    local t,b=round(m.cy-half),round(m.cy+half)
+    local west,east=m.ox-half/scale,m.ox+half/scale
+    local south,north=m.oz-half/scale,m.oz+half/scale
+    draw(1,l,t,r-l,b-t,sea)
+    for _,a in ipairs(terrain) do
+        if a.r>west and a.l<east and a.b<north and a.t>south then
+            local v=a.points
+            if not v or #v==4 then
+                local x=max(l,round(m.cx+(a.l-m.ox)*scale))
+                local y=max(t,round(m.cy-(a.t-m.oz)*scale))
+                local right=min(r,round(m.cx+(a.r-m.ox)*scale))
+                -- Bridge and runway are horizontal strokes.
+                local bottom=min(b,v and y+2 or round(m.cy-(a.b-m.oz)*scale))
+                D.sprite(1,x,y,right-x,bottom-y,-70,a.ink)
+            else
+                for i=1,#v/2 do
+                    tx[i]=m.cx+(v[2*i-1]-m.ox)*scale
+                    ty[i]=m.cy-(v[2*i]-m.oz)*scale
+                end
+                D.face(tx,ty,#v/2,-70,a.ink,false,l,t,r,b)
+            end
+        end
+    end
+end
 local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     local s=p.weapons
     local ox,oz,ca,sa=p.x,p.z,1,0
@@ -268,46 +343,48 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
     if mode==1 then
         ca,sa=math.cos(heading),math.sin(heading)
     elseif mode==2 then
-        local m=AC6Mission
-        s.col=sheet(p.x-m.centreX,s.col,-1,2)
-        s.row=sheet(p.z-m.centreZ,s.row,-2,1)
-        ox,oz=m.centreX+s.col*18000,m.centreZ+s.row*18000
-        span,chart=516*m.metresPerPixel,sheets[(s.row+2)*4+s.col+1]
+        span,chart=516*AC6Mission.metresPerPixel,nil
     else
         local map=AC6Region.overview
         ox,oz=map.x,map.z
         span,chart=map.span,overview
     end
-    local scale=side/span
+    -- Reserve two pixels for the border stroke at exactly 1,600/4,800 m.
+    local extent=mode==1 and side-4 or side
+    local scale=extent/span
     local cx,cy=x+side*.5,y-side*.5
     -- Keep a 200 m fringe at every zoom. Charts retain all tracks.
     local map={cx=cx,cy=cy,ox=ox,oz=oz,ca=ca,sa=sa,scale=scale,side=side,
-        limit=mode==1 and side*.5+200*scale or math.huge}
-    draw(alert and D.red[chart] or chart,x,y-side,side,side)
+        limit=mode==1 and extent*.5+200*scale or math.huge}
+    if mode==2 then
+        tactical(map)
+    else
+        draw(alert and D.red[chart] or chart,x,y-side,side,side)
+    end
     if chart==frame then
-        rangeCircle(cx,cy,side,span,urgentRange,alert,1)
+        rangeCircle(cx,cy,extent,span,urgentRange,alert,1)
         -- Fade the moving ring as it meets the fixed perimeter.
-        rangeCircle(cx,cy,side,span,mediumRange,alert,min(1,(1-blend)*10))
+        rangeCircle(cx,cy,extent,span,mediumRange,alert,min(1,(1-blend)*10))
     end
-    if alert and mode~=1 then
-        warningFrame(x,y-side,side,1)
-    end
-    if mode==3 or (s.finale and s.finale.westLimit) then
-        R.perimeter(s.finale,cx,cy,ox,oz,ca,sa,scale,side,alert,draw)
+    if mode==2 or (alert and mode==3) then
+        chartFrame(x,y-side,side,1,alert and D.warningInk or boundary)
     end
     if s.finale then AC6Debrief.plot(s.finale,cx,cy,ox,oz,ca,sa,scale,side,draw) end
     local marker=k*(mode==1 and 1 or mode==2 and 1.12 or .58)
     for _,o in ipairs(s.friends) do
-        if (o.health or 1)>0 then
+        -- At map scale one friendly battery or flotilla occupies a dot.
+        -- Resolve its members nearby, or if the anchor has been lost.
+        local leader=o.section and s.friends[o.section]
+        if (o.health or 1)>0 and (not leader or mode==1 and o.close or leader.health<=0) then
             contact(map,o,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s)
         end
     end
     for _,o in ipairs(s.targets) do
-        if o.health>0 and o~=s.selected and (not o.unmarked or o.flight) then
+        if o.health>0 and o~=s.selected and not o.unmarked then
             contact(map,o,marker,false,false,mode==3,s)
         end
     end
-    if s.selected and s.selected.health>0 then
+    if s.selected and s.selected.health>0 and not s.selected.unmarked then
         contact(map,s.selected,marker,false,true,mode==3,s)
     end
     if p.squad then
@@ -350,6 +427,8 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart)
             end
         end
     end
+    -- Draw the playable boundary above contacts, salvos and hazard marks.
+    R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,draw,mode==1)
 end
 function R.pause(p,x,y,side)
     plot(p,x,y+side,side/516,3,side,true)
@@ -362,7 +441,7 @@ function R.hud(p,alert,zoom,dt)
     local side=(mode==1 and 288 or 516)*k
     -- Keep the countdown running behind either large map, never on pause.
     local span,chart=scope(p,zoom or R.threat(p),dt)
-    plot(p,x,y,k,mode,side,false,alert,span,chart)
+    D.radarAnchor()
     local strip=operations[s.operation] or mission
     draw(alert and D.red[strip] or strip,x,y,288*k,28*k)
     local wx=x+(mode==1 and 304 or 532)*k
@@ -382,6 +461,8 @@ function R.hud(p,alert,zoom,dt)
         draw(1,x+(306+j*58)*k,y+11*k,51*k,14*k,green)
     end
 
+    -- Draw all fixed strips before the variable number of map contacts.
+    plot(p,x,y,k,mode,side,false,alert,span,chart)
     if s.awaitingRetreat and (not s.finale or s.finale.phase=="hold") then return end
     -- Leave room above the largest chart for all four simultaneous kills.
     local top=min(D.h*(AC6Camera.external and .073 or .264),y-side-146*k)

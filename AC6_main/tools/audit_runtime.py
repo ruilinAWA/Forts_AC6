@@ -140,8 +140,12 @@ used.update('media/menu/m01/'+clip+'.ogv' for clip in ('report','deploy','orbit'
 used.add('media/menu/m01/screen.png')
 # Future achievement calls also use the available state when the aircraft isn't owned.
 used.update('media/menu/hangar_ui/paint_'+state+'.png' for state in ('owned','available','locked'))
-assert len([p for p in used if p.startswith('scripts/')])==34
-used.update('media/console/g%d.png'%n for n in range(33,127))
+used.add('db/sprites.lua')
+lua.execute("Sprites={} dofile('db/sprites.lua')")
+for sprite in lua.globals().Sprites.values():
+    for state in sprite.States.values():
+        used.add(Path(state.Frames[1].texture).as_posix())
+assert len([p for p in used if p.startswith('scripts/')])==35
 from radio_motion import takes
 for key,(_,_,count) in takes.items():
     used.update(f'media/radio/motion/{key}{i}.png' for i in range(1,count+1))
@@ -157,7 +161,7 @@ finale.update('puff'+str(i) for i in range(48))
 finale.update(['brackets','percent','missing'])
 finale.update('d'+str(i) for i in range(10))
 finale.update('grade'+letter for letter in 'SABCD')
-finale.update('row_'+name for name in 'ac130 ah64 b52 f16 f18 f4e mir rafale su33'.split())
+finale.update('row_'+name for name in 'ac130 ah64 b52 f16 f18 f4e mir rafale su33 c17 abn ifv'.split())
 for code in ('zh','en','ru'):
     finale.update(code+s for s in 'alive lost panel proceed free campaign reinforce timeout timeoutCoop west'.split())
     finale.update(code+'film'+str(n) for n in range(1,17))

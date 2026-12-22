@@ -1,6 +1,6 @@
 -- M01. The briefing symbols and its backdrop have different scales.
 -- The player's spawn is the centre of the opening tactical radar.
-local M={centreX=3800,centreZ=-300,metresPerPixel=64,reveal=40,second=38}
+local M={centreX=3800,centreZ=-300,metresPerPixel=64,reveal=30}
 local function localPoint(u,v)
     return M.centreX+(u-258)*M.metresPerPixel,M.centreZ+(258-v)*M.metresPerPixel
 end
@@ -9,9 +9,6 @@ end
 function M.fromBrief(u,v)
     return localPoint(278.275+(u-293.5)*1.52736,260.103+(v-310.5)*1.52736)
 end
-local function widePoint(u,v)
-    return AC6Region.fromOverview(u,v-5)
-end
 
 function M.spawn(p)
     p.x,p.z=M.centreX,M.centreZ
@@ -19,14 +16,14 @@ function M.spawn(p)
     return math.rad(69)
 end
 
--- One contact per symbol. Heights and patrol speeds are scenario parameters.
--- The straight inbound legs end over the defended districts, inside the AO.
+-- North-up 516 px local chart. Several aircraft share each TGT ring.
+-- Columns: course origin, type, height, defended site, formation.
 local raids={
-    -- u, v, aircraft, altitude, ground contact
-    {522,87,"b52",2640,7},{566,267,"b52",2350,11},{459,300,"b52",2130,9},
-    {405,138,"ac130",1910,6},{438,135,"ac130",2030,7},
-    {461,142,"ac130",1860,8},{470,119,"ac130",2160,10},
-    {328,199,"ah64",910,7},{405,275,"ah64",810,12}
+    {401,176,"b52",1850,10,1},
+    {408,224,"b52",1650,9,2},{413,227,"b52",1760,9,2},
+    {154,206,"ac130",1340,4,3},{160,211,"ac130",1470,4,3},
+    {414,253,"ac130",1520,12,4},{420,259,"ac130",1620,12,4},
+    {405,224,"ah64",910,9,5},{411,228,"ah64",810,12,5}
 }
 -- Air patrols defend their own sector. Only the bay flight hunts the lead.
 local fighters={
@@ -39,7 +36,6 @@ local patrol={
     {240,235,"f16",1540,"west"},{289,209,"f18",1690,"north"},
     {391,290,"f18",1640,"east"},{281,295,"f16",1300,"bay"}
 }
--- Fixed contacts use the actual local plot, including the four boats.
 local bases={
     {73,216,"aamg","west"},{83,211,"sam","west"},{80,224,"aaa","west"},
     {197,157,"aamg","west"},{214,137,"sam","west"},
@@ -47,28 +43,10 @@ local bases={
     {432,198,"aamg","east"},{435,177,"sam","east"},{455,176,"tank","east"},{456,187,"tank","east"}
 }
 local fleet={{230,210,"destroyer"},{242,208,"cruiser"},{250,219,"aegis"},{255,229,"gunboat"}}
-local outer={
-    {142,72,189,144,2110},{354,71,310,144,2210},{458,183,411,197,2010}
-}
--- Symbols that overlap on the wide plot represent flights of four.
--- Time to pass over the bay, then fly a shorter patrol in the combat area.
-local inbound={[1]={1,98},[2]={2,98},[3]={3,158}}
--- Lateral and trailing offsets, then relative height.
-local wing={{0,0,0},{-245,185,45},{245,185,-45},{0,375,85}}
--- These local contacts also exist at time zero, without HUD designations.
-local arrivals={
-    {136,192,185,196,1280,true},{276,164,276,210,1480,true},
-    {288,169,282,212,1610,true},{307,12,340,17,1790},
-    {490,18,514,35,1700},{197,160,225,205,870}
-}
-local function aircraft(row,wide)
-    local project=wide and widePoint or localPoint
-    local x,z=project(row[1],row[2])
-    local u,v=project(row[3]-(wide and 1 or 8),row[4]+(wide and 2 or 8))
-    local duration=M.second
-    return {x=x,y=row[5],z=z,vx=(u-x)/duration,vz=(v-z)/duration,
-        period=duration*120,turn=M.second*120,health=3,kind="air"}
-end
+-- The late bomber pairs are already in flight. Back-project their
+-- positions at 29:30 so the reveal itself causes no motion discontinuity.
+local secondRaid={{198,231,"b52",1280,4,6},{292,187,"b52",1480,14,7},
+                  {325,186,"b52",1610,16,8}}
 
 local function fighter(row,side)
     local x,z=M.fromBrief(row[1],row[2])
@@ -76,43 +54,64 @@ local function fighter(row,side)
         homeX=x,homeY=row[4],homeZ=z,sector=row[5],role="guard",health=6}
 end
 
+local function groundHeight(x,z)
+    return 2000*(1-AC6Bay.shot(x,2000,z,0,-2000,0))
+end
 local function deployAllies(s)
     for i,row in ipairs(patrol) do
         local f=fighter(row,1)
-        f.id=i
+        f.id,f.formation=i,i
         s.friends[i]=f
     end
     local function station(row,ship)
         local x,z=localPoint(row[1],row[2])
-        local y=ship and 6 or 12+1200*(1-AC6Bay.shot(x,1200,z,0,-1200,0))
+        local y=ship and 6 or 2+groundHeight(x,z)
         local id=#s.friends+1
         s.friends[id]={id=id,model=row[3],x=x,y=y,z=z,health=30,area=row[4] or "bay",
-            kind=ship and "ship" or "base"}
+            kind=ship and "ship" or "base",formation=id}
     end
     for _,row in ipairs(bases) do station(row,false) end
     for _,row in ipairs(fleet) do station(row,true) end
-    -- Reinforce each sector without changing the IDs of ship and base targets.
-    for _,row in ipairs(patrol) do
-        for j=-1,1,2 do
-            local f=fighter(row,1)
-            f.id=#s.friends+1
-            f.x,f.y,f.z=f.x-520+j*95,f.y+j*90,f.z+j*405
-            f.homeX,f.homeY,f.homeZ=f.x,f.y,f.z
-            f.nextShot=1200+f.id*17
-            s.friends[f.id]=f
+    -- A single wingman for each sector lead. Keep station IDs unchanged.
+    for sector,row in ipairs(patrol) do
+        local f=fighter(row,1)
+        f.id,f.formation=#s.friends+1,sector
+        f.x,f.y,f.z=f.x-615,f.y-90,f.z-405
+        f.homeX,f.homeY,f.homeZ=f.x,f.y,f.z
+        f.nextShot=1200+f.id*17
+        s.friends[f.id]=f
+    end
+    -- Complete the 12 batteries and 4 naval groups. Keep the chart anchor
+    -- first so every raider and drop zone has a stable formation ID.
+    for id=5,20 do
+        local g=s.friends[id]
+        local ship=g.kind=="ship"
+        local size=ship and (id<=18 and 4 or 3) or (id<=10 and 10 or 9)
+        for j=1,size-1 do
+            local x,z
+            for k=0,11 do
+                local a=(j+id)*2.4+k*.524
+                local r=ship and (200+j*74) or (65+j*22)
+                x,z=g.x+r*math.cos(a),g.z+r*math.sin(a)
+                if AC6Bay.isLand(x,z)~=ship then break end
+            end
+            local y=ship and 6 or 2+groundHeight(x,z)
+            local n=#s.friends+1
+            s.friends[n]={id=n,formation=id,section=id,area=g.area,kind=g.kind,
+                model=g.model,x=x,y=y,z=z,health=ship and 15 or 6}
         end
     end
 end
 
-local function raider(row,s,i)
-    local x,z=M.fromBrief(row[1],row[2])
+local function raider(row,s,i,late)
+    local x,z=localPoint(row[1],row[2])
     local base=#patrol+row[5]
     local g=s.friends[base]
     local dx,dz=g.x-x,g.z-z
     local speed=row[3]=="b52" and 226 or 174
     local distance=math.sqrt(dx*dx+dz*dz)
     local t=distance/speed
-    local o={kind="air",model=row[3],base=base,ax=g.x,az=g.z,area=g.area,
+    local o={kind="air",model=row[3],formation=row[6],base=base,ax=g.x,az=g.z,area=g.area,
         x=x,y=row[4],z=z,offset=i*87,vx=dx/t,vz=dz/t}
     if o.model=="ah64" then
         o.phase=math.atan2(-dx,-dz)
@@ -122,10 +121,70 @@ local function raider(row,s,i)
     else
         -- Fly through the station and bank into a continuous attack orbit.
         local bank=(i%2==0 and 1 or -1)*speed/(120*(o.model=="b52" and 1920 or 1400))
+        if late then
+            o.x,o.z=o.x-M.reveal*o.vx,o.z-M.reveal*o.vz
+            t=t+M.reveal
+        end
         o.turn=math.floor(t*120)
         o.sine,o.cosine=math.sin(bank),math.cos(bank)
     end
     return o
+end
+
+-- Coordinates on the north-up tactical sheet at 29:30. The aircraft
+-- already fly these tracks before the reveal, without a position jump.
+local function inbound(o,u,v)
+    local x,z=localPoint(u,v)
+    o.x,o.z=x-M.reveal*o.vx,z-M.reveal*o.vz
+    return o
+end
+
+-- Two escorts south of the transports and three independent patrols
+-- around the west bank and bay. No incoming columns from the south.
+local function deployEscorts(add)
+    for i,r in ipairs({{386,81},{380,106}}) do
+        local o={kind="air",model="mir",area="north",formation=18,member=i,
+            y=1700+i*90,vx=-26,vy=0,vz=-195,turn=100*120,period=48*120}
+        add(inbound(o,r[1],r[2]),false,true)
+    end
+end
+local pickets={
+    -- Patrol centre, radius, signed speed, area
+    {132,165,1430,185,"west"},{154,267,1800,-185,"west"},{226,125,1650,185,"north"}
+}
+local function deployPickets(add)
+    for i,r in ipairs(pickets) do
+        local x,z=localPoint(r[1],r[2])
+        local radius,speed=r[3],r[4]
+        local phase=i*2.4
+        local dx,dz=math.cos(phase),math.sin(phase)
+        local step=speed/(120*radius)
+        add({kind="air",model=i==2 and "mir" or "f4e",area=r[5],formation=21+i,
+            x=x+radius*dx,z=z+radius*dz,y=1320+i*160,vx=-speed*dz,vy=0,vz=speed*dx,
+            member=1,patrol=true,turn=0,sine=math.sin(step),cosine=math.cos(step)},false)
+    end
+end
+
+-- Three compact flights (3/3/2) above the northern plain and east bank.
+-- Station, release time, reveal position, formation, lateral spacing.
+local transports={
+    {10,79,378,19,19,260},{10,82,385,16,19,-260},{11,85,391,20,19,260},
+    {11,88,424,12,20,-260},{12,91,431,9,20,260},{12,94,437,13,20,-260},
+    {14,98,500,12,21,285},{15,102,504,19,21,-285}
+}
+local function deployTransports(s,add)
+    for i,r in ipairs(transports) do
+        local g=s.friends[r[1]]
+        local x,z=localPoint(r[3],r[4])
+        local dx,dz=g.x-x,g.z-z
+        local offset=r[6]/math.sqrt(dx*dx+dz*dz)
+        -- Pass abeam of the station eight seconds after the drop.
+        local duration=r[2]+8-M.reveal
+        local o={kind="air",model="c17",area=g.area,station=g.id,
+            formation=r[5],release=r[2]*120,cargo=1,loadGroup=21+#pickets+i,
+            y=1430+(i%3)*95,vx=(dx+offset*dz)/duration,vy=0,vz=(dz-offset*dx)/duration}
+        add(inbound(o,r[3],r[4]),false,true)
+    end
 end
 
 function M.deploy(p,s,previous,shared)
@@ -153,11 +212,14 @@ function M.deploy(p,s,previous,shared)
         return
     end
     deployAllies(s)
-    if not shared then AC6CombatAI.addWingman(p,s) end
+    if not shared then
+        AC6CombatAI.addWingman(p,s)
+        s.friends[s.wingman].formation=21
+    end
     local function add(o,required,late)
         o.required=required or false
         o.model=o.model or (o.required and "b52" or "mir")
-        o.maxHealth=(o.model=="b52" or o.model=="ac130") and 4 or 3
+        o.maxHealth=(o.model=="b52" or o.model=="ac130" or o.model=="c17") and 4 or 3
         o.health=o.maxHealth
         o.id=#s.targets+1
         o.unmarked=late or false
@@ -171,6 +233,7 @@ function M.deploy(p,s,previous,shared)
     s.interceptor="bay"
     for i,row in ipairs(fighters) do
         local o=fighter(row,-1)
+        o.formation=8+i
         o.slot=row[6] or (i-1)%2+1
         if o.sector==s.interceptor then
             local x,z=M.centreX-o.x,M.centreZ-o.z
@@ -179,31 +242,21 @@ function M.deploy(p,s,previous,shared)
         end
         add(o,false)
     end
-    for i,row in ipairs(outer) do
-        local route=inbound[i]
-        for j,offset in ipairs(wing) do
-            local o=aircraft(row,true)
-            local speed=math.sqrt(o.vx^2+o.vz^2)
-            local dx,dz=o.vx/speed,o.vz/speed
-            o.x=o.x+offset[1]*dz-offset[2]*dx
-            o.z=o.z-offset[1]*dx-offset[2]*dz
-            o.y=o.y+offset[3]
-            o.flight,o.member=route[1],j
-            o.area=AC6Orders.sectors[o.flight]
-            o.turn,o.period=route[2]*120,24*120
-            add(o,false,true)
-        end
+    deployEscorts(add)
+    for i,row in ipairs(secondRaid) do add(raider(row,s,9+i,true),true,true) end
+    for i,row in ipairs(secondRaid) do
+        local o=raider(row,s,12+i,true)
+        o.x,o.z,o.y=o.x+280,o.z-210,o.y+80
+        add(o,true,true)
     end
-    local arrivalAreas={"west","bay","bay","north","east","west"}
-    for i,row in ipairs(arrivals) do
-        local o=aircraft(row,false)
-        o.area=arrivalAreas[i]
-        add(o,row[6],true)
-    end
+    deployTransports(s,add)
+    deployPickets(add)
 end
 
+-- Lateral and trailing offsets, then relative height.
+local wing={{0,0,0},{-245,185,45},{245,185,-45},{0,375,85}}
 local reinforcements={"f18","rafale"}
--- Decide once, when the last of the original twelve TGT goes down.
+-- Decide once, when the last of the original fifteen TGT goes down.
 -- The shared battlefield clock excludes menus and pauses in solo play.
 M.reinforcementSeconds=240
 function M.nextWave(p,s)
@@ -232,13 +285,119 @@ function M.nextWave(p,s)
     return true
 end
 
-function M.move(o,tick)
+-- Attrition relief belongs to the shared mission clock. Never advance
+-- the required waves, or count transports and parachuting vehicles as CAP.
+M.reliefSeconds,M.reliefMinimum=60,12
+function M.relieve(s)
+    local interval=M.reliefSeconds*120
+    if not s.revealTick or s.tick<s.revealTick or s.tick%interval~=0
+        or s.remaining<=0 or s.awaitingRetreat or s.finale then return end
+    local active=0
+    for _,o in ipairs(s.targets) do
+        if o.health>0 and not o.unmarked and o.kind=="air" and o.model~="c17" and not o.carrier then
+            active=active+1
+            if active>=M.reliefMinimum then return end
+        end
+    end
+    -- Two pairs cross the eastern boundary on separate tracks. Keep them
+    -- together on ingress, then hand each member to the normal combat AI.
+    local east=AC6Region.bounds.east
+    local speed=360
+    local run=(east-M.centreX)/speed
+    for flight=1,2 do
+        local side=flight==1 and 1 or -1
+        local formation=40+2*(s.tick/interval-1)+flight
+        for j=1,2 do
+            local id=#s.targets+1
+            s.targets[id]={id=id,formation=formation,member=j,kind="air",area="east",
+                model=flight==1 and "mir" or "f4e",required=false,health=3,maxHealth=3,
+                x=east-600+(j-1)*300,y=1550+flight*260+(j-1)*80,
+                z=M.centreZ+side*(6800+(j-1)*350),vx=-speed,vy=0,vz=-side*4400/run,
+                turn=s.tick+math.floor((run+18)*120),period=36*120}
+        end
+    end
+    s.scan=0
+end
+
+-- The cargo becomes an independent target only when it leaves the ramp.
+-- Each transport carries a single IFV. Once released it survives the carrier.
+local function drop(o,s)
+    local id=#s.targets+1
+    local g=s.friends[o.station]
+    local back=21/math.sqrt(o.vx*o.vx+o.vz*o.vz)
+    local x,z=o.x-back*o.vx,o.z-back*o.vz
+    local destX,destZ=x+o.vx*3,z+o.vz*3
+    -- Keep the glide inside the coastal plain, even at a river bend.
+    for i=1,10 do
+        if AC6Bay.isLand(destX,destZ) then break end
+        destX,destZ=(destX+g.x)*.5,(destZ+g.z)*.5
+    end
+    local floorY=2+groundHeight(destX,destZ)
+    local duration=math.max(1,(o.y-floorY)/23)
+    s.targets[id]={id=id,kind="air",model="abn",required=false,area=g.area,
+        carrier=o.id,station=o.station,formation=o.loadGroup,
+        health=2,maxHealth=2,x=x,y=o.y,z=z,vx=(destX-x)/duration,vy=-23,
+        vz=(destZ-z)/duration,floorY=floorY,landingX=destX,landingZ=destZ}
+    o.cargo=0
+    s.scan=0
+end
+local function armor(o,s)
+    if o.kind=="air" then
+        o.x,o.y,o.z=o.x+o.vx/120,o.y+o.vy/120,o.z+o.vz/120
+        if o.y>o.floorY then return end
+        o.x,o.y,o.z=o.landingX,o.floorY,o.landingZ
+        o.kind,o.model,o.base,o.offset="ground","ifv",o.station,o.id*67
+        o.since,o.secondary,o.locked=nil,false,false
+        o.vx,o.vy,o.vz=0,0,0
+        s.scan=0
+    end
+    if (s.tick+o.id)%60==0 then
+        local g=s.friends[o.base]
+        if not g or g.health<=0 then
+            local best=4500^2
+            g=nil
+            for _,t in ipairs(s.friends) do
+                if t.kind=="base" and t.health>0 then
+                    local d=(o.x-t.x)^2+(o.z-t.z)^2
+                    if d<best then best,g,o.base=d,t,t.id end
+                end
+            end
+        end
+        o.vx,o.vz=0,0
+        if g then
+            local x,z=g.x-o.x,g.z-o.z
+            local d=math.sqrt(x*x+z*z)
+            if d>285 and AC6Bay.isLand(o.x+10*x/d,o.z+10*z/d) then
+                o.vx,o.vz=13*x/d,13*z/d
+            end
+        end
+    end
+    if o.vx~=0 or o.vz~=0 then
+        o.x,o.z=o.x+o.vx/120,o.z+o.vz/120
+        if (s.tick+o.id)%12==0 then
+            o.y=2+groundHeight(o.x,o.z)
+        end
+    end
+end
+function M.move(o,tick,s)
+    if o.carrier then armor(o,s) return end
+    if o.model=="c17" then
+        o.x,o.z=o.x+o.vx/120,o.z+o.vz/120
+        if o.cargo>0 and not o.unmarked and tick>=o.release and not s.finale and not s.awaitingRetreat then drop(o,s) end
+        if not AC6Region.inside(o.x,o.z,s.finale) and tick>o.release then o.health=0 s.scan=0 end
+        return
+    end
     if o.model=="ah64" then
         local phase=o.phase+tick*o.rate/120
         local a,b=math.sin(phase),math.cos(phase)
         o.x,o.z=o.ax+o.radius*a,o.az+o.radius*b
         o.vx,o.vz=54*b,-54*a
         return
+    end
+    if o.member and not o.sine then
+        local west,east,south,north=AC6Region.limits(s and s.finale)
+        if o.x<west and o.vx<0 or o.x>east and o.vx>0 then o.vx=-o.vx end
+        if o.z<south and o.vz<0 or o.z>north and o.vz>0 then o.vz=-o.vz end
     end
     if o.turn and tick>o.turn then
         if o.sine then
@@ -253,7 +412,7 @@ end
 -- Ground strikes use the same collision query as the pilot.
 -- Keep the actual shot alive independently of the launcher and camera.
 function M.attack(o,s,scene)
-    if (s.tick-o.offset)%960~=0 then return end
+    if o.unmarked or (s.tick-o.offset)%(o.carrier and 480 or 960)~=0 then return end
     local g=s.friends[o.base]
     if not g or g.health<=0 then return end
     local dx,dy,dz=g.x-o.x,g.y-o.y,g.z-o.z

@@ -9,8 +9,6 @@ local length=regionMap.bridgeLength -- 44-45 seconds along the crossing at a dis
 local scale=length/7600
 T.length=length
 local function round(v) return floor(v+.5) end
-local beams={}
-for i=4,103 do beams[i]=D.texture("bay/rail"..i) end
 local towersLOD={}
 for i=0,3 do
     local views={}
@@ -392,19 +390,8 @@ local function line(x,y,z,a,b,c,width,col)
     if lo>hi then return end
     local thick=max(1,min(H*.09,round(width*focal*((1-(lo+hi)*.5)/d+(lo+hi)*.5/h))))
     local ax,ay,bx,by=x0+lo*dx,y0+lo*dy,x0+hi*dx,y0+hi*dy
-    local w,h=abs(ax-bx),abs(ay-by)
-    local kind=1
-    local major,minor=max(w,h),min(w,h)
-    local pad=thick*.5
-    if minor>.5 and major>1 then
-        pad=pad*sqrt(1+(minor/major)^2)
-        local j=round(3*math.log(1+minor/(2*pad))/.69314718)
-        kind=beams[4*min(25,j)+(w<h and 2 or 0)+(dx*dy<0 and 1 or 0)] or 1
-    end
-    local px,py=w<h and pad or .6,w<h and .6 or pad
-    local left,top=round(min(ax,bx)-px),round(min(ay,by)-py)
-    D.sprite(kind,left,top,max(1,round(max(ax,bx)+px)-left),
-        max(1,round(max(ay,by)+py)-top),-46,col)
+    local kind,left,top,w,h=D.lineBounds(ax,ay,bx,by,thick)
+    D.sprite(kind,left,top,w,h,-46,col)
 end
 local function stamp(tex,x,y,z,w,h,col)
     put(1,x,y,z)

@@ -1,6 +1,7 @@
 dofile("scripts/forts.lua")
 dofile(path.."/scripts/settings.lua")
 dofile(path.."/scripts/flight.lua")
+dofile(path.."/scripts/flight_sprites.lua")
 dofile(path.."/scripts/draw.lua")
 dofile(path.."/scripts/sea.lua")
 dofile(path.."/scripts/f16.lua")
@@ -26,6 +27,7 @@ dofile(path.."/scripts/coop.lua")
 dofile(path.."/scripts/crash.lua")
 dofile(path.."/scripts/video.lua")
 dofile(path.."/scripts/briefing.lua")
+dofile(path.."/scripts/departure.lua")
 dofile(path.."/scripts/hangar_catalog.lua")
 dofile(path.."/scripts/hangar.lua")
 dofile(path.."/scripts/menu.lua")
@@ -250,7 +252,7 @@ local function update(callbackTime)
         end
     end
     local page=menu.page
-    local ui=page=="brief" or menu.inHangar()
+    local ui=page=="brief" or page=="departure" or menu.inHangar()
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
     measure(not suspended and phase or nil,delta)
     -- The native player and the retained controls continue independently.
@@ -546,7 +548,17 @@ function OnKey(key,down)
         if key:lower()=="a" and menu.page~="map" and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
         if down and not held[code] then
             held[code]=true
-            if crash.active then action(crash.key(name)) else action(menu.key(name)) end
+            if crash.active then
+                local before=crash.choice
+                local command=crash.key(name)
+                action(command)
+                if command then AC6Music.menu("confirm")
+                elseif before~=crash.choice then AC6Music.menu("select") end
+            else
+                local command,sound=menu.key(name)
+                action(command)
+                AC6Music.menu(sound)
+            end
         end
         return true
     end

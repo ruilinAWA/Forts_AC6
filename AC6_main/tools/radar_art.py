@@ -20,6 +20,7 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
+    if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if '--lines' in sys.argv and not (name in ('mission','overview','ring','charge','cover','attack','standby') or name.startswith(('scope','op','sheet','withdraw'))):return
     if '--overview' in sys.argv and name!='overview':return
     if alert:
@@ -93,10 +94,11 @@ text(1,13,'[DESTROYED]',25)
 save('destroyed')
 if alert:sys.exit(0)
 for name,label in [('b52','B-52'),('mir','MIR-2000-5'),('f18','F/A-18F'),('rafale','RAFALE M'),('uh9','UH-9'),
-                   ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C')]:
+                   ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C'),('c17','C-17'),('abn','ABN TANK'),('ifv','IFV')]:
     start(156,28)
     text(1,13,label,25,white)
     save(name)
+if "--airlift" in sys.argv:sys.exit(0)
 for n in range(10):
     start(16,28)
     text(8,13,str(n),25,white,'mm')

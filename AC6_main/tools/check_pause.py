@@ -12,6 +12,13 @@ function W.step(p,k,scene) pilot=p step(p,k,scene) end
 local function tap(...)
     for _,k in ipairs({...}) do OnKey(k,true) OnKey(k,false) run(2) end
 end
+local function finishDeparture()
+    local saved=R.saved
+    assert(M.page=='departure' and not AC6Departure.ready)
+    run(310)
+    assert(AC6Departure.ready and M.page=='departure' and R.saved==saved)
+    tap('enter')
+end
 local function disabled()
     local t=pilot.remainingTicks
     tap('enter','down','enter')
@@ -26,7 +33,7 @@ tap('mouse right') assert(M.page=='main')
 for i=1,4 do tap('enter') end
 tap('space','enter','enter','enter')
 assert(M.standby and active('menu/hangar_f16/solo') and not active('menu/hangar_f16/formation'))
-tap('enter')
+tap('enter') finishDeparture()
 run(4)
 assert(pilot and not M.page and not R.save and pilot.weapons.mode==1)
 assert(pilot.weapons.friends[pilot.weapons.wingman])
@@ -59,7 +66,7 @@ tap('up','up','enter') assert(M.page=='hangar')
 tap('enter') assert(M.page=='loadout')
 tap('enter') assert(M.page=='loadout' and M.standby and R.saved==pending)
 assert(pilot.remainingTicks==t and pilot.x==x and pilot.z==z)
-tap('enter') run(4)
+tap('enter') finishDeparture() run(4)
 assert(not M.page and pilot.remainingTicks<=t and pilot.remainingTicks>t-20 and not R.save)
 assert(not R.saved and M.stats[1]==1 and pilot.score==760 and pilot.weapons.gunAmmo==597)
 assert(pilot.weapons.mode==1 and math.abs(pilot.x-x)<40 and math.abs(pilot.z-z)<40)
@@ -87,7 +94,7 @@ tap('down','enter','enter','enter')
 assert(M.page=='brief' and R.saved==saved and R.save==saved)
 tap('space','enter','enter')
 assert(M.page=='loadout' and M.row==1)
-tap('enter','enter')
+tap('enter','enter') finishDeparture()
 assert(not M.page and R.save==saved and not R.saved)
 assert(R.final(pilot.weapons) and pilot.weapons.mode==2 and saved.pilot.weapons.mode==2)
 assert(pilot.score==saved.pilot.score and pilot.damage==saved.pilot.damage)
@@ -111,6 +118,7 @@ function GetMousePos() return Vec3(310*screenW/1920,639*screenH/1080) end
 tap('mouse left') GetMousePos=nil
 assert(M.page=='campaign' and R.saved and R.saved.pilot.score==1234)
 tap('down','enter','enter','enter','space','enter','enter','enter','enter')
+finishDeparture()
 assert(not M.page and not R.saved and pilot.score==0 and pilot.weapons.gunAmmo==800)
 OnExit()
 """)

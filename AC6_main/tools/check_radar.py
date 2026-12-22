@@ -16,9 +16,15 @@ run(20)
 local s=pilot.weapons
 assert(active("hud_r_scope") and active("hud_r_mission") and active("hud_r_charge"))
 assert(active("hud_r_standby") and active("hud_r_destroyed"))
+local function tactical()
+    for _,c in pairs(controls) do
+        if c.show and c.color and c.color[4]==222 and c.color[1]==1 and c.color[2]==12 then return c end
+    end
+    error("tactical chart missing")
+end
 local small=active("hud_r_scope").size.x
 OnKey("R",true) OnKey("R",true) run(3)
-assert(s.radar==2 and active("hud_r_sheet9").size.x>small)
+assert(s.radar==2 and tactical().size.x>small)
 OnKey("R",false)
 tap("R") assert(s.radar==3 and active("hud_r_overview"))
 tap("R") assert(s.radar==1 and active("hud_r_scope"))
@@ -72,7 +78,7 @@ do
         s.radar=mode
         d.begin() AC6Radar.hud(p) d.finish()
         local white,green=0,0
-        local map=active(mode==1 and "hud_r_scope_wide" or mode==2 and "hud_r_sheet9" or "hud_r_overview")
+        local map=mode==2 and tactical() or active(mode==1 and "hud_r_scope_wide" or "hud_r_overview")
         assert(map)
         for _,o in pairs(controls) do
             if o.show and o.file and o.file:find("/hud_r_missile") then
@@ -86,6 +92,24 @@ do
         assert(white==2 and green==(mode==1 and 0 or #s.enemyMissiles))
     end
     for mode=1,3 do render(mode) end
+    local x,z=p.x,p.z
+    s.radar=2
+    for _,shift in ipairs({0,9900,10100,22000,-19000}) do
+        p.x,p.z=x+shift,z-shift*.45
+        d.begin() AC6Radar.hud(p) d.finish()
+        local panel=tactical()
+        local centered=false
+        for _,c in pairs(controls) do
+            if c.show and c.file and c.file:find("hud_r_jet") and c.color[1]==255 and c.color[2]==255 and c.size.x==math.floor(18*panel.size.x/516+.5) then
+                assert(math.abs(c.pos.x+c.size.x*.5-panel.pos.x-panel.size.x*.5)<=1)
+                assert(math.abs(c.pos.y+c.size.y*.5-panel.pos.y-panel.size.y*.5)<=1)
+                centered=true
+            end
+        end
+        assert(centered)
+    end
+    p.x,p.z=x,z
+    print("Tactical chart stays centered across former sheet edges")
     s.tick=s.tick+a.duration/2 AC6Mission.updateMissiles(s)
     assert(math.abs(a.x-a.ox-.5*a.dx)<.00001 and math.abs(a.z-a.oz-.5*a.dz)<.00001)
     s.tick=s.tick+a.duration/2 AC6Mission.updateMissiles(s)

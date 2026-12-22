@@ -1,0 +1,78 @@
+-- The database and the renderer must enumerate the same states in order.
+-- Slots can change from sea to cloud to geometry as the depth order changes.
+-- Use a common sprite so this never requires rebinding a texture by path.
+AC6FlightSpriteName="AC6_All"
+function AC6FlightSprites(emit)
+    local index=0
+    local function add(file)
+        index=index+1
+        emit("K"..index,file)
+    end
+    local function series(prefix,count,first)
+        for i=0,count-1 do add(prefix..(i+(first or 0))) end
+    end
+    add("solid")
+    series("corner",4)
+    series("w",60,4)
+    for i=0,2 do series("vapor/p"..i.."_",72) end
+    for i=0,3 do
+        series("bay/towers/b"..i.."_",72)
+        for j=0,1 do series("bay/sea/swell"..i.."_"..j.."_",36) end
+    end
+    for i=0,1 do series("bay/sea/crest"..i.."_",36) end
+    series("bay/sea/air",128)
+    series("bay/rail",100,4)
+    series("hud_w_trail",48)
+    series("hud_w_ray",24)
+    -- Roll changes the pitch ladder and the number of visible brackets.
+    -- Keep the following instruments on the same native sprite as well.
+    series("deg",19)
+    series("bar",60)
+    series("dash",60)
+    for _,file in ipairs({"nose","vee","pole","flame","hud_alert_warning","hud_stall",
+        "hud_w_caution","hud_w_garuda2","hud_w_wingman","hud_w_blast","hud_r_overview",
+        "hud_r_range","hud_r_charge","hud_r_standby","hud_r_attack","hud_r_cover",
+        "hud_r_all_attack","hud_r_all_cover","hud_r_ask_attack","hud_r_ask_cover","hud_r_no_support"}) do
+        add(file)
+    end
+    for _,variant in ipairs({"","alert_"}) do
+        local h,r,w="hud_"..variant,"hud_r_"..variant,"hud_w_"..variant
+        series(h,10)
+        series(h.."dir",8)
+        series(h.."speed",5)
+        series(h.."alt",5)
+        add(h.."ab")
+        for _,name in ipairs({"simple","full","orbit"}) do
+            add(h..name)
+            add(h..name.."_retreat")
+        end
+        for _,name in ipairs({"scope","scope_wide","scope_near","mission","destroyed"}) do add(r..name) end
+        series(r.."op",4,1)
+        for _,name in ipairs({"mssl","xma4","ready","empty","level","high_g","hit","kill","gunsight","wpn1","wpn2"}) do
+            add(w..name)
+        end
+    end
+    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv"}) do
+        add("hud_w_"..name)
+        add("hud_r_"..name)
+    end
+    series("hud_r_sheet",16)
+    series("hud_r_digit",10)
+    series("hud_r_missile",18)
+    series("hud_r_withdraw",36)
+    series("hud_r_jet",36)
+    add("hud_r_ring")
+    for _,name in ipairs({"friendly_air","friend","target","tgt","primary","secondary","lock","special"}) do
+        add("hud_w_"..name)
+    end
+    add("hud_w_drone")
+    series("hud_w_drone",35,1)
+    add("hud_w_spark")
+    add("hud_w_exhaust")
+    add("bay/smoke")
+    add("f16/body")
+    series("f16/store",6,1)
+    for _,part in ipairs({"flapl","flapr","rudder","stabl","stabr","brake"}) do
+        series("f16/"..part,part:sub(1,4)=="stab" and 61 or 33)
+    end
+end

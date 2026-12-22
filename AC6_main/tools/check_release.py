@@ -15,6 +15,10 @@ assert modules == {p.as_posix() for p in Path("scripts").glob("*.lua")}
 assert not ({p.name for p in Path(".").glob("*.lua")} -
             {"script.lua","mod.lua","displayname.lua","itemversion.lua","publishedfileid.lua"})
 print(len(modules),"nested modules found, root entries preserved")
+assert not (pack/'media/menu/m01/departure.ogv').exists()
+for sound in ('select','confirm','back','garuda','reveal'):
+    file = Path('media/menu') / (sound + '.mp3')
+    assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
 with Image.open('preview.jpg') as im:
     assert im.width*9==im.height*16 and im.format=='JPEG'
     im.verify()
@@ -26,6 +30,11 @@ base=base.replace("path='.'","path='"+prefix+"'").replace('    if s:sub(1,5)=="m
     if s:find("^mods/") then error("virtual path unavailable") end
 """)
 exec(base)
+lua.execute('Sprites={} dofile(path.."/db/sprites.lua")')
+assert g.Sprites[1].Name == g.AC6FlightSpriteName
+for state in g.Sprites[1].States.values():
+    uri=state.Frames[1].texture
+    assert uri.startswith(prefix+'/') and (pack/uri[len(prefix)+1:]).is_file(),uri
 lua.execute("""
 data={}
 function GetGameMode() return 'Multiplayer' end
@@ -54,5 +63,9 @@ assert atlas and len(atlas)>500
 for i,uri in atlas.items():
     assert uri.startswith(prefix+'/') and (pack/uri[len(prefix)+1:]).exists(),(i,uri)
 for png in Path("media").rglob("*.png"):
-    with Image.open(png) as im: im.verify()
+    assert not (pack/'media/menu/m01/departure.ogv').exists()
+for sound in ('select','confirm','back','garuda','reveal'):
+    file = Path('media/menu') / (sound + '.mp3')
+    assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
+with Image.open(png) as im: im.verify()
 print("Numeric event route, sibling Steam music package, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")

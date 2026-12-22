@@ -1,6 +1,9 @@
 """Run M01 at the normal 120 Hz physics rate, with no Forts process."""
 from pathlib import Path
-exec(Path("tools/check.py").read_text().split("tex={}")[0])
+import os, sys
+fixture=Path("tools/check.py").read_text().split("tex={}")[0]
+if "--release" in sys.argv: os.chdir("../.build/AC6_main")
+exec(fixture)
 lua.execute("""
 local w,m,b=AC6Weapons,AC6Mission,AC6Bay
 local p={score=0}
@@ -20,7 +23,32 @@ end
 close(p.heading,69)
 checkPoint(p,258,258)
 local initial=#s.targets
-assert(initial==36 and s.remaining==12)
+assert(initial==37 and s.remaining==15)
+-- Count by local chart position, including contacts beyond the north
+-- edge that would be pinned to it. An isolated aircraft has 1.8 km clear.
+local function distribution(left,middle,right,minimum)
+    local n={0,0,0}
+    local singles=0
+    for _,o in ipairs(s.targets) do
+        if not o.unmarked and o.health>0 and o.kind=="air" then
+            local u,v=(o.x-m.centreX)/64+258,(m.centreZ-o.z)/64+258
+            if v<130 then
+                local j=u<172 and 1 or u<344 and 2 or 3
+                n[j]=n[j]+1
+            elseif u>100 and u<415 and v>135 and v<382 then
+                local isolated=true
+                for _,t in ipairs(s.targets) do
+                    if t~=o and not t.unmarked and t.health>0 and (t.x-o.x)^2+(t.z-o.z)^2<=1800^2 then
+                        isolated=false break
+                    end
+                end
+                if isolated then singles=singles+1 end
+            end
+        end
+    end
+    assert(n[1]<=left and n[2]<=middle and n[3]<=right and singles>=minimum)
+end
+distribution(1,4,2,6)
 -- Fixed contacts in the original tactical image and the separate
 -- north-up overview crop. Check the independent capture, not the fit.
 checkPoint(s.friends[5],73,216)
@@ -36,7 +64,10 @@ overview(s.friends[5],194,256,3)
 overview(s.friends[9],234,232,5)
 overview(s.friends[11],266,217,5)
 overview(s.friends[15],309,245,6)
-assert(math.abs(s.targets[1].x-27434)<1 and math.abs(s.targets[1].z-21412)<1)
+checkPoint(s.targets[1],401,176)
+checkPoint(s.targets[2],408,224)
+checkPoint(s.targets[4],154,206)
+checkPoint(s.targets[6],414,253)
 for i=1,18 do
     local o=s.targets[i]
     assert(AC6Region.inside(o.x,o.z))
@@ -47,61 +78,92 @@ for _,o in ipairs(s.friends) do
     if o.kind~="air" then assert(b.isLand(o.x,o.z)==(o.kind=="base")) end
     assert(AC6Region.inside(o.x,o.z))
 end
-assert(groups.air==13 and groups.ship==4 and groups.base==12)
+assert(groups.air==9 and groups.ship==14 and groups.base==114)
 assert(s.friends[s.wingman].callsign=="Garuda2")
-local flights={0,0,0}
-local totals={b52=3,ac130=4,ah64=2,f4e=4,mir=4,f16=1}
-local delayed=0
+local function formations(rows,required)
+    local ids,n={},0
+    for _,o in ipairs(rows) do
+        assert(o.formation)
+        if (not required or o.required) and not ids[o.formation] then
+            ids[o.formation]=true n=n+1
+        end
+    end
+    return n
+end
+assert(formations(s.friends)==21 and formations(s.targets)==24 and formations(s.targets,true)==8)
+local delayed,escorts,bombers,cargo=0,0,0,0
+local carriers={}
 for i,o in ipairs(s.targets) do
-    if o.unmarked then delayed=delayed+1
-    else totals[o.model]=totals[o.model]-1 end
-    if o.flight then
-        assert(o.unmarked)
-        flights[o.flight]=flights[o.flight]+1
+    if o.unmarked then
+        delayed=delayed+1
+        if o.required then
+            assert(o.model=="b52")
+            bombers=bombers+1
+        elseif o.model=="c17" then
+            carriers[#carriers+1]=i
+            cargo=cargo+o.cargo
+        else
+            assert(o.area=="north" and o.member)
+            escorts=escorts+1
+        end
     end
 end
-assert(delayed==18)
-for _,count in ipairs(flights) do assert(count==4) end
-for _,count in pairs(totals) do assert(count==0) end
+assert(delayed==16 and escorts==2 and bombers==6 and #carriers==8 and cargo==8)
 local contact=s.targets[19]
 local startZ=contact.z
 for i=8,9 do
     local h=s.targets[i]
     assert(h.model=="ah64" and h.required and s.friends[h.base].kind=="base")
 end
-advance(4560)
+advance(3360)
 for i=8,9 do
     local f=s.friends[s.targets[i].base]
     assert(f.health<30 and f.health>0,"no ground attacks")
 end
 assert(contact.z~=startZ and not contact.visible and contact.unmarked)
 for i,o in ipairs(s.targets) do
-    assert(o.id==i and AC6Region.inside(o.x,o.z))
+    assert(o.id==i and (o.unmarked or AC6Region.inside(o.x,o.z)))
 end
-checkPoint(s.targets[32],276-8,210+8)
-local x=s.targets[32].x
+checkPoint(s.targets[22],292-2*s.targets[22].vx/64,187+2*s.targets[22].vz/64)
+local x=s.targets[22].x
 local groundHealth=s.friends[s.targets[8].base].health
 w.respawn(p)
 s=p.weapons
-assert(s.tick==4560 and #s.targets==initial and s.targets[32].x==x)
+assert(s.tick==3360 and #s.targets==initial and s.targets[22].x==x)
 assert(s.friends[s.targets[8].base].health==groundHealth)
-local late=s.targets[32]
+local late=s.targets[22]
 advance(239)
-assert(late.x>x and late.physical and late.unmarked and not late.visible and not late.ahead)
+assert(late.x<x and not late.physical and late.unmarked and not late.visible and not late.ahead)
 advance(1)
-assert(s.targets[32]==late and not late.unmarked and late.visible and #s.targets==initial)
-for _,o in ipairs(s.targets) do assert(not o.unmarked) end
+checkPoint(late,292,187)
+assert(s.targets[22]==late and not late.unmarked and late.visible and #s.targets==initial)
+for _,o in ipairs(s.targets) do assert(not o.unmarked and AC6Region.inside(o.x,o.z),o.id) end
+distribution(1,4,10,4)
+-- Check all three inbound groups are inside the tactical sheet as
+-- aircraft, without pinned edge dots or extra columns over the sea.
+local flights={0,0,0}
+for _,id in ipairs(carriers) do
+    local o=s.targets[id]
+    local u,v=(o.x-m.centreX)/64+258,(m.centreZ-o.z)/64+258
+    assert(u>370 and u<507 and v>9-1e-6 and v<24 and o.vz<0)
+    local j=u<400 and 1 or u<470 and 2 or 3
+    flights[j]=flights[j]+1
+end
+assert(flights[1]==3 and flights[2]==3 and flights[3]==2)
+for _,o in ipairs(s.targets) do
+    assert((m.centreZ-o.z)/64+258<320,"unexpected southern flight")
+end
 print("M01 charts, patrols, fleet, delayed contacts and respawn passed")
 
 p.score=0
 w.reset(p)
 s=p.weapons
 for _,o in ipairs(s.targets) do if o.required and not o.unmarked then w.damage(p,o,4,"player") end end
-assert(not s.awaitingRetreat and s.remaining==3)
+assert(not s.awaitingRetreat and s.remaining==6)
 advance(400)
 w.respawn(p)
 s=p.weapons
-assert(s.remaining==3 and s.targets[32].unmarked and s.tick==400)
+assert(s.remaining==6 and s.targets[22].unmarked and s.tick==400)
 advance(4400)
 for i=1,initial do local o=s.targets[i] if o.required then w.damage(p,o,4,"player") end end
 for wave,model in ipairs({"f18","rafale"}) do
@@ -121,7 +183,7 @@ local incidental=0
 for _,o in ipairs(s.targets) do
     if not o.required and o.health==0 then incidental=incidental+1 end
 end
-assert(s.awaitingRetreat and not s.grade and s.objectives==20)
+assert(s.awaitingRetreat and not s.grade and s.objectives==23)
 assert(p.score==200*(s.objectives+incidental))
 for _,o in ipairs(s.targets) do w.damage(p,o,4,"player") end
 assert(s.awaitingRetreat and not s.grade and p.score==200*(initial+8))

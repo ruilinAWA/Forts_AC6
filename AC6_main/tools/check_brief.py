@@ -47,12 +47,12 @@ local function size(w,h,x,y)
 end
 local streams,id,lines={},0,{}
 local function tracks()
-    local n,voice,score=0
+    local ui,voice,score
     for i,file in pairs(streams) do
-        n=n+1
-        if file:find('/m01/') then assert(not voice) voice=i else assert(not score) score=i end
+        if file:find('/m01/') then assert(not voice) voice=i
+        elseif file:match('/media/menu/%a+%.mp3$') then assert(not ui) ui=i
+        else assert(not score) score=i end
     end
-    assert(n<=2)
     return score,voice
 end
 function StartStream(file,v)

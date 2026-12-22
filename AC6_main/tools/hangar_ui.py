@@ -432,13 +432,6 @@ def page(is_weapon,unknown=False,standby=False):
         label(155,183,'玩家|Player|Игрок')
         if standby=='formation':
             label(155,356,'僚机|Wingman|Ведомый')
-        text(154,852,'需要部署这次选择吗？|Deploy with this selection?|Вылететь в этом составе?',31,FG,1540,5 if not lang else 1)
-        d.rectangle((0,937,1919,1079),fill=(3,14,29,90))
-        d.line((0,937,1919,937),fill=(114,164,184,54),width=2)
-        for x,k,c,caption in [(1423 if not lang else 1250,'A','#adc845','确认|Confirm|Подтвердить'),(1544 if not lang else 1540,'B','#ed5054','取消|Cancel|Отмена')]:
-            d.ellipse((x,988,x+37,1025),fill=c)
-            text(x+19,1006,k,29,DARK,35,0,'center',True)
-            text(x+47,1006,caption,27,FG,237,4 if not lang else 1)
         save('standby' if standby=='formation' else 'solo')
         return
     text(273,103,'»»  选择武器|»»  Select weapon|»»  Выбор вооружения' if is_weapon else '»»  机库|»»  Hangar|»»  Ангар',22,FG,640,3)
@@ -554,6 +547,14 @@ def localized():
     line('prep2h',pages['prep'][1][1][1],1460,80,30,FG,4 if not lang else 1,folder=root.parent/'ui'/languages[lang])
 
 def deployment_labels():
+    start(1920,143)
+    d.rectangle((0,0,1919,142),fill=(3,14,29,90))
+    d.line((0,0,1919,0),fill=(114,164,184,54),width=2)
+    save('deploy_buttons')
+    for name,words in [
+        ('deploy_question','需要部署这次选择吗？|Deploy with this selection?|Вылететь в этом составе?'),
+        ('deploy_order','Garuda 队，出击起飞|Garuda team, time to take off.|Группа Гаруда, пора взлетать.')]:
+        line(name,words,1548,60,31,FG,5 if not lang else 1)
     page(False,standby='formation')
     page(False,standby='solo')
     line('pilot','»»»  玩家|»»»  Player|»»»  Игрок',630,38,21,FG,3)

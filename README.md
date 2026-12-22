@@ -21,7 +21,11 @@ Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human sq
 
 Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
 
-The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the first 12 **TGT** aircraft within four minutes of takeoff to bring in four F/A-18Fs, followed by four Rafale Ms. If you take longer, both waves are skipped. On either route, eight Su-33s arrive with the reinforcement warning in phase two. Evade Nimbus and Strigon, then cross the dashed western line. Turn back before you reach the solid boundary. You retain control for 15 seconds. Results separate your kills from the team score.
+On the hangar standby screen, left-click to deploy or right-click to cancel. Hangar music continues under the Garuda call and stops when the mission map opens. Left-click again to launch.
+
+Hidden aircraft appear 30 seconds into the mission. Each C-17 drops one infantry fighting vehicle at a time. When enemy numbers run low, two non-TGT formations can arrive from the east. Only the selected target blinks on radar. The medium map stays centered on your aircraft, and radar zoom prioritizes the combat boundary as you approach it.
+
+The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the first 15 **TGT** aircraft within four minutes of takeoff to bring in four F/A-18Fs, followed by four Rafale Ms. If you take longer, both waves are skipped. On either route, eight Su-33s arrive with the reinforcement warning in phase two. Evade Nimbus and Strigon, then cross the dashed western line. Turn back before you reach the solid boundary. You retain control for 15 seconds. Results separate your kills from the team score.
 
 ## Sandbox debug commands
 

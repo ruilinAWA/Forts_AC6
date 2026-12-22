@@ -26,7 +26,7 @@ local function copyPose(to,from)
 end
 
 -- Contacts carry private seeker state. The physical bodies move only once.
-local function refresh(list,bodies)
+local function refresh(list,bodies,owner)
     for i,b in ipairs(bodies) do
         local v=list[i]
         if not v then
@@ -35,6 +35,11 @@ local function refresh(list,bodies)
             list[i]=v
         end
         v.x,v.y,v.z,v.vx,v.vy,v.vz=b.x,b.y,b.z,b.vx,b.vy,b.vz
+        if v.kind~=b.kind then
+            v.since,v.secondary,v.locked=nil,false,false
+            if owner then owner.scan=0 end
+        end
+        v.kind,v.model=b.kind,b.model
         v.health,v.unmarked,v.turn=b.health,b.unmarked,b.turn
     end
 end
@@ -46,7 +51,8 @@ local function sync(p,room)
     s.finale=b.finale
     p.remainingTicks=AC6Finale.clock(b,max(0,216000-b.tick))
     p.score=room.score
-    refresh(s.targets,b.targets)
+    if #s.targets~=#b.targets then s.scan=0 end
+    refresh(s.targets,b.targets,s)
     refresh(s.friends,b.friends)
 end
 
@@ -399,7 +405,7 @@ function N.view(dt,factor)
                 local s=v.weapons
                 for key in pairs(s) do s[key]=nil end
                 for key,value in pairs(p.weapons) do s[key]=value end
-                s.radar,s.col,s.row=radar,v.col,v.row
+                s.radar=radar
                 s.enemyMissiles=room.world.enemyMissiles
                 s.airMissiles=room.world.airMissiles
                 s.sharedEffects=room.world.effects

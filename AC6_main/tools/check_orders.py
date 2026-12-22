@@ -39,7 +39,7 @@ assert(p.roll==0 and math.abs(p.heading-heading)<.001)
 tap("Up Arrow")
 assert(s.wing=="attack" and active("hud_r_attack") and wing.tactic=="attack")
 local t=s.targets[wing.focus]
-assert(t.sector=="west" and not t.unmarked)
+assert(AC6Orders.matches(t,1) and not t.unmarked)
 local before=(wing.x-t.x)^2+(wing.z-t.z)^2
 run(210)
 assert((wing.x-t.x)^2+(wing.z-t.z)^2<before)
@@ -60,7 +60,7 @@ key("Up",true) run(7)
 assert(s.support and s.charge==2 and active("hud_r_all_attack"))
 for _,o in ipairs(s.friends) do
     if o.kind=="air" and o.health>0 then
-        assert(o.tactic=="attack" and s.targets[o.focus].sector=="west")
+        assert(o.tactic=="attack" and AC6Orders.matches(s.targets[o.focus],1))
     end
 end
 run(45)

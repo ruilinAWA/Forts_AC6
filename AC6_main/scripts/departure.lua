@@ -1,0 +1,60 @@
+-- Hold the selected aircraft and stores on screen for the Garuda call.
+-- Wait for the actual stream to finish. The clock covers mute and missing callbacks.
+local A,S=AC6Music,AC6Settings
+local Departure={}
+local duration=2.05
+local time,paused,voice
+
+function Departure.start()
+    -- The voice uses the UI stream. Keep the current hangar track running.
+    time,paused,Departure.ready=0,false,false
+    voice=A.menu("garuda")
+end
+
+function Departure.stop()
+    A.stop()
+    voice=nil
+    Departure.ready=false
+end
+
+function Departure.update(dt,suspended)
+    if Departure.ready then return end
+    if paused~=suspended then
+        paused=suspended
+        A.pauseBrief(paused)
+        A.pauseMenu(paused)
+    end
+    if paused then return end
+    time=time+dt
+    if voice then
+        if A.menuActive(voice) and time<duration+.2 then return end
+    elseif time<duration-.00001 then
+        return
+    end
+    voice=nil
+    A.stop()
+    Departure.ready=true
+    A.menu("reveal")
+end
+
+function Departure.draw(box,level,free)
+    box("m01/departure_card",0,0,1920,1080)
+    local lang=S.locale
+    local ui="m01/"..lang.."/sortie_"
+    -- Keep the original campaign/normal card untouched in Chinese.
+    if free or lang~="zh" then
+        box(ui..(free and "mode1" or "mode0"),292,60,275,30)
+    end
+    if level~=2 or lang~="zh" then box(ui.."level"..level,309,90,360,30) end
+    if lang~="zh" then
+        box(ui.."head",324,119,720,32)
+        box(ui.."title",179,196,910,103)
+    end
+    -- Cover the captured controller prompt with the live mouse legend.
+    box(false,1592,978,210,59,Colour(8,7,27,255))
+    box("ui/"..lang.."/accept",1270,976,530,60)
+    if level==6 or lang~="zh" then
+        box(ui..(level==6 and "practice" or "goal"),179,567,910,95)
+    end
+end
+AC6Departure=Departure

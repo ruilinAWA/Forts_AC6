@@ -50,6 +50,31 @@ local function valid(id)
     return type(id)=="number" and id>=0
 end
 
+-- Navigation has its own single voice. Rapid scrolling replaces only the
+-- previous menu sound, never the score, the briefing or a weapon cue.
+local ui
+local function stopUI()
+    local id=ui
+    ui=nil
+    if id and StopStream then pcall(StopStream,id) end
+end
+function music.pauseMenu(paused)
+    if ui and PauseStream then pcall(PauseStream,ui,paused,0) end
+end
+function music.menu(name)
+    if not name then return end
+    stopUI()
+    if not StartStream or gain()==0 or (InReplay and InReplay()) then return end
+    local ok,id=pcall(StartStream,path.."/media/menu/"..name..".mp3",gain())
+    if ok and valid(id) then
+        ui=id
+        return id
+    end
+end
+function music.menuActive(id)
+    return id~=nil and id==ui
+end
+
 -- Radio is independent of both weapon switches and Nimbus effects.
 -- Only adjust a music stream whose original gain we control.
 local radio,radioPaused
@@ -129,6 +154,7 @@ local function stopChannel()
     if valid(old) and StopStream then pcall(StopStream,old) end
 end
 function music.stop()
+    stopUI()
     flightPaused=false
     warning=nil
     local oldEffects=effects
@@ -204,6 +230,7 @@ function music.apply(field)
             pcall(AdjustStreamVolume,radio,.04,gain())
             mixRadio()
         end
+        if ui then pcall(AdjustStreamVolume,ui,.04,gain()) end
         if valid(cue) then pcall(AdjustStreamVolume,cue,.04,cueLevel*gain()) end
         if valid(missionFx) then pcall(AdjustStreamVolume,missionFx,.04,gain()) end
         for slot,id in pairs(effects) do
@@ -246,6 +273,7 @@ end
 
 -- Some Forts builds finish individual files even in a looping series.
 function music.complete(id,fromReplay)
+    if ui and id==ui then ui=nil return end
     if radio and id==radio then
         radio=nil
         mixRadio()

@@ -14,7 +14,7 @@ if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::Repars
 $existing = Get-ChildItem -LiteralPath $target -Recurse -Force
 if ($existing | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { throw 'Linked target' }
 $files = @{}
-foreach ($item in @('script.lua','mod.lua','preview.jpg')) {
+foreach ($item in @('script.lua','mod.lua','preview.jpg','db\sprites.lua')) {
     $files[$item] = Join-Path $source $item
 }
 $files['displayname.lua'] = Join-Path $source 'displayname.lua'
@@ -24,8 +24,16 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','video','hangar','hangar_catalog','menu','finale','debrief','console')) {
+foreach ($module in @('coop','combat_ai','orders','video','departure','hangar','hangar_catalog','menu','finale','debrief','console')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
+}
+# Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
+# Parse the complete runtime before copying any files to the release folder.
+if ($env:LUAPLUSC) {
+    $luaFiles = @($files.Values | Where-Object { $_ -like '*.lua' })
+    & $env:LUAPLUSC -p @luaFiles
+    if ($LASTEXITCODE -ne 0) { throw 'Forts LuaPlus syntax check failed' }
+    Write-Output "LuaPlusC verified $($luaFiles.Count) Lua files"
 }
 function Test-RetiredAsset([string]$relative) {
     # Keep archived generator output in development only. Match the old
@@ -48,16 +56,22 @@ function Test-RetiredAsset([string]$relative) {
 }
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -Recurse) {
     if (Test-RetiredAsset $file.FullName.Substring($source.Length+1)) { continue }
+    # No intermediary video or video fallback frames on the static deployment page.
+    if ($file.FullName -match '[\\/]menu[\\/]m01[\\/](departure\.ogv|still_(hangar|doors|reveal)\.png|(en|ru)[\\/]sortie_voice\.png)$') { continue }
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
     $briefing = $file.FullName -match '[\\/]menu[\\/]m01[\\/]line[0-5]\.mp3$'
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|success|report[0-8])\.mp3$')
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\radio') -and $file.Name -match '^[a-z0-9_]+\.mp3$')
+    $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal)\.mp3$'
     $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|tracked|inbound[123])\.mp3$'
     $movie = $file.Extension -eq '.ogv'
-    if ($file.Extension -eq '.png' -or $movie -or $briefing -or $weaponFx -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
+    if ($file.Extension -eq '.png' -or $movie -or $briefing -or $weaponFx -or $menuFx -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
         $files[$file.FullName.Substring($source.Length+1)] = $file.FullName
     }
+}
+foreach ($sound in 'select','confirm','back','garuda','reveal') {
+    if (-not $files.ContainsKey("media\menu\$sound.mp3")) { throw "Missing menu sound $sound" }
 }
 foreach ($sound in 'gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3') {
     if (-not $files.ContainsKey("media\weapons\$sound.mp3")) { throw "Missing weapon sound $sound" }
@@ -75,7 +89,7 @@ foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fi
 foreach ($sprite in 'hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud_w_alert_xma4','hud_r_alert_scope') {
     if (-not $files.ContainsKey("media\$sprite.png")) {throw "Missing HUD alert sprite: $sprite"}
 }
-foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png')) {
+foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','departure_card.png')) {
     if (-not $files.ContainsKey("media\menu\m01\$item")) { throw "Missing briefing asset: $item" }
 }
 foreach ($item in @('aircraft.png','XMA4.png','UGB.png','RCL.png','formation.png','solo.png')) {
@@ -85,7 +99,7 @@ if ($files.Keys -like 'media\menu\hangar_f16\*.ogv' -or $files.ContainsKey('medi
     throw "The static F-16 hangar must not ship a movie or its playback surface"
 }
 foreach ($locale in @('zh','en','ru')) {
-    foreach ($panel in @('aircraft','weapons','unknown','unowned','unsupported','standby','solo','wing','pilot')) {
+    foreach ($panel in @('aircraft','weapons','unknown','unowned','unsupported','standby','solo','deploy_buttons','deploy_question','deploy_order','wing','pilot')) {
         if (-not $files.ContainsKey("media\menu\hangar_ui\$locale\$panel.png")) { throw "Missing $panel for $locale" }
     }
 }
@@ -102,7 +116,7 @@ foreach ($rel in $files.Keys) {
     if ($CheckOnly) {
         $item = Get-Item -LiteralPath $dest
         $bytes += $item.Length
-        if (($rel -like 'scripts\*.lua' -or $rel -eq 'script.lua' -or $rel -like 'media\radio\*' -or $rel -like 'media\weapons\*' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\m01\*.ogv') -and
+        if (($rel -like '*.lua' -or $rel -like 'media\radio\*' -or $rel -like 'media\weapons\*' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\*.mp3' -or $rel -like 'media\menu\m01\*') -and
             (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) { throw "Different release file $rel" }
         continue
     }
