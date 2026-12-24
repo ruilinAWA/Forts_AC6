@@ -108,11 +108,11 @@ OnExit()
 assert(movies==initial and not next(controls) and not next(streams))
 print("Muted deployment, three locales, six difficulties and cleanup passed")
 """)
-root = Path('media/menu/m01')
+root = Path(g.AC6Media('menu/m01/departure_card')).parent
 with Image.open(root/'departure_card.png') as im:
     assert im.size == (1920,1080)
     im.verify()
-for name in [root.parent/'garuda.mp3', root.parent/'reveal.mp3']:
+for name in ['media/menu/garuda.mp3','media/menu/reveal.mp3']:
     subprocess.run([os.environ.get('FFMPEG','ffmpeg'), '-v', 'error', '-nostdin', '-xerror', '-i',
                     str(name), '-f', 'null', '-'], check=True)
 print("Mission confirmation card and both audio cues decoded")

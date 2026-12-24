@@ -92,9 +92,40 @@ if layers then
         layer.joint=layer[9] and M.parts[layer[9]] or M.parts.Brake1_1
     end
 end
+local gear=AC6Gear
+local gearColors,gearRear={},{}
+if gear then
+    for i,col in ipairs(gear.paint) do gearColors[i]=Colour(col[1],col[2],col[3],255) end
+    for i=0,32 do gearRear[i]=D.texture("f16/gear"..i) end
+end
+local function wheels(n,extension,sa,ca,sb,cb,range,focus,cx,cy,offset)
+    gear.pose(extension)
+    for _,v in ipairs(gear.points) do
+        local depth=ca*v.z-sa*v.x
+        local d=cb*depth-sb*v.y
+        local k=1/(range+d)
+        v.u=floor(cx+focus*(ca*v.x+sa*v.z)*k+.5)
+        v.v=floor(cy-(focus*(cb*v.y+sb*depth)+offset*d)*k+.5)
+        v.d=d
+    end
+    for _,f in ipairs(gear.faces) do
+        local a,b,c=f[1],f[2],f[3]
+        if (b.u-a.u)*(c.v-a.v)~=(b.v-a.v)*(c.u-a.u) then
+            f.depth=a.d+b.d+c.d+sb*.45
+            f.color=gearColors[f.tone]
+            n=n+1
+            list[n]=f
+        end
+    end
+    return n
+end
 local function chase(p)
     local k=min(D.h,D.w*.71)/1440
     local cx,cy=D.cx,D.h*.733
+    if p.gear then
+        D.sprite(gearRear[floor(p.gear*32+.5)],floor(cx-200*k+.5),floor(cy+24*k+.5),
+            floor(400*k+.5),floor(220*k+.5),-61,neutral)
+    end
     for i=1,#layers do
         local a=layers[i]
         local j=0
@@ -148,6 +179,7 @@ function D.jet(p,cam)
     reuse=same(11,D.w) and reuse
     reuse=same(12,D.h) and reuse
     reuse=same(13,p.weapons and p.weapons.mountMask or 63) and reuse
+    reuse=same(14,p.gear or 0) and reuse
     if D.airspace(reuse) then return end
     local zoom=min(D.h,D.w*.71)
     local focus=(1.44-(.025+.121*abs(sb))*t)*zoom
@@ -220,6 +252,7 @@ function D.jet(p,cam)
             end
         end
     end
+    if p.gear then n=wheels(n,p.gear,sa,ca,sb,cb,range,focus,cx,cy,offset) end
     for i=#list,n+1,-1 do list[i]=nil end
     table.sort(list,further)
     local tri=D.tri

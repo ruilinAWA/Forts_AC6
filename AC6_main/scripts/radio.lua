@@ -33,10 +33,12 @@ local timeline={
         {46,"enemy"},{56,"pursuit"},{87,"hit"},{91,"confused"},{96,"captain"},
     },
     egress={{.1,"clear"},{4.7,"promise"}},
+    vitoze={},vhome={{.1,"vhome"}},
 }
 local function phaseTime(s)
     local f=s.finale
-    if not f then return "opening",s.tick/120 end
+    if not f then return s.raid and "vitoze" or "opening",s.tick/120 end
+    if f.vitoze and f.phase=="egress" then return "vhome",(f.exitTicks-f.exitLeft)/120 end
     if f.phase=="escape" then return "escape",(F.escapeTicks-f.left)/120 end
     if f.phase=="egress" then return "egress",(F.exitTicks-f.exitLeft)/120 end
     return f.phase,f.time/120
@@ -64,7 +66,11 @@ function R.reset()
 end
 local function play(q,name,t)
     q.name,q.start=name,t
-    q.busy=t+clips[name].length+.12
+    local finish=t+clips[name].length
+    q.busy=finish+.12
+    -- Keep dialogue cues in sync. Spontaneous radio calls wait for three
+    -- seconds of silence, measured from the end of the entire recording.
+    q.quietUntil=finish+3
     A.radio(name)
 end
 local progress={"progress","push","tired"}
@@ -85,11 +91,14 @@ local function tactical(q,p,cam,t,room)
     local killed=s.feed[1]
     local locked=s.selected and s.selected.locked
     local incoming=p.incoming and p.incoming>=s.tick
+    -- Keep a pending warning only while the same danger is still present.
+    if not cam.missileAlert then q.alert=nil end
+    if not incoming then q.incoming=nil end
     local danger=cam.missileAlert and not q.alert
     local tracked=incoming and not q.incoming
     local acquired=locked and not q.locked
     local scored=killed and not killed.ally and killed~=q.kill and killed.ttl>780
-    q.kill,q.alert,q.incoming,q.locked=killed,cam.missileAlert,incoming,locked
+    q.kill,q.locked=killed,locked
     -- Preserve brief events across the end of a current transmission.
     -- Drop old calls rather than reporting a launch many seconds later.
     if s.lastLaunch and s.lastLaunch~=q.launch and s.tick-s.lastLaunch<24 then
@@ -106,12 +115,13 @@ local function tactical(q,p,cam,t,room)
             q.launchEnd=t+1.6
         end
     end
-    if t<q.busy or room<1 then return end
+    if t<q.quietUntil or room<1 then return end
     local name
     if t>=q.warning then
         if danger then name=q.tailCall and "checktail" or "warning"
         elseif tracked and wingAlive(p) then name=q.short and "radar" or "tracked" end
         if name and clips[name].length<=room then
+            q.alert,q.incoming=cam.missileAlert,incoming
             q.warning=t+18
             if danger then q.tailCall=not q.tailCall end
             q.short=not q.short
@@ -180,12 +190,18 @@ end
 -- Cropped 20 fps footage advances with the current speaker, not each
 -- caption. This leaves the engine's single movie player and input alone.
 local lengths={awacs=68,bank=58,command=140,wing=56,promise=70,
-    special=52,wind=86,av=62,fleet=82}
+    special=52,wind=86,av=62,fleet=82,
+    vwatch=49,vtower=54,vpass=55,vwing=56,vav=56,vwind=57}
 local takes={orders="command",regroup="command",evacuate="command",
-    clear="bank",strigon="bank",tail="bank",special="special",promise="promise"}
+    clear="bank",strigon="bank",tail="bank",special="special",promise="promise",
+    vridge="vwatch",vsupply="vtower",vradar="vpass",vfront="vwing",
+    vorders="vwatch",vlast="vpass",vhere="vwing",vtracked="vwing",
+    vwave="vtower",vmany="vpass",vlies="vwing",vhold="vwind",vsix="vwind",
+    vassist="vpass",vformation="vtower",vfind="vav",vdata="vav",vmine="vav"}
+local homeTakes={"av","av","vwatch","vwatch","vav","vpass","vpass","vwing","vwind"}
 local function transmission(name,clip,index,age,k)
     local who=clip[index][3]
-    local key=takes[name] or who
+    local key=name=="vhome" and homeTakes[index] or takes[name] or who
     local count=lengths[key]
     if not count then return end
     local first,last=index,index
@@ -229,7 +245,7 @@ function R.hud(p,cam)
     if not state or state.phase~=phase or state.pilot~=p or state.sortie~=p.sortie
         or t<state.time or t-state.time>1 then
         R.reset()
-        state={phase=phase,pilot=p,sortie=p.sortie,index=1,busy=0,start=0,
+        state={phase=phase,pilot=p,sortie=p.sortie,index=1,busy=0,quietUntil=0,start=0,
             call=t+1,warning=t+.5,progress=1,follow=0,kill=s.feed[1],
             nextLaunch=t,nextGuns=t,dropCheck=t}
     end
@@ -239,6 +255,10 @@ function R.hud(p,cam)
         -- Also release the music fader if a stream completion was missed.
         q.name=nil
         A.radio(nil)
+    end
+    if phase=="vitoze" then
+        AC6VitozeRadio.step(q,p,t,play)
+        return draw(q,t,cam)
     end
     local cue=list[q.index]
     while cue and cue[1]<=t do

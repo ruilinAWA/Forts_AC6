@@ -223,6 +223,10 @@ function F.step(s,p,room)
         return
     end
     if not p or s.objectives==0 or F.frozen(s) then return end
+    if s.raid then
+        if s.remaining==0 then AC6VitozeRaid.finish(s,p) end
+        return
+    end
     if not AC6Sortie.final(s) then return end
     if not f then f={phase="hold",time=0,zones={}} s.finale=f end
     f.time=f.time+1

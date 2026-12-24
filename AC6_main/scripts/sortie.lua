@@ -20,6 +20,7 @@ function R.final(s)
 end
 function R.start()
     R.clear()
+    R.mission=AC6Menu.mission
     R.level,R.weapon,R.free=AC6Menu.level,AC6Menu.weapon,AC6Menu.free
     R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
 end
@@ -36,6 +37,7 @@ function R.leave(p,view,failed)
 end
 -- Browsing the briefing, mission directory or loadout never consumes the save.
 function R.prepare()
+    AC6Menu.mission=R.mission or 1
     local pilot=R.saved.pilot
     AC6Menu.level,AC6Menu.free=R.level,R.free
     AC6Menu.weapon=pilot and pilot.weapons.mode or R.weapon
@@ -47,6 +49,7 @@ function R.restore(resume)
         R.weapon=AC6Menu.weapon
         R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
     end
+    AC6Menu.mission=R.mission or 1
     AC6Menu.level,AC6Menu.weapon,AC6Menu.free=R.level,R.weapon,R.free
     AC6Menu.activeLevel,AC6Menu.activeWeapon=R.level,R.weapon
     R.saved=nil

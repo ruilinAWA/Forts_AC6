@@ -246,8 +246,8 @@ for mode=1,2 do
     local full=mode==1 and 120 or 240
     local ignite=mode==1 and 0 or 24
     assert(a.age==0 and a.authority==0 and a.lit==(mode==1))
-    local lateral=mode==1 and 215 or 168
-    local rate=mode==1 and .54 or .43
+    local lateral=mode==1 and 420 or 360
+    local rate=mode==1 and .91 or .79
     for i=1,540 do
         local u,v,z,speed=a.fx,a.fy,a.fz,a.speed
         w.step(p,{},AC6Bay)

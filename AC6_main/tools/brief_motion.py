@@ -3,8 +3,8 @@ from pathlib import Path
 import os
 import subprocess as sp
 
-root=Path('media/menu/m01')
-dest=root/'motion'
+root=Path('../AC6_map/media/menu/m01')
+dest=Path('media/menu/m01/motion')
 ff=os.environ.get('FFMPEG','ffmpeg')
 # All intervals are half-open and use source frame numbers. The map and
 # cloud rectangles update a full 1080p still, preserving the whole viewport.

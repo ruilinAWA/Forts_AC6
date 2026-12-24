@@ -235,7 +235,7 @@ for mode,half in ipairs({60,50}) do
 end
 print("Cone edges, independent designation and F-16 loadout passed")
 
--- Four contacts must be within 22000 feet to exercise staggered rails.
+-- Four contacts must be within 24000 feet to exercise staggered rails.
 -- The opening raid now has fewer than four inside the cone.
 local function fourContacts()
     w.reset(p)

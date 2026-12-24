@@ -55,7 +55,7 @@ def bake(index):
 def orientations():
     # Clouds have support inside the unit disc, so a fixed canvas keeps
     # the centre and projected radius identical at all roll angles.
-    folder = dest/'vapor'
+    folder = dest.parents[1]/'AC6_map/media/vapor'
     folder.mkdir(exist_ok=True)
     for variant in range(3):
         field = bake(variant+1).convert('RGBa')

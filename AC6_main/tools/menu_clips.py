@@ -35,5 +35,6 @@ from shutil import copyfile
 for src in Path('../campaign-AC6/select/art').glob('*.png'):
     if src.stem.startswith(('title','scene','caption','records')) or src.stem in {
         'chart','focus','pointer','footer','locked','hint','select','yes','no','prev','next'}:
-        copyfile(src,Path('media/menu')/src.name)
+        folder = Path('../AC6_map/media/menu' if src.stem=='chart' else 'media/menu')
+        copyfile(src,folder/src.name)
 

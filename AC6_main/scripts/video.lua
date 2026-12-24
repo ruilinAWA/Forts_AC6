@@ -60,14 +60,19 @@ function V.update(dt,checkProgress)
     if not t then
         local progress=clock(GetMovieProgress,m)
         if progress and (progress<1 or m.time>0) then t=progress*m.duration end
-    elseif checkProgress and t<=m.time and m.idle>.10 then
+    elseif checkProgress and t<=m.time and (m.progressClock or m.idle>.10) then
         -- Some Forts builds stop advancing the timestamp while normalized
         -- progress still moves. Reject stale completion from a prior clip.
         local fraction=clock(GetMovieProgress,m)
         if fraction and fraction<=1 then
             local pos=fraction*m.duration
-            if pos>m.time and pos-m.time<m.idle+.25 then t=pos end
+            if pos>m.time and pos-m.time<m.idle+.25 then
+                -- Follow this clock on every frame until timestamps recover.
+                t,m.progressClock=pos,true
+            end
         end
+    elseif t>m.time then
+        m.progressClock=nil
     end
     if t and t>m.time then
         m.time,m.idle=t,0

@@ -23,6 +23,11 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if '--esm' in sys.argv:
+        if name not in ('mssl','xma4'): return
+        dest=('alert_' if alert else '')+'esm_'+name
+        img.save(out/('hud_w_'+dest+'.png'),optimize=True)
+        return
     if "--orders" in sys.argv and name not in ("ground","ground_lock","blocked","assigned","windhover"):return
     if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if alert:
@@ -50,10 +55,27 @@ for mode in (1,2):
     for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),('XMA4',''),('DMG','%')]):
         y=15+37*i
         text(title+':',359,y)
-        if value: text(value,455,y)
+        if value and not (title=='ESM' and '--esm' in sys.argv): text(value,455,y)
     y=15+37*(mode+1)
     line([(363,y-16),(464,y-16),(464,y+16),(363,y+16),(363,y-16)],width=2)
     save('mssl' if mode==1 else 'xma4')
+if '--esm' in sys.argv:
+    if not alert:
+        for level in range(1,4):
+            start(102,34)
+            text('LV.%02d'%level,97,17,29,(70,163,255,250))
+            img.save(out/f'hud_w_esm_lv{level}.png',optimize=True)
+        start(58,26)
+        text('ESM',54,13,23)
+        img.save(out/'hud_w_esm.png',optimize=True)
+        start(28,28)
+        for angle in range(45,360,90):
+            d.arc((2,2,28*S-3,28*S-3),angle-20,angle+20,fill='white',width=2*S)
+        img.save(out/'hud_r_esm_bracket.png',optimize=True)
+        start(64,64)
+        d.ellipse((1,1,64*S-2,64*S-2),fill='white')
+        img.save(out/'hud_r_esm.png',optimize=True)
+    sys.exit(0)
 for ready in (0,1):
     start(26,100)
     poly=[(13,2),(17,13),(17,19),(25,26),(17,25),(17,77),(22,88),

@@ -2,7 +2,7 @@
 
 # Forts AC6
 
-Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human squadron in the same mission. This unofficial fan project currently covers the opening battle, including the bridge, river channels, airfield and two reinforcement waves.
+Fly an F-16C in two missions in *Forts*. Defend Gracemeria alone or with friends, then take off from Vitoze to intercept a bomber raid in the single-player campaign. This is an unofficial fan project.
 
 ![Three F-16Cs flying over Gracemeria Bay](AC6_main/preview.jpg)
 
@@ -10,14 +10,15 @@ Fly an F-16C over Gracemeria in *Forts*. Defend the bay alone or join a human sq
 
 | Folder | Contents | Steam Workshop |
 | --- | --- | --- |
-| [AC6_main](AC6_main/) | Flight controls, aircraft, terrain, radar, weapons and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
+| [AC6_main](AC6_main/) | Flight controls, aircraft, weapons, missions, HUD, radio and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
+| [AC6_map](AC6_map/) | Terrain, airfields, clouds and briefing maps for both missions | [Map pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3861990452) |
 | [AC6_music](AC6_music/) | 43 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
 
-**Steam Workshop.** Subscribe to both items. Enable **Ace Combat 6** in the Misc category and start a new match. Disable any older AC6 test build. The main mod loads the audio pack and loops *Fires of Liberation* for Mission 01A.
+**Steam Workshop.** Subscribe to all three items. Enable **Ace Combat 6** under Misc, disable older test builds and start a new match. The main mod loads the map and audio packs.
 
-**Local installation.** Copy both folders side by side into `Forts/data/mods/`. For a fully local setup, change `Include = {"3858208257"}` to `Include = {"AC6_music"}` in the installed copy of [AC6_main/mod.lua](AC6_main/mod.lua). Use the same version and dependency setting on every computer. Enable only one copy of the main mod.
+**Local installation.** Copy all three folders side by side into `Forts/data/mods/`. For a fully local setup, change `Include = {"3858208257","3861990452"}` to `Include = {"AC6_music","AC6_map"}` in the installed copy of [AC6_main/mod.lua](AC6_main/mod.lua). Use the same version and dependency setting on every computer. Enable only one copy of the main mod.
 
-## Fly together
+## Mission 01 · Fly together
 
 Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
 
@@ -27,19 +28,26 @@ Hidden aircraft appear 30 seconds into the mission. Each C-17 drops one infantry
 
 The squad shares enemies, the mission clock, objectives and score. Each pilot controls their own aircraft, camera, target selection and ammunition. A crash or leaving the combat area resets only that pilot. Destroy the first 15 **TGT** aircraft within four minutes of takeoff to bring in four F/A-18Fs, followed by four Rafale Ms. If you take longer, both waves are skipped. On either route, eight Su-33s arrive with the reinforcement warning in phase two. Evade Nimbus and Strigon, then cross the dashed western line. Turn back before you reach the solid boundary. You retain control for 15 seconds. Results separate your kills from the team score.
 
+## Mission 02 · Vitoze
+
+Confirm the Mission 01 results in the campaign to start the next briefing, or select Mission 02 in Free Mission. Hold Shift to accelerate. At 170, pull up with S or let the aircraft lift off automatically. SHAMROCK takes off first and joins you when your landing gear finishes retracting.
+
+Destroy all ten B-52s marked **TGT** within 20 minutes. Each overlapping blue ESM zone adds one level, up to three. Each level shortens the initial straight flight of your missiles by 20% and improves their turning ability by 15%. The bonus is set at launch.
+
 ## Sandbox debug commands
 
 **Single-player Sandbox only.** Open the console from the AC6 menu or in flight with **Ctrl + Shift + Alt + Insert**. Press Enter to run one command at a time. Esc or `exit` closes the console. Flight pauses while you type. The console is disabled in skirmishes, multiplayer, the editor and replays.
 
-To test the ending, run `skip line`, cross the dashed line and turn back. A jump from the main menu replaces the current sortie. Skipped targets award no kills, points or support charge.
+The stage number applies to the current mission. To test the ending of Mission 01, run `skip 6`, cross the dashed line and turn back. A jump from the main menu replaces the current sortie. Skipped targets award no kills, points or support charge.
 
 | Command | Effect |
 | --- | --- |
 | `help` · `clear` | Show commands or clear the output |
-| `skip tgt` | Clear the remaining objectives and wait for the cutscene |
-| `skip` or `skip film` | Start the Nimbus cutscene |
-| `skip nimbus` · `skip strigon` | Jump to the first airburst warning or the Su-33 arrival |
-| `skip escape` · `skip line` | Start the withdrawal timer or spawn 600 m east of the exit line |
+| 01 · `skip 1` | Clear the remaining objectives and wait for the cutscene |
+| 01 · `skip 2` / `skip` | Start the Nimbus cutscene |
+| 01 · `skip 3` · `skip 4` | Jump to the first airburst warning or the Su-33 arrival |
+| 01 · `skip 5` · `skip 6` | Start the withdrawal timer or spawn 600 m east of the exit line |
+| 02 · `skip 1` / `skip` | Clear the bombers, cancel further waves and proceed to the debrief |
 | `show mssl` · `show xma4` | Inspect the weapon settings |
 | `mssl ammo 999` · `xma4 ammo 40` | Set the ammunition count |
 | `xma4 lock 45000` · `xma4 lifetime 15` | Set lock distance in feet and flight time in seconds |
@@ -64,7 +72,7 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 | Hold ↑ / ↓ for 0.6 s | Spend one support segment on allied attack (20 s) / cover (30 s) |
 | ← / → | Cycle sectors or select ALL |
 
-Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,200 ft, up to 22,000 ft.
+Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,700 ft, up to 24,000 ft.
 
 Player missiles reach 1,500 m/s. MSSL lasts 10 seconds, XMA4 lasts 15 seconds and cannon rounds last 1.5 seconds. Enemy air-to-air missiles reach 1,200 m/s. Enemy frames fade with distance. The F-16 cockpit starts with static instruments. Enable live gauges in Display settings and Forts music in Sound settings.
 

@@ -20,7 +20,7 @@ local crest={}
 for k=0,71 do crest[k]=D.texture("bay/sea/crest"..floor(k/36).."_"..(k%36)) end
 local ramp={}
 for i=0,14 do ramp[i]=1.8/1.65^i end
-local function background(p)
+function D.horizon(p)
     local a,b=-p.ry,p.uy
     local vertical=abs(b)>abs(a)
     if vertical then a,b=b,a end
@@ -217,7 +217,7 @@ function D.riverSurface(p,low,room,bank,bends)
     breakers(p,low,bank)
 end
 function D.sea(p,low,land)
-    background(p)
+    D.horizon(p)
     waves(p,low,land)
     breakers(p,low,land)
 end

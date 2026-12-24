@@ -1,4 +1,4 @@
-"""Bake transparent text and instrument artwork for the Mission 01 end sequence."""
+"""Bake transparent text and instrument artwork for both mission endings."""
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
@@ -14,13 +14,15 @@ def canvas(w,h,color=None):
     d=ImageDraw.Draw(im)
 def save(key):
     if "--airlift" in sys.argv and key not in ("row_c17","row_abn","row_ifv"):return
+    if '--vitoze' in sys.argv and not (key.endswith('thanks') or 'vreport' in key):
+        return
     if '--thanks' in sys.argv and key not in ('zhthanks','enthanks','ruthanks'):
         return
     if '--panels' in sys.argv and key not in ('zhpanel','enpanel','rupanel'):
         return
     if '--results' in sys.argv:
         import re
-        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|report\d|alive|lost|proceed|advance)',key):
+        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|v?report\d|alive|lost|proceed|advance)',key):
             return
     if '--text-only' in sys.argv and (key in ('grid','zone') or key.endswith('_surface')):
         return
@@ -136,12 +138,18 @@ report=[
 '一旦我们获得准确的情报，Emmeria 共和国武装力量必须立刻重新集结/并向 Estovakia 联邦共和国发动反攻。|Once our intelligence has been sorted and confirmed, the Republic of Emmeria’s armed forces/must immediately regroup and counterattack against the Federal Republic of Estovakia.|После проверки разведданных вооружённые силы Республики Эммерия должны немедленно/перегруппироваться и перейти в контрнаступление против Федеративной Республики Эстовакия.',
 '美丽的 Emmeria 国土属于我们，/并且是只属于我们 -- Emmeria 的人民。|The beautiful country of Emmeria belongs to us,/and only us, the Emmerian people.|Наша прекрасная страна принадлежит нам,/и только нам — народу Эммерии.']
 
+vreport=[
+    '敌军轰炸机部队已被成功拦截。Khesed 岛防线附近/的敌军战机数量已被显著削弱。|The enemy bombers have been intercepted./Enemy aircraft around the Khesed perimeter have been significantly weakened.|Бомбардировщики противника перехвачены./Силы вражеской авиации у рубежей острова Хесед значительно ослаблены.',
+    '我军通过这次迅捷的反攻，/已经获得了优势。|Our forces have taken advantage of this opportunity/to arrange a swift counterattack.|Наши войска воспользовались этой возможностью,/чтобы организовать стремительную контратаку.',
+    '我们期待你们做得更好。|We expect the best from you.|Мы ждём от вас наилучших результатов.',
+]
 for lang,code in enumerate(['zh','en','ru']):
-    for i,s in enumerate(report):
-        canvas(1540,104)
-        for j,line in enumerate(s.split('|')[lang].split('/')):
-            txt(2,26+j*48,line,32,'#dbdeec',1510)
-        save(code+'report'+str(i))
+    for stem,lines in (('report',report),('vreport',vreport)):
+        for i,s in enumerate(lines):
+            canvas(1540,104)
+            for j,line in enumerate(s.split('|')[lang].split('/')):
+                txt(2,26+j*48,line,32,'#dbdeec',1510)
+            save(code+stem+str(i))
     for key,title,sub in [('evac','撤离战区。|Withdraw from the combat zone.|Покиньте зону боя.','在时限内穿过返航线。|Cross the return line before time runs out.|Пересеките линию возврата до истечения времени.'),
                           ('survive','保持飞行。|Stay airborne.|Оставайтесь в воздухе.','等待新的命令。|Await further orders.|Ожидайте дальнейших приказов.')]:
         canvas(920,154)
@@ -222,14 +230,14 @@ for lang,code in enumerate(['zh','en','ru']):
     d.rectangle((2,2,1117,77),fill='#161e46')
     d.line((2,78,1117,78),fill='#66749d')
     d.rectangle((39,26,43,53),fill='#80deff')
-    txt(63,40,'战役  /  任务 01 完成|Campaign  /  Mission 01 complete|Кампания  /  Миссия 01 пройдена',28,'#d4e6ff')
+    txt(63,40,'战役  /  任务 02 完成|Campaign  /  Mission 02 complete|Кампания  /  Миссия 02 пройдена',28,'#d4e6ff')
     for j in range(15):
         x=784+20*j
-        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j==0 else '#38456b')
+        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<2 else '#38456b')
     lines=[
-        '以下便是当前模组的全部内容，地图仅制作了 1/15 关|That’s all for now. Only 1 of 15 missions is available.|Пока это всё. В моде доступна только 1 миссия из 15.',
-        '可惜的是模组没有存档 :(|Unfortunately, the mod can’t save your progress :(|К сожалению, мод не сохраняет прогресс :(',
-        '感谢您的游玩 请等待我们的逐步完善|Thanks for playing! More updates are on the way.|Спасибо за игру! Мы продолжаем работать над модом.']
+        '你已完成当前开放的全部战役任务（2/15）。|You’ve completed all available campaign missions (2/15).|Вы прошли все доступные задания кампании (2/15).',
+        '进度仅在本次 Forts 对局中保留。|Progress is kept only for this Forts session.|Прогресс сохраняется только в текущей сессии Forts.',
+        '感谢游玩！后续任务将陆续开放。|Thanks for playing! More updates are on the way.|Спасибо за игру! Мы продолжаем работать над модом.']
     for j,line in enumerate(lines):
         txt(560,145+j*63,line,35,'#e3e7f6',1040,True)
     d.line((40,331,1079,331),fill='#4a567c')

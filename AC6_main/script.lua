@@ -1,18 +1,24 @@
 dofile("scripts/forts.lua")
 dofile(path.."/scripts/settings.lua")
 dofile(path.."/scripts/flight.lua")
+dofile(path.."/scripts/map_assets.lua")
 dofile(path.."/scripts/flight_sprites.lua")
 dofile(path.."/scripts/draw.lua")
 dofile(path.."/scripts/sea.lua")
 dofile(path.."/scripts/f16.lua")
 dofile(path.."/scripts/layers.lua")
 dofile(path.."/scripts/orbit.lua")
+dofile(path.."/scripts/gear.lua")
 dofile(path.."/scripts/airframe.lua")
 dofile(path.."/scripts/clouds.lua")
 dofile(path.."/scripts/islands.lua")
 dofile(path.."/scripts/region.lua")
 dofile(path.."/scripts/sites.lua")
 dofile(path.."/scripts/bay.lua")
+dofile(path.."/scripts/airfield.lua")
+dofile(path.."/scripts/brillante.lua")
+dofile(path.."/scripts/vitoze.lua")
+dofile(path.."/scripts/vitoze_raid.lua")
 dofile(path.."/scripts/orders.lua")
 dofile(path.."/scripts/combat_ai.lua")
 dofile(path.."/scripts/mission01.lua")
@@ -34,6 +40,8 @@ dofile(path.."/scripts/hangar.lua")
 dofile(path.."/scripts/menu.lua")
 dofile(path.."/scripts/debrief.lua")
 dofile(path.."/scripts/radio_clips.lua")
+dofile(path.."/scripts/vitoze_clips.lua")
+dofile(path.."/scripts/vitoze_radio.lua")
 dofile(path.."/scripts/radio.lua")
 dofile(path.."/scripts/console.lua")
 local ending=AC6Debrief
@@ -53,6 +61,12 @@ local MAX_RATE=60
 local credit=0
 local lookTime,overruns,headroom,limitOrbit=0,0,0,false
 local previousTime,painted=nil,0
+-- A callback can skip painting. Sample the intervals between actual paints
+-- separately from time spent submitting scenery to Forts.
+local lastPaint,paintPeak,worldPeak,late=nil,0,0,0
+local radarPeak,radarMode,radarNew=0,0,0
+local airPeak,airBinds=0,0
+local projectAtPeak,submitAtPeak,bindsAtPeak,lastReport=0,0,0,0
 local uiPage,uiElapsed=nil,0
 local samplePage,sampleAge,callbacks,redraws,peak,reported=nil,0,0,0,0,0
 -- An engine display callback can reuse the last scene. Keep the callback
@@ -108,15 +122,24 @@ local function leave()
     draw.destroy()
 end
 
+local function selectScene(mission)
+    lastPaint,paintPeak,worldPeak,late=nil,0,0,0
+    radarPeak,radarMode,radarNew=0,0,0
+    airPeak,airBinds=0,0
+    projectAtPeak,submitAtPeak,bindsAtPeak,lastReport=0,0,0,0
+    scene=mission==2 and AC6Vitoze or AC6Bay
+    camera.scene=scene
+end
 local function resetPilot()
     samplePage,uiPage,uiElapsed=nil,nil,0
     mode=coop.active and 1 or menu.view
-    p={}
+    p={mission=not coop.active and menu.mission or 1,practice=not coop.active and menu.level==6}
+    selectScene(p.mission)
     camera.reset()
     local reset=scene.reset or flight.reset
     reset(p)
     weapons.reset(p)
-    p.remainingTicks,p.score=30*60*120,0
+    p.remainingTicks,p.score=(scene.minutes or 30)*60*120,0
     keys={}
     elapsed,sample,frames,slow,good,low=0,0,0,0,0,false
     credit=1/MAX_RATE
@@ -138,10 +161,15 @@ local held={}
 local function action(command)
     if not command then return end
     keys={}
-    previousTime=nil
+    previousTime,lastPaint=nil,nil
     local failed=crash.active or ending.phase=="timeout"
     if command~="resume" then ending.reset() AC6Radio.reset() AC6Music.weaponState(nil) end
     crash.stop()
+    if command=="nextMission" then
+        sortie.clear()
+        menu.missionMenu(2,true)
+        return
+    end
     if command=="complete" then
         if coop.active then coop.send(keys,"exit") end
         sortie.clear()
@@ -149,12 +177,14 @@ local function action(command)
         return
     end
     if command=="home" or command=="exit" then
-        if coop.active then coop.send(keys,"exit")
+        if coop.active then
+            coop.send(keys,"exit")
+            menu.home(false)
         else
             if not failed then menu.record(p,false) end
             sortie.leave(p,mode,failed)
+            menu.missionMenu(p.mission,false)
         end
-        menu.home(false)
         return
     end
     menu.close()
@@ -169,9 +199,10 @@ local function action(command)
         local saved,view=sortie.restore(command=="continue")
         if saved then
             p,mode=saved,view
+            selectScene(p.mission)
             camera.reset()
             elapsed,lookTime,credit=0,0,1/MAX_RATE
-            AC6Music.startMatch()
+            AC6Music.startMatch(p.mission)
             return
         end
     end
@@ -179,15 +210,15 @@ local function action(command)
     menu.configure(p)
     if console then console.start(p) preview=nil end
     sortie.start()
-    AC6Music.startMatch()
+    AC6Music.startMatch(p.mission)
 end
 
-local function debugSortie()
+local function debugSortie(mission)
     if menu.page and not menu.paused or p.weapons.objectives==0 then
         if menu.level==6 then menu.level=2 end
-        menu.free=false
+        menu.free,menu.mission=false,mission
         action("start")
-    elseif sortie.save then
+    elseif mission==1 and sortie.save then
         action("checkpoint")
     elseif menu.paused then
         action("resume")
@@ -199,11 +230,16 @@ end
 
 local function updateConsole()
     local staging=menu.page and not menu.paused
-    if staging and not preview then
-        preview={}
-        scene.reset(preview)
-        weapons.reset(preview)
-        weapons.configureDifficulty(preview,menu.level)
+    if staging then
+        local mission=menu.page=="map" and menu.row or menu.mission
+        if not preview or preview.mission~=mission or preview.weapons.level~=menu.level then
+            preview={mission=mission}
+            local terrain=mission==2 and AC6Vitoze or AC6Bay
+            terrain.reset(preview)
+            weapons.reset(preview)
+            weapons.configureDifficulty(preview,menu.level)
+            console.preview(preview)
+        end
     end
     draw.resize()
     console.update(staging and preview or p,staging,debugSortie)
@@ -254,6 +290,9 @@ local function update(callbackTime)
     end
     local page=menu.page
     local ui=page=="brief" or page=="departure" or menu.inHangar()
+    if not suspended and menu.mission==2 and (ui or page=="intro" or page=="prep") then
+        draw.prepareVitoze(true)
+    end
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
     measure(not suspended and phase or nil,delta)
     -- The native player and the retained controls continue independently.
@@ -310,6 +349,13 @@ local function update(callbackTime)
         local crashed=scene.step(p,keys,tick)
         if not crashed then weapons.step(p,keys,scene) end
         if not crashed and p.damage<100 then AC6Finale.step(p.weapons,p) end
+        if crashed and p.weapons.finale and p.weapons.finale.vitoze then
+            -- A ground impact during the return call ends the fly-out,
+            -- without converting the completed intercept into a failure.
+            p.weapons.finale.phase="clear"
+            keys,elapsed={},0
+            return
+        end
         if crashed or p.damage>=100 then
             ending.reset()
             menu.record(p,true)
@@ -319,6 +365,10 @@ local function update(callbackTime)
             return
         end
         p.remainingTicks=AC6Finale.clock(p.weapons,math.max(0,p.remainingTicks-1))
+        if p.weapons.solo and p.remainingTicks==0 then
+            if not p.weapons.raid then action("complete") return end
+            if not p.weapons.finale then p.weapons.finale={phase="timeout",time=0,zones={}} end
+        end
         sortie.advance(p,mode)
         if AC6Finale.frozen(p.weapons) then keys,elapsed={},0 return end
         elapsed=elapsed-tick
@@ -326,7 +376,10 @@ local function update(callbackTime)
     credit=credit+dt
     lookTime=lookTime+dt
     local interval=limitOrbit and not scene.nearBridge and 1/30 or 1/MAX_RATE
-    if not overlay and credit+1e-7<interval then return end
+    if not overlay and credit+1e-7<interval then
+        if not suspended and scene==AC6Vitoze and not p.practice then draw.prepareVitoze(false) end
+        return
+    end
     credit=math.max(0,math.min(interval,credit-interval))
     if coop.active then
         local pilot=coop.view(lookTime,interpolation)
@@ -348,9 +401,29 @@ local function update(callbackTime)
     local view=camera.external and 1 or mode
     local cam=camera.view(p,view)
     if coop.active then coop.camera(cam) end
-    scene.draw(cam,low or limitOrbit)
+    local startWorld=scene==AC6Vitoze and GetRealTime()
+    scene.draw(cam,low or limitOrbit,p)
+    if startWorld then
+        local spent=GetRealTime()-startWorld
+        if spent>worldPeak then
+            worldPeak=spent
+            projectAtPeak,submitAtPeak,bindsAtPeak=draw.groundTime,draw.submitTime,draw.binds
+        end
+        if lastPaint and not suspended and not overlay then
+            local gap=now-lastPaint
+            if gap>.025 then late=late+1 end
+            paintPeak=math.max(0,gap,paintPeak)
+        end
+        lastPaint=not suspended and not overlay and now or nil
+    end
+    local priorBinds=draw.binds
+    local airStart=startWorld and GetRealTime()
     weapons.world(p,cam)
-    local base=draw.count()
+    if airStart then
+        local spent=GetRealTime()-airStart
+        if spent>airPeak then airPeak,airBinds=spent,draw.binds-priorBinds end
+    end
+    local base=draw.worldCount()
     local mapCost=scene==AC6Bay and (GetRealTime()-now) or 0
     if view==1 then
         draw.jet(p,cam)
@@ -359,7 +432,15 @@ local function update(callbackTime)
     end
     camera.hud(p,cam,view,view==2 and draw.cockpit)
     weapons.hud(p,cam)
+    local priorCapacity=startWorld and draw.capacity()
+    local startRadar=startWorld and GetRealTime()
     AC6Radar.hud(p,cam.alert,cam.scopeLevel,hudTime)
+    if startRadar then
+        local spent=GetRealTime()-startRadar
+        if spent>radarPeak then
+            radarPeak,radarMode,radarNew=spent,p.weapons.radar,draw.capacity()-priorCapacity
+        end
+    end
     if not overlay then
         ending.hud(p)
         if not paused then
@@ -387,8 +468,19 @@ local function update(callbackTime)
     end
     painted=painted+1
     redraws=redraws+1
-    if painted==5 or painted==60 or painted==300 or painted==600 or painted==1800 or painted==3600 then
-        Log(string.format("[AC6] flat draw=%d size=%dx%d dt=%.5f z=%.2f mode=%d slots=%d clouds=%d fog=%.2f",painted,draw.w,draw.h,dt,p.z,mode,total,AC6Clouds.visible,AC6Clouds.density))
+    local hitch=startWorld and (worldPeak>.05 or radarPeak>.025 or airPeak>.025) and now-lastReport>5
+    if painted==5 or painted==60 or painted==300 or painted==600 or painted==1800 or painted==3600
+        or (startWorld and (painted%600==0 or (hitch and painted>60))) then
+        local profile=""
+        if startWorld then
+            profile=string.format(" worldPeak=%.2fms groundBuild=%.2fms groundSubmit=%.2fms binds=%d radar=%d radarPeak=%.2fms radarNew=%d paintGap=%.2fms over25ms=%d airPeak=%.2fms airBinds=%d",
+                worldPeak*1000,projectAtPeak*1000,submitAtPeak*1000,bindsAtPeak,radarMode,radarPeak*1000,radarNew,paintPeak*1000,late,airPeak*1000,airBinds)
+            radarPeak,radarMode,radarNew=0,0,0
+            airPeak,airBinds=0,0
+            paintPeak,worldPeak,late,lastReport=0,0,0,now
+            projectAtPeak,submitAtPeak,bindsAtPeak=0,0,0
+        end
+        Log(string.format("[AC6] flat draw=%d size=%dx%d dt=%.5f z=%.2f mode=%d slots=%d clouds=%d fog=%.2f%s",painted,draw.w,draw.h,dt,p.z,mode,total,AC6Clouds.visible,AC6Clouds.density,profile))
     end
     frames=frames+1
     if base>340 or (scene==AC6Bay and (base>300 or mapCost>.008)) then slow=slow+1 end
@@ -564,6 +656,15 @@ function OnKey(key,down)
         return true
     end
     if held[code] then return true end
+    if name=="space" and down and not keys.space and p.weapons and p.weapons.finale then
+        local f=p.weapons.finale
+        if f.vitoze and f.phase=="egress" then
+            held[code]=true
+            f.exitLeft=math.min(f.exitLeft,120)
+            AC6Radio.reset()
+            return true
+        end
+    end
     if (name=="enter" or name=="backspace") and down then
         if coop.active and not p.client then return true end
         held[name]=true
@@ -577,7 +678,7 @@ function OnKey(key,down)
     if not controls[name] then return true end
     local pressed=down and not keys[name]
     if pad[name] and not coop.active and (pressed or not down) then
-        AC6Orders.input(p,keys,name,down)
+        if not p.weapons.solo then AC6Orders.input(p,keys,name,down) end
     end
     if pressed then
         if not coop.active then weapons.press(p,keys,name) end

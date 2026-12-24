@@ -1,4 +1,5 @@
 !/media/menu/m01/line[0-5].mp3
+!/media/menu/m02/line[1-7].mp3
 !/media/menu/select.mp3
 !/media/menu/confirm.mp3
 !/media/menu/back.mp3
@@ -8,7 +9,8 @@
 !/media/weapons/*.mp3
 !/media/finale/nimbus.mp3
 !/media/finale/burst.mp3
-!/media/finale/success.mp3
+!/media/finale/mission_clear.mp3
+!/media/finale/vreport[0-2].mp3
 !/media/finale/update.mp3
 !/media/finale/warning.mp3
 !/media/finale/report[0-8].mp3

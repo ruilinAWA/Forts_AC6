@@ -1,4 +1,4 @@
-"""Sandbox-only hotkey, native Lua dispatch, rack profiles and M01 shortcuts."""
+"""Sandbox-only hotkey, native Lua dispatch, rack profiles and per-mission shortcuts."""
 import os,sys
 from pathlib import Path
 base=Path('tools/check.py').read_text().split("snap('launch')")[0]
@@ -193,19 +193,19 @@ toggle()
 cmd('xma4 ammo 0') assert(not s.loaded[3] and s.racks[2].profile.unlimited==0)
 cmd('xma4 capacity 123') cmd('refill xma4') assert(s.racks[2].ammo==123)
 cmd('reset all') assert(s.racks[2].profile.lifetime==1800 and s.racks[2].ammo==40)
-cmd('skip strigon') run(4)
+cmd('skip 4') run(4)
 assert(pilot.weapons.interceptor=='strigon' and AC6Sortie.save==cp)
-toggle() cmd('skip escape') run(4)
+toggle() cmd('skip 5') run(4)
 assert(pilot.weapons.finale.phase=='escape' and pilot.remainingTicks>35980)
 assert(#pilot.weapons.targets==43+8+8 and AC6Sortie.save==cp)
 tap('enter') run(2) tap('down') tap('enter') run(3)
 assert(pilot.weapons.finale.phase=='hold' and pilot.weapons.racks[1].ammo==900)
-toggle() cmd('skip nimbus') run(4)
+toggle() cmd('skip 3') run(4)
 assert(pilot.weapons.finale.phase=='nimbus' and #pilot.weapons.finale.zones==1)
 assert(#pilot.weapons.finale.zones[1].shots==6)
-toggle() cmd('skip tgt') run(4)
+toggle() cmd('skip 1') run(4)
 assert(pilot.weapons.finale.phase=='hold')
-toggle() cmd('skip line') run(4)
+toggle() cmd('skip 6') run(4)
 assert(pilot.x-AC6Finale.west<600 and pilot.fx<-.99)
 -- Previously the 20 skipped objectives plus seven AI kills yielded 74%
 -- player credit and 5400 points without firing a shot.
@@ -233,6 +233,59 @@ toggle() assert(AC6Console.open and terminal())
 OnRestart() run(3)
 assert(AC6Console and not AC6Console.open and not terminal())
 toggle() assert(AC6Console.open and terminal())
+-- Enter distinct edits while browsing two missions. Switching the
+-- preview must neither lose the first batch nor apply it to the other.
+local M=AC6Menu
+M.mission=1
+cmd('mssl ammo 506')
+toggle()
+M.missionMenu(2,false) run(2) toggle()
+cmd('mssl ammo 271')
+toggle()
+M.missionMenu(1,false) run(2) toggle()
+cmd('mssl ammo') assert(last():match('506$'),last())
+typein("skip 7") tap("enter") run(2)
+assert(AC6Console.open and last():find("! ") and M.page=="prep")
+cmd("skip 2") run(3)
+assert(AC6Debrief.phase=="film" and AC6Sortie.save)
+tap("enter") run(4)
+assert(pilot.mission==1 and pilot.weapons.racks[1].ammo==506)
+tap("enter") run(2)
+for i=1,3 do tap("down") run(2) end
+tap("enter") run(3)
+assert(M.page=="prep")
+M.missionMenu(2,false) run(2) toggle()
+cmd("mssl ammo") assert(last():match("271$"),last())
+typein("skip 2") tap("enter") run(2)
+assert(AC6Console.open and M.page=="prep" and last():find("! "))
+cmd("skip 1") run(4)
+s=pilot.weapons
+assert(pilot.mission==2 and s.racks[1].ammo==271 and s.finale.vitoze)
+assert(not AC6Sortie.save and not s.summary and #s.targets==0 and s.remaining==0)
+-- Restart normally in 02. Let several bomber waves enter and collect
+-- a real kill before skipping. The command must preserve pilot and score.
+tap("enter") run(2) tap("down") tap("down") tap("enter") run(4)
+s=pilot.weapons
+assert(pilot.mission==2 and not s.finale and s.remaining==10 and s.racks[1].ammo~=271)
+s.tick=140*120
+run(3)
+assert(#s.targets==23)
+local first=s.targets[1]
+assert(W.damage(pilot,first,10,"player",false,1))
+local targets,kills=s.targets,M.stats[3]
+toggle()
+typein("skip line") tap("enter") run(2)
+assert(AC6Console.open and last():find("! ") and s.remaining==9 and s.targets==targets)
+cmd("skip") run(5)
+assert(not AC6Console.open and pilot.mission==2 and s==pilot.weapons and s.finale.vitoze)
+assert(pilot.score==800 and M.stats[3]==kills and s.finale.score==2800)
+for _,o in ipairs(targets) do assert(not o.required or o.health==0) end
+assert(s.remaining==0 and #s.targets==0 and #s.shots==0 and not s.selected)
+s.tick=252*120
+run(55)
+assert(#s.targets==0 and s.finale.phase=="egress" and active("finale/clear"))
+tap("space") run(48,1/30)
+assert(AC6Debrief.phase=="report" and AC6Debrief.stats.own==1)
 game='Skirmish' OnRestart() run(2)
 assert(not AC6Console and not terminal() and not AC6LocalCompiler)
 """)

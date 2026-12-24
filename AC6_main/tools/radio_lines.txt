@@ -178,6 +178,7 @@ captain 469.16 472.58
 
 clear 478.86 483.07
 478.86 awacs|Garuda 队，你们即将离开战斗区域。|Garuda Team, you’re leaving the combat zone.|Группа «Гаруда», вы покидаете зону боевых действий.
+481.6 awacs|马上掉头去汇合点。|Head for the rendezvous point.|Немедленно разворачивайтесь и следуйте к точке сбора.
 
 promise 483.4 488.18
 483.4 wing|我保证，我们会回来的。/只要一小会儿。|We’ll be back. Just a little while longer.|Мы вернёмся. Осталось совсем немного.

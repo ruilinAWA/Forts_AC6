@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image
 import numpy as np
-out=Path(__file__).resolve().parents[1]/'media'/'bay'
+out=Path(__file__).resolve().parents[2] / 'AC6_map'/'media'/'bay'
 out.mkdir(exist_ok=True)
 def save(im,name): im.save(out/(name+'.png'))
 

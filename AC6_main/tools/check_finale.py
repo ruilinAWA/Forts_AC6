@@ -217,6 +217,11 @@ assert(#s.airMissiles==0 and #s.enemyMissiles==0 and #s.candidates==0)
 assert(score==pilot.score and s.summary.total==kills)
 for j=0,35 do assert(not active("hud_r_withdraw"..j)) end
 assert(not E.phase and f.phase=="egress" and active("finale/clear"))
+local strikes=0
+for _,file in ipairs(audio) do
+    if file:find("/finale/mission_clear.mp3",1,true) then strikes=strikes+1 end
+end
+assert(strikes==1)
 assert(AC6Hangar.credits==0 and AC6Sortie.save==save)
 assert(f.endTick and f.score>=4600 and F.results(s).own>0)
 """)
@@ -300,8 +305,67 @@ local streams=#audio
 OnKey('enter',true) run(2)
 OnKey('enter',true) run(2)
 OnKey('enter',false)
+local M=AC6Menu
+assert(not E.phase and M.page=="brief" and M.mission==2 and not M.free and not AC6Sortie.saved)
+assert(not active("finale/zhthanks") and not active("finale/zhreport8"))
+assert(stopped[streams] and AC6Hangar.credits==f.score)
+run(145)
+assert(AC6Briefing.line==1 and active("menu/m02/zh/campaignBrief") and active("menu/m02/zh/c1"))
+assert(audio[#audio]:find("/m02/line1.mp3",1,true))
+""")
+snap('campaign02-brief')
+lua.execute("""
+local M=AC6Menu
+tap('space') run(12)
+assert(M.page=="prep" and M.row==1 and M.level==2 and M.mission==2 and not M.free)
+assert(active('menu/m02/zh/campaign2') and not active('menu/m02/zh/prep2'))
+""")
+snap('campaign02-prep')
+lua.execute("""
+local M=AC6Menu
+tap("enter","enter","enter","enter")
+run(180)
+assert(AC6Departure.ready and active("menu/m02/zh/campaignHead"))
+""")
+snap('campaign02-deploy')
+lua.execute("""
+tap("enter") run(5)
+assert(not AC6Menu.page and pilot.mission==2 and pilot.weapons.raid and pilot.runway)
+assert(pilot.weapons.mode==1 and pilot.weapons.remaining==10 and not AC6Menu.free)
+local s=pilot.weapons
+local previous=AC6Hangar.credits
+s.remaining=0
+AC6VitozeRaid.finish(s,pilot)
+s.finale.exitLeft=1
+run(78)
+assert(E.phase=="report" and not E.done and E.line==0)
+tap('mouse left')
+assert(active("finale/zhvreport0") and audio[#audio]:find('vreport0.mp3',1,true))
+local cue=#audio
+local t=E.time
+paused=true run(6) assert(E.time==t)
+paused=false run(2)
+AC6Settings.subtitles=3
+tap('mouse left')
+assert(active("finale/envreport1") and stopped[cue] and not stopped[cue-1])
+AC6Settings.subtitles=5
+tap('mouse left')
+assert(not active("finale/zhvreport2") and audio[#audio]:find('vreport2.mp3',1,true))
+AC6Settings.subtitles=4
+tap('space')
+assert(active("finale/ruvreport2") and E.done and stopped[#audio])
+AC6Settings.subtitles=2
+run(4)
+assert(active("finale/zhvreport2") and active("finale/zhvitoze") and active("finale/zhcampaign"))
+assert(AC6Hangar.credits==previous+s.finale.score)
+expectedCredits=AC6Hangar.credits
+""")
+snap('campaign02-report')
+lua.execute("""
+local streams=#audio
+tap('mouse left')
 assert(E.phase=="thanks" and #audio==streams and active("finale/zhthanks"))
-assert(not active("finale/zhreport8") and not active("finale/zhproceed"))
+assert(not active("finale/zhvreport2") and not active("finale/zhproceed"))
 assert(not E.key('x') and not E.hidden and E.key('space')=='complete' and E.key('enter')=='complete')
 """)
 snap('thanks')
@@ -315,7 +379,7 @@ run(510)
 assert(E.phase=='thanks' and not AC6Menu.page)
 tap('mouse left')
 run(3)
-assert(not E.phase and AC6Menu.page=="main" and not AC6Sortie.saved and AC6Hangar.credits==f.score)
+assert(not E.phase and AC6Menu.page=="main" and not AC6Sortie.saved and AC6Hangar.credits==expectedCredits)
 -- Full-duration evasion and withdrawal with the real flight model and AI.
 local sim=save.pilot
 local s=sim.weapons
@@ -360,4 +424,4 @@ end
 assert(s.finale.phase=="clear" and s.finale.endTick==at and sim.x>F.west)
 print("Evacuated with damage",sim.damage,"seconds remaining",s.finale.left/120)
 """)
-print("M01: checkpoint, Nimbus, Strigon, evacuation, timeout, retry, controlled egress, debrief and campaign popup passed")
+print("M01 checkpoint, evacuation, both debriefs, M02 campaign handoff, sortie, speech controls and completion passed")

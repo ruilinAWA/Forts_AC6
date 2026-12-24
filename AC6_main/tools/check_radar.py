@@ -220,12 +220,12 @@ place(4,.7,0,11000)
 cycle() assert(s.selected.id==4 and s.selected.visible and not s.selected.inRange and not s.selected.locked)
 -- In-range auxiliaries cannot acquire when the primary is out of range.
 w.press(p,{},"2")
-place(4,0,0,22001*.3048) advance(60)
+place(4,0,0,(w.rangeFeet[2]+1)*.3048) advance(60)
 assert(s.selected.id==4 and #s.salvo==0 and not s.targets[1].secondary)
 place(4,0,0,950)
 advance(32) assert(#s.salvo==1 and s.salvo[1]==s.selected)
 advance(32) assert(#s.salvo==2 and s.targets[1].secondary)
-place(4,0,0,22001*.3048) advance(8)
+place(4,0,0,(w.rangeFeet[2]+1)*.3048) advance(8)
 assert(#s.salvo==0 and not s.targets[1].secondary)
 print("True centre, full-screen selection, distance independence and primary lock gating passed")
 -- A distant target at the HUD edge is selectable before reaching MSSL range.
@@ -250,7 +250,7 @@ local function at(i,angle,range,vertical)
     t.vx,t.vz=0,0
 end
 for i=1,6 do at(i,7-i,3000*i,i%2==0) end
-at(7,0,22500)
+at(7,0,w.rangeFeet[2]+500)
 w.press(p,{},"2") advance(70)
 for j=1,4 do assert(s.salvo[j].id==7-j) end
 for i=1,6 do at(i,7-i,3000*(7-i),i%2==0) end

@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw
 from pathlib import Path
 from math import sin,cos,radians
 
-target=Path(__file__).resolve().parents[1]/'media'/'bay'/'towers'
+target=Path(__file__).resolve().parents[2] / 'AC6_map'/'media'/'bay'/'towers'
 target.mkdir(exist_ok=True)
 for profile in range(4):
     # Orthographic tower, two approach angles and two roof-dominant views.

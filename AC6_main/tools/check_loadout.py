@@ -33,7 +33,7 @@ assert(s.gunAmmo==0 and #s.shots==0)
 s.targets=group
 W.respawn(p)
 assert(p.weapons.gunAmmo==800)
-for mode,feet in ipairs({7200,22000}) do
+for mode,feet in ipairs({7700,24000}) do
     local r=feet*.3048
     s=fresh()
     s.mode=mode

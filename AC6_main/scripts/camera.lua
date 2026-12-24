@@ -107,9 +107,10 @@ local missileAlert=D.texture("hud_alert_warning")
 D.warningSkin(level)
 D.warningSkin(highG)
 local function status(p)
+    if p.runway then return end
     local k=min(D.h/1080,D.w/1580)
     local x,y=D.w*.5,D.h*.702
-    local stall=not p.easyFlight and (p.speed<F.spec.stall or F.altitude(p.y,p)>=F.spec.warning)
+    local stall=not p.easyFlight and (p.speed<F.stallSpeed(p) or F.altitude(p.y,p)>=F.spec.warning)
     if missileThreat then
         mark(missileAlert,x,D.h*.332,270*k,40*k,-69,original)
     elseif (not p.easyFlight and p.speed<F.spec.caution) or (p.incoming and p.weapons.tick<=p.incoming) then
@@ -168,6 +169,7 @@ end
 local retreatPanel={[218]=D.texture("hud_simple_retreat"),[219]=D.texture("hud_full_retreat"),
     [250]=D.texture("hud_orbit_retreat")}
 for _,id in pairs(retreatPanel) do D.warningSkin(id) end
+local gearDown,gearUp=D.texture("f16/gear_down"),D.texture("f16/gear_up")
 local function instruments(p,mode,x,y,orbit)
     local k=min(D.h/1000,D.w/(orbit and 1370 or 1100))
     local offset=orbit and 590 or 365
@@ -188,6 +190,10 @@ local function instruments(p,mode,x,y,orbit)
         throttle(p,x,y,k)
     end
     status(p)
+    if mode~=1 and p.gear then
+        -- Align with the left tape (-267, +223) and leave its bottom tick clear.
+        mark(p.gearTime and gearUp or gearDown,x-214*k,y+240*k,106*k,21*k,-69,original)
+    end
     if not hideScore then number(min(999999,max(0,p.score or 0)),6,left,top,21*k,33*k) end
     local clock=floor((p.remainingTicks or 216000)*5/6)
     number(floor(clock/6000),2,right-44*k,top,18*k,32*k)

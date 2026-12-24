@@ -63,7 +63,7 @@ a.z=p.z+31000
 read(101707)
 a.z,a.y=p.z+12000*.3048,p.y+5000*.3048
 read(13000)
-for mode,limit in ipairs({7200,22000}) do
+for mode,limit in ipairs({7700,24000}) do
     s.mode,s.scan=mode,0
     place(a,limit,0)
     step(33)
@@ -76,13 +76,13 @@ for mode,limit in ipairs({7200,22000}) do
 end
 local b,c,e=contact(),contact(),contact()
 place(a,12000,0)
-place(b,22000,.1)
+place(b,24000,.1)
 place(c,19234,-.2)
 place(e,12345,.3)
 step(65)
 assert(a.locked and b.secondary and c.secondary and e.secondary)
-read(12000,22000,19234,12345)
-place(b,22001,.1)
+read(12000,24000,19234,12345)
+place(b,24001,.1)
 step(1)
 assert(a.locked and not b.secondary and #s.salvo==3)
 read(12000,19234,12345)

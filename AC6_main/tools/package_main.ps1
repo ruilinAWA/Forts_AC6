@@ -2,17 +2,21 @@
 param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $source = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
-$target = Join-Path (Split-Path -Parent $source) '.build\AC6_main'
-if ((Split-Path -Leaf $source) -ne 'AC6_main') { throw "Expected the AC6 development folder" }
-if (-not (Test-Path -LiteralPath $target)) {
-    if ($CheckOnly) { throw 'Release folder not installed' }
-    New-Item -ItemType Directory -Path $target | Out-Null
+$repo = Split-Path -Parent $source
+if ((Split-Path -Leaf $source) -ne 'AC6_main') { throw 'Expected the AC6_main source folder' }
+$mapSource = Join-Path $repo 'AC6_map'
+$build = Join-Path $repo '.build'
+$target = Join-Path $build 'AC6_main'
+$map = Join-Path $build 'AC6_map'
+foreach ($dir in $build,$target,$map) {
+    if (-not (Test-Path -LiteralPath $dir)) {
+        if ($CheckOnly) { throw "Missing build folder $dir" }
+        New-Item -ItemType Directory -Path $dir | Out-Null
+    }
+    if ((Get-Item -LiteralPath $dir).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to write through a linked folder $dir"
+    }
 }
-if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-    throw 'Refusing to write through a linked folder'
-}
-$existing = Get-ChildItem -LiteralPath $target -Recurse -Force
-if ($existing | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint }) { throw 'Linked target' }
 $files = @{}
 foreach ($item in @('script.lua','mod.lua','preview.jpg','db\sprites.lua')) {
     $files[$item] = Join-Path $source $item
@@ -24,13 +28,17 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console')) {
+foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
 # Parse the complete runtime before copying any files to the release folder.
+foreach ($item in 'mod.lua','displayname.lua','preview.jpg') {
+    if (-not (Test-Path -LiteralPath (Join-Path $mapSource $item) -PathType Leaf)) { throw "Missing AC6_map\$item" }
+}
 if ($env:LUAPLUSC) {
     $luaFiles = @($files.Values | Where-Object { $_ -like '*.lua' })
+    $luaFiles += @((Join-Path $mapSource 'mod.lua'),(Join-Path $mapSource 'displayname.lua'))
     & $env:LUAPLUSC -p @luaFiles
     if ($LASTEXITCODE -ne 0) { throw 'Forts LuaPlus syntax check failed' }
     Write-Output "LuaPlusC verified $($luaFiles.Count) Lua files"
@@ -60,8 +68,8 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/](departure\.ogv|still_(hangar|doors|reveal)\.png|(en|ru)[\\/]sortie_voice\.png)$') { continue }
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
-    $briefing = $file.FullName -match '[\\/]menu[\\/]m01[\\/]line[0-5]\.mp3$'
-    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|success|report[0-8])\.mp3$')
+    $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7])\.mp3$'
+    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2])\.mp3$')
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\radio') -and $file.Name -match '^[a-z0-9_]+\.mp3$')
     $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal)\.mp3$'
     $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|tracked|inbound[123])\.mp3$'
@@ -69,6 +77,20 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     if ($file.Extension -eq '.png' -or $movie -or $briefing -or $weaponFx -or $menuFx -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
         $files[$file.FullName.Substring($source.Length+1)] = $file.FullName
     }
+}
+# Check the combined mission assets before packaging their separate roots.
+$mapFiles = @{}
+foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mapSource 'media') -File -Recurse) {
+    $rel = $file.FullName.Substring($mapSource.Length+1)
+    if ($rel -notmatch '^media\\((bay|vapor)\\.+\.png|menu\\chart\.png|menu\\m0[12]\\[^\\]+\.(png|ogv))$') {
+        throw "Unexpected map asset $rel"
+    }
+    if ($files.ContainsKey($rel)) { throw "Duplicate map asset in AC6_main: $rel" }
+    $mapFiles[$rel] = $file.FullName
+    $files[$rel] = $file.FullName
+}
+foreach ($required in 'media\bay\vitoze\overview.png','media\menu\chart.png','media\vapor\p0_0.png') {
+    if (-not $mapFiles.ContainsKey($required)) { throw "Missing map file $required" }
 }
 foreach ($sound in 'select','confirm','back','garuda','reveal') {
     if (-not $files.ContainsKey("media\menu\$sound.mp3")) { throw "Missing menu sound $sound" }
@@ -80,7 +102,7 @@ if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy cras
 foreach ($part in 'nimbus.ogv','nimbus.mp3','nimbus_surface.png','nimbus0.png','zhthanks.png','enthanks.png','ruthanks.png') {
     if (-not $files.ContainsKey("media\finale\$part")) { throw "Missing finale asset $part" }
 }
-foreach ($cue in 'warning','burst','success','update','report0','report1','report2','report3','report4','report5','report6','report7','report8') {
+foreach ($cue in 'warning','burst','mission_clear','update','report0','report1','report2','report3','report4','report5','report6','report7','report8','vreport0','vreport1','vreport2') {
     if (-not $files.ContainsKey("media\finale\$cue.mp3")) { throw "Missing mission effect $cue" }
 }
 foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fire2','failed') {
@@ -92,9 +114,15 @@ foreach ($sprite in 'hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud
 foreach ($item in @('panel','static','disc','index','search','track','missile') + (0..9)) {
     if (-not $files.ContainsKey("media\f16\pit_$item.png")) { throw "Missing cockpit instrument $item" }
 }
+foreach ($item in @('_down','_up') + (0..32)) {
+    if (-not $files.ContainsKey("media\f16\gear$item.png")) { throw "Missing landing gear state $item" }
+}
 if (-not $files.ContainsKey('media\cockpit.png')) { throw 'Missing cockpit frame' }
 foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','departure_card.png')) {
     if (-not $files.ContainsKey("media\menu\m01\$item")) { throw "Missing briefing asset: $item" }
+}
+foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','intro.png','departure.png','world.png','forces.png','base.png','city.png','grid.png','orbit.png','ready.png','outro.png') + (1..7 | ForEach-Object { "line$_.mp3" })) {
+    if (-not $files.ContainsKey("media\menu\m02\$item")) { throw "Missing Vitoze briefing asset $item" }
 }
 foreach ($item in @('aircraft.png','XMA4.png','UGB.png','RCL.png','formation.png','solo.png')) {
     if (-not $files.ContainsKey("media\menu\hangar_f16\$item")) { throw "Missing F-16 hangar asset: $item" }
@@ -103,32 +131,51 @@ if ($files.Keys -like 'media\menu\hangar_f16\*.ogv' -or $files.ContainsKey('medi
     throw "The static F-16 hangar must not ship a movie or its playback surface"
 }
 foreach ($locale in @('zh','en','ru')) {
+    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','hint','objective','prep1','prep2','prep3','prep4','prep5','c1','c2','c3','c4','c5','c6')
+    if ($locale -ne 'zh') { $pages += @('intro','head','title','goal','brief','info','forces','date','weather') }
+    $steps = @(7,10,16,16,10,20)
+    for ($i=1; $i -le $steps.Count; $i++) {
+        for ($j=1; $j -lt $steps[$i-1]; $j++) { $pages += "c$($i)_$j" }
+    }
+    foreach ($page in $pages) {
+        if (-not $files.ContainsKey("media\menu\m02\$locale\$page.png")) { throw "Missing Vitoze $page for $locale" }
+    }
+    foreach ($n in 0..2) {
+        if (-not $files.ContainsKey("media\finale\$($locale)vreport$n.png")) { throw "Missing Vitoze debrief line $n for $locale" }
+    }
+    if (-not $files.ContainsKey("media\finale\$($locale)vitoze.png")) { throw "Missing Vitoze results for $locale" }
     foreach ($panel in @('aircraft','weapons','unknown','unowned','unsupported','standby','solo','deploy_buttons','deploy_question','deploy_order','wing','pilot')) {
         if (-not $files.ContainsKey("media\menu\hangar_ui\$locale\$panel.png")) { throw "Missing $panel for $locale" }
     }
 }
-foreach ($f in $existing) {
-    if ($f.PSIsContainer) { continue }
-    $rel = $f.FullName.Substring($target.Length+1)
-    if (-not $files.ContainsKey($rel) -and $rel -notin @('publishedfileid.lua','itemversion.lua')) {
-        throw "Unexpected release file, left untouched: $rel"
+foreach ($rel in $mapFiles.Keys) { $files.Remove($rel) }
+foreach ($item in 'mod.lua','displayname.lua','preview.jpg') { $mapFiles[$item] = Join-Path $mapSource $item }
+function Test-BuildFolder([string]$folder, [hashtable]$manifest) {
+    foreach ($entry in Get-ChildItem -LiteralPath $folder -Recurse -Force) {
+        if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked target $entry" }
+        if ($entry.PSIsContainer) { continue }
+        $rel = $entry.FullName.Substring($folder.Length+1)
+        if (-not $manifest.ContainsKey($rel) -and $rel -notin @('publishedfileid.lua','itemversion.lua')) {
+            throw "Unexpected build file $folder\$rel. Keep a backup and start with an empty .build folder."
+        }
     }
 }
-$bytes = 0L
-foreach ($rel in $files.Keys) {
-    $dest = Join-Path $target $rel
-    if ($CheckOnly) {
-        $item = Get-Item -LiteralPath $dest
-        $bytes += $item.Length
-        if (($rel -like '*.lua' -or $rel -eq 'media\cockpit.png' -or $rel -like 'media\f16\pit_*.png' -or $rel -like 'media\radio\*' -or $rel -like 'media\weapons\*' -or $rel -like 'media\finale\*' -or $rel -like 'media\crash\*' -or $rel -like 'media\hud*alert*.png' -or $rel -like 'media\menu\hangar_ui\*' -or $rel -like 'media\menu\ui\*\confirm.png' -or $rel -like 'media\menu\hangar_f16\*' -or $rel -like 'media\menu\*.mp3' -or $rel -like 'media\menu\m01\*') -and
-            (Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) { throw "Different release file $rel" }
-        continue
+function Sync-AC6Package([string]$folder, [hashtable]$manifest) {
+    $bytes = 0L
+    foreach ($rel in $manifest.Keys) {
+        $dest = Join-Path $folder $rel
+        $hash = (Get-FileHash -LiteralPath $manifest[$rel]).Hash
+        if (-not (Test-Path -LiteralPath $dest -PathType Leaf) -or (Get-FileHash -LiteralPath $dest).Hash -ne $hash) {
+            if ($CheckOnly) { throw "Missing or different release file $dest" }
+            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
+            Copy-Item -LiteralPath $manifest[$rel] -Destination $dest -Force
+            if ((Get-FileHash -LiteralPath $dest).Hash -ne $hash) { throw "Copy verification failed: $dest" }
+        }
+        $bytes += (Get-Item -LiteralPath $dest).Length
     }
-    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest)) | Out-Null
-    Copy-Item -LiteralPath $files[$rel] -Destination $dest -Force
-    if ((Get-FileHash -LiteralPath $dest).Hash -ne (Get-FileHash -LiteralPath $files[$rel]).Hash) {
-        throw "Copy verification failed: $rel"
-    }
-    $bytes += (Get-Item -LiteralPath $dest).Length
+    Write-Output "$folder - $($manifest.Count) files verified, $bytes bytes"
 }
-Write-Output "$target - $($files.Count) files verified, $bytes bytes"
+Test-BuildFolder $map $mapFiles
+Test-BuildFolder $target $files
+Sync-AC6Package $map $mapFiles
+Sync-AC6Package $target $files

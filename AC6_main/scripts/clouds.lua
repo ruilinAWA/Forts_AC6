@@ -20,8 +20,9 @@ local function rand()
 end
 local groups,order={},{}
 local count,cursor,air=0,0,0
-local tint,mist={},{}
+local tint,mist,grey={},{},{}
 for i=0,48 do
+    grey[i]=Colour(187,202,202,round(228*i/48))
     tint[i]=Colour(255,255,255,round(255*i/48))
     mist[i]=Colour(213,225,237,round(223*i/48))
 end
@@ -65,9 +66,21 @@ for i=1,34 do
     end
 end
 
+-- A lower, broader overcast sheet over the inland valley. Leave the
+-- bay seed sequence and its existing cloud layout completely untouched.
+local coast=groups
+groups={}
+for j=0,4 do
+    for i=0,5 do
+        bank(-6300+i*2400+rand()*800,1420+rand()*900,-6500+j*2880+rand()*650,710+rand()*480,rand()*math.pi)
+    end
+end
+local overcast=groups
+groups=coast
+
 -- Insertion is bounded by the number of visible lobes. A lobe has
 -- a physical centre and radius irrespective of camera orientation.
-local function project(p,v,x,y,z,dist2,low,farFade)
+local function project(p,v,x,y,z,dist2,low,farFade,ink)
     local r=v.r
     if dist2<r*r then
         -- Smooth density through the shell. This also works when the
@@ -96,7 +109,7 @@ local function project(p,v,x,y,z,dist2,low,farFade)
     if size<(low and 12 or 5) then return end
     v.px=round(D.cx+u*k-size*.5)
     v.py=round(D.cy-b*k-size*.5)
-    v.size,v.col,v.range=size,tint[level],range
+    v.size,v.col,v.range=size,ink[level],range
     local i=count+1
     while i>1 and order[i-1].range>range do
         order[i]=order[i-1]
@@ -106,9 +119,10 @@ local function project(p,v,x,y,z,dist2,low,farFade)
     count=count+1
 end
 
-function C.prepare(p,low)
+function C.prepare(p,low,inland)
     air,count=0,0
-    local far=low and 5250 or 6900
+    local groups=inland and overcast or coast
+    local far=inland and 6900 or low and 5250 or 6900
     for i=1,#groups do
         local g=groups[i]
         local x,y,z=wrap(g.x-p.x),g.y-p.y,wrap(g.z-p.z)
@@ -125,7 +139,7 @@ function C.prepare(p,low)
                     local v=g[j]
                     local a,b,c=x+v.x,y+v.y,z+v.z
                     local edge=j>(low and 5 or 8) and smooth((bound+400-range)/420) or 1
-                    project(p,v,a,b,c,a*a+b*b+c*c,low,fade*edge)
+                    project(p,v,a,b,c,a*a+b*b+c*c,low,fade*edge,inland and grey or tint)
                 end
             end
         end

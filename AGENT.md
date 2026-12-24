@@ -3,6 +3,7 @@
 ## Where to work
 
 - [AC6_main](AC6_main/) contains the Lua 5.1 flight simulation, cooperative mission, rendering assets and offline tools. Start with [script.lua](AC6_main/script.lua) for lifecycle callbacks and [coop.lua](AC6_main/scripts/coop.lua) for multiplayer.
+- [AC6_map](AC6_map/) contains the terrain, clouds and briefing maps for both missions. Keep aircraft, audio and localized overlays in the main package. [map_assets.lua](AC6_main/scripts/map_assets.lua) resolves local and Workshop paths.
 - [AC6_music](AC6_music/) is a passive resource pack. [catalog.lua](AC6_music/catalog.lua) maps playback keys to 43 numbered MP3s. [audio.lua](AC6_main/scripts/audio.lua) in the main package owns playback. Preserve the metadata archive in [the music README](AC6_music/README.md).
 - Keep the [English](README.md), [Chinese](README.zh-CN.md) and [Russian](README.ru.md) player guides in sync when controls, installation or mission behavior changes. The [flight manual](AC6_main/README.md) contains additional technical detail in Chinese.
 
@@ -11,7 +12,7 @@
 1. Keep replicated input in the Forts script event path. Use `Update(frame)` for multiplayer state. Use `OnUpdate` for rendering, input transmission and local audio. Screen size and camera movement must not change hits or spawn order.
 2. Client 0 leads. Other players have separate flight controls, seeker state and ammunition, including players on the same fort. Keep one shared mission clock, enemy health table and score. Resolve lethal hits once.
 3. Keep 120 Hz flight steps independent of display rate. After changes to targeting or damage, exercise different cameras, simultaneous hits, respawns and both reinforcement waves.
-4. Keep Workshop dependency `3858208257` in the distributed main mod. A developer can override it in a separate local installation. Avoid committing generated Workshop IDs, cache files, test images or private source recordings.
+4. Keep Workshop dependencies `3858208257` (music) and `3861990452` (maps) in the distributed main mod. A developer can override them in a separate local installation. Avoid committing generated Workshop IDs, cache files, test images or private source recordings.
 
 ## Sandbox console
 
@@ -24,7 +25,7 @@ Use Python 3.10 or newer with Pillow, NumPy and a build of lupa that provides `l
 ```powershell
 Set-Location AC6_main
 python -m pip install Pillow numpy lupa
-foreach ($suite in 'check', 'check_bay', 'check_combat', 'check_weapons', 'check_loadout', 'check_radar', 'check_mission', 'check_session', 'check_coop', 'check_console', 'check_finale', 'check_music') {
+foreach ($suite in 'check', 'check_bay', 'check_combat', 'check_weapons', 'check_loadout', 'check_radar', 'check_mission', 'check_session', 'check_coop', 'check_console', 'check_finale', 'check_music', 'check_vitoze_raid', 'check_vitoze_radio') {
     python "tools/$suite.py"
     if ($LASTEXITCODE -ne 0) { throw $suite }
 }
@@ -38,9 +39,11 @@ python tools/check_release.py
 python tools/check_coop.py --release
 python tools/check_console.py --release
 python tools/check_finale.py --release
+python tools/check_vitoze_raid.py --release
+python tools/audit_runtime.py --release
 ```
 
-The packager writes to `.build/AC6_main` under the repository root and verifies copied files. Keep the passive music pack separate. The offline checks simulate three clients. For live verification, join the same Steam lobby from two machines, check leader and wing labels, destroy a shared target and confirm that only the crashed pilot respawns.
+The packager writes to `.build/AC6_main` and `.build/AC6_map` under the repository root and verifies copied files. Keep the passive music pack separate. The offline checks simulate three clients. For live verification, join the same Steam lobby from two machines, check leader and wing labels, destroy a shared target and confirm that only the crashed pilot respawns.
 
 ## Assets and rights
 

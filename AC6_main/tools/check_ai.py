@@ -166,7 +166,7 @@ do
         if t.health<3 then break end
     end
     assert(t.health==2,"SP must use the normal friendly damage path")
-    for _,entry in ipairs({{7100,"XMA4"},{4100,"UGB"},{4100,"XMA4","ground"}}) do
+    for _,entry in ipairs({{7400,"XMA4"},{4100,"UGB"},{4100,"XMA4","ground"}}) do
         lead,s,wing=setup(unpack(entry))
         w.step(lead,{},clear)
         assert(#s.airMissiles==0 and wing.specialAmmo==40)

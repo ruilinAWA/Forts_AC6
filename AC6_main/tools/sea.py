@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-dest = Path(__file__).resolve().parents[1] / 'media' / 'bay' / 'sea'
+dest = Path(__file__).resolve().parents[2] / 'AC6_map' / 'media' / 'bay' / 'sea'
 dest.mkdir(exist_ok=True)
 
 # Signed elevation of a camera ray. The runtime changes the two scales

@@ -348,6 +348,18 @@ local function put(i,x,y,z)
     dep[i]=x*eye.fx+y*eye.fy+z*eye.fz
 end
 local function polygon(count,col,seal)
+    -- Triangles and quads wholly in front of the camera do not need
+    -- clipping against the near plane. Keep projection rounding identical.
+    if dep[1]>1 and dep[2]>1 and dep[3]>1 and (count==3 or count==4 and dep[4]>1) then
+        for i=1,count do
+            sx[i]=U+ux[i]*focal/dep[i]
+            sy[i]=V-uy[i]*focal/dep[i]
+        end
+        D.face(sx,sy,count,-45,col,seal)
+        return
+    elseif dep[1]<=1 and dep[2]<=1 and dep[3]<=1 and (count==3 or count==4 and dep[4]<=1) then
+        return
+    end
     local k,prev=0,count
     for i=1,count do
         local a,b=dep[prev],dep[i]
@@ -400,6 +412,16 @@ local function stamp(tex,x,y,z,w,h,col)
     if w*k>W*2.5 or h*k>H*2.5 then return end
     D.sprite(tex,round(U+(ux[1]-w*.5)*k),round(V-(uy[1]+h*.5)*k),
         max(1,round(w*k)),max(1,round(h*k)),-47,col)
+end
+-- Other maps share the exact camera clipper and line thickness convention.
+local function triangle(col,x,y,z,a,b,c,e,f,g)
+    put(1,x,y,z) put(2,a,b,c) put(3,e,f,g)
+    polygon(3,col,true)
+end
+function D.landView(p)
+    eye=p
+    W,H,U,V,focal=D.w,D.h,D.cx,D.cy,D.focal
+    return quad,line,stamp,triangle
 end
 local function baseMap()
     regionMap.land(eye,low,quad,line)
@@ -649,8 +671,8 @@ local function inland(x,z,r)
         or (x-r>length and z-r>0 and z+r<7000)
 end
 function T.draw(p,reduced)
-    eye,low=p,reduced or (AC6Camera and AC6Camera.external)
-    W,H,U,V,focal=D.w,D.h,D.cx,D.cy,D.focal
+    D.landView(p)
+    low=reduced or (AC6Camera and AC6Camera.external)
     T.nearBridge=p.y<620 and abs(p.z)<960 and p.x> -450 and p.x<length+450
     -- Standard never promotes nearby steelwork to full detail. The swept
     -- obstacles are independent of all camera-only culling below.

@@ -52,7 +52,7 @@ def build(recording, card):
                     '-y', '-ss', '23.42', '-i', recording, '-vn', '-t', '0.75', '-map_metadata', '-1',
                     '-af', 'volume=26dB,afade=t=in:d=0.01,afade=t=out:st=0.68:d=0.06',
                     '-c:a', 'libmp3lame', '-b:a', '192k', ui.root.parent / 'reveal.mp3'], check=True)
-    shutil.copyfile(card, ui.root / 'departure_card.png')
+    shutil.copyfile(card, Path('../AC6_map/media/menu/m01/departure_card.png'))
     labels()
 
 

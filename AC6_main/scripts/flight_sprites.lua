@@ -6,7 +6,18 @@ function AC6FlightSprites(emit)
     local index=0
     local function add(file)
         index=index+1
-        emit("K"..index,file)
+        -- New valley-only sprites need just a Normal frame. Keep them out
+        -- of the shared state lookup used by both missions.
+        if file:find("^bay/vitoze/") then
+            emit(nil,file,"AC6_Land_"..index)
+            return
+        end
+        -- Hot M02 layers also have a directly bindable Normal frame.
+        local ground=file=="solid" or file:find("^corner%d+$") or file:find("^w%d+$")
+            or file:find("^bay/rail%d+$") or file:find("^hud_%d$")
+            or file:find("^vapor/p") or file:find("^bay/sea/air")
+            or file:find("^hud_r_")
+        emit("K"..index,file,ground and ("AC6_Land_"..index) or nil)
     end
     local function series(prefix,count,first)
         for i=0,count-1 do add(prefix..(i+(first or 0))) end
@@ -63,6 +74,14 @@ function AC6FlightSprites(emit)
     series("hud_r_withdraw",36)
     series("hud_r_jet",36)
     add("hud_r_ring")
+    add("hud_r_esm")
+    add("hud_r_esm_bracket")
+    add("hud_w_esm")
+    series("hud_w_esm_lv",3,1)
+    for _,name in ipairs({"mssl","xma4"}) do
+        add("hud_w_esm_"..name)
+        add("hud_w_alert_esm_"..name)
+    end
     for _,name in ipairs({"friendly_air","friend","target","tgt","primary","secondary","lock","special"}) do
         add("hud_w_"..name)
     end
@@ -81,4 +100,9 @@ function AC6FlightSprites(emit)
     for _,part in ipairs({"flapl","flapr","rudder","stabl","stabr","brake"}) do
         series("f16/"..part,part:sub(1,4)=="stab" and 61 or 33)
     end
+    series("f16/gear",33)
+    add("f16/gear_down") add("f16/gear_up")
+    add("bay/vitoze/overview")
+    series("bay/vitoze/arc",100)
+    for i=0,16 do series("bay/vitoze/b"..i.."_",36) end
 end

@@ -21,7 +21,7 @@ local white=Colour(255,255,255,255)
 local function sat(x) return min(1,max(0,x)) end
 local function tint(r,g,b,a) return Colour(floor(r),floor(g),floor(b),floor(sat(a)*255+.5)) end
 function C.event(x,y,z,fx,fz,air)
-    local kind=air and "air" or y<10 and not AC6Bay.isLand(x,z) and "sea" or "land"
+    local kind=air and "air" or y<10 and not (AC6Camera.scene or AC6Bay).isLand(x,z) and "sea" or "land"
     return {x=x,y=max(1,y),z=z,bearing=math.atan2(fx,fz),kind=kind}
 end
 local debris={}
@@ -249,7 +249,8 @@ function C.draw(dt)
     local age=min(t,4)
     camera(C.eventData,age)
     D.begin()
-    AC6Bay.draw(cam,true)
+    local scene=AC6Camera.scene or AC6Bay
+    scene.draw(cam,true)
     D.sprite(1,0,0,w,h,-60,tint(17,13,21,.12+.26*sat(age-1)))
     blast(C.eventData,age)
     if t<.19 then D.sprite(1,0,0,w,h,-70,tint(255,236,187,.67*(1-t/.19)^2)) end

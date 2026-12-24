@@ -4,7 +4,7 @@ local sin, cos, sqrt, min, max = math.sin, math.cos, math.sqrt, math.min, math.m
 -- In-game F-16C readouts. Keep the original islands, cloud spacing and
 -- travel time at the new trim speed, with sea level still at world Y=0.
 local spec={
-    name="F-16C", low=4350, high=30000, cruiseLow=332, cruiseHigh=343,
+    name="F-16C", takeoff=170, low=4350, high=30000, cruiseLow=332, cruiseHigh=343,
     maxLow=955, maxHigh=1010, warning=39000, ceiling=42000,
     minimum=90, easyMinimum=220, stall=200, drop=120, caution=250, highGFactor=1.65, spool=.90, brakeTime=.72, releaseTime=.65, reheatDelay=.10
 }
@@ -58,6 +58,56 @@ local function approach(speed,target,rate,band,dt)
     if step==distance then return target end
     return speed+(gap<0 and -step or step)
 end
+local function axis(k,a,b)
+    return (k[a] and 1 or 0) - (k[b] and 1 or 0)
+end
+-- Drive the same hinges even while the gear constrains the airframe.
+local function controls(p,roll,pitch,yaw,boost,dt)
+    local response = 1 - math.exp(-8*dt)
+    p.roll = p.roll + (roll*2.45-p.roll)*response
+    p.pitch = p.pitch + (pitch*.94*boost-p.pitch)*response
+    p.yaw = p.yaw + (yaw*.57*boost-p.yaw)*response
+end
+function F.stallSpeed(p)
+    return p.gear and spec.takeoff or spec.stall
+end
+function F.retract(p,dt)
+    if not p.gear then return end
+    -- Begin once firmly airborne. The struts travel to their stops in
+    -- 1.65 s, independent of FPS. Only a fully stowed gear restores 200.
+    if not p.gearTime and F.altitude(p.y,p)<200 then return end
+    p.gearTime=(p.gearTime or 0)+dt
+    local t=min(1,p.gearTime/1.65)
+    p.gear=1-t*t*(3-2*t)
+    if t>=1 then p.gear,p.gearTime=nil,nil end
+end
+-- Wheel roll uses the same throttle bindings and spool as normal flight.
+function F.runway(p,k,dt)
+    local power=k.shift or k.leftshift or k.rightshift or k.lshift or k.rshift
+    local brake=k.ctrl or k.control or k.leftcontrol or k.rightcontrol or k.lctrl or k.rctrl
+    lever(p,brake and -1 or power and 1 or 0,dt)
+    local rate=brake and -38 or power and 14*max(0,p.throttle) or -4
+    p.speed=max(0,p.speed+rate*dt)
+    -- Nose-wheel steering on the ground. The gear supports the wings
+    -- and tail until lift-off. Throttle and braking remain independent.
+    local rudder,stick,pitch=axis(k,"e","q"),axis(k,"d","a"),axis(k,"s","w")
+    controls(p,stick,pitch,rudder,1,dt)
+    local steering=rudder~=0 and rudder or stick
+    local steerRate=min(p.speed/36,1)*.48/(1+(p.speed/100)^2)
+    local yaw=math.atan2(p.fx,p.fz)+steering*steerRate*dt
+    local x,z=sin(yaw),cos(yaw)
+    local d=p.speed*speedScale*dt
+    p.x,p.z=p.x+x*d,p.z+z*d
+    p.heading=math.deg(yaw)%360
+    local nose=math.asin(p.fy)
+    local target=max(0,pitch)*min(1,p.speed/spec.takeoff)^2*.10
+    nose=nose+(target-nose)*(1-math.exp(-dt*7))
+    local u,v=sin(nose),cos(nose)
+    p.fx,p.fy,p.fz=x*v,u,z*v
+    p.rx,p.ry,p.rz=z,0,-x
+    p.ux,p.uy,p.uz=-x*u,v,-z*u
+    p.y=F.worldY(5,p)+max(0,u*4.7)
+end
 local function engine(p,k,dt)
     local shift=k.shift or k.leftshift or k.rightshift or k.lshift or k.rshift
     local ctrl=k.ctrl or k.control or k.leftcontrol or k.rightcontrol or k.lctrl or k.rctrl
@@ -99,6 +149,8 @@ end
 
 function F.reset(p)
     p.easyFlight=false
+    p.runway,p.rotation,p.liftAssist=nil,nil,nil
+    p.gear,p.gearTime=nil,nil
     p.altScale=islandScale
     p.x,p.y,p.z = 0, 340, 0
     p.rx,p.ry,p.rz = 1,0,0
@@ -111,10 +163,6 @@ function F.reset(p)
     p.levelRoll,p.levelPitch=0,0
     p.trackX,p.trackY,p.trackZ=nil,nil,nil
     p.autoPilot,p.highG,p.stalled,p.sink=false,false,false,0
-end
-
-local function axis(k,a,b)
-    return (k[a] and 1 or 0) - (k[b] and 1 or 0)
 end
 
 -- Damped horizon assist, independent of the body-axis stick rates.
@@ -173,13 +221,16 @@ function F.step(p,k,dt)
     local yaw = axis(k,"e","q")
     p.autoPilot=not not (k.q and k.e)
     engine(p,k,dt)
+    -- Only supply a gentle pull-up if the stick has not been touched.
+    -- All three axes, high G and throttle use the normal flight integrator.
+    if p.liftAssist then
+        if pitch~=0 or p.autoPilot then p.liftAssist=nil
+        else pitch=min(.25,max(0,(.14-p.fy)*3.8)) end
+    end
     local boost=p.highG and spec.highGFactor or 1
     local drop=not p.easyFlight and p.speed<spec.drop
     if drop then pitch,yaw,p.pitch,p.yaw=0,0,0,0 end
-    local response = 1 - math.exp(-8*dt)
-    p.roll = p.roll + (roll*2.45-p.roll)*response
-    p.pitch = p.pitch + (pitch*.94*boost-p.pitch)*response
-    p.yaw = p.yaw + (yaw*.57*boost-p.yaw)*response
+    controls(p,roll,pitch,yaw,boost,dt)
     local rx,ry,rz = p.rx,p.ry,p.rz
     local ux,uy,uz = p.ux,p.uy,p.uz
     local fx,fy,fz = p.fx,p.fy,p.fz
@@ -201,8 +252,10 @@ function F.step(p,k,dt)
     p.ux,p.uy,p.uz = ux,uy,uz
     p.fx,p.fy,p.fz = fx,fy,fz
     if p.autoPilot or drop or p.levelRoll~=0 or p.levelPitch~=0 then recover(p,dt) end
-    p.stalled=not p.easyFlight and p.speed<spec.stall
-    p.sink=p.stalled and (spec.stall-p.speed)/(spec.stall-spec.minimum)*.35 or 0
+    if p.gear then F.retract(p,dt) end
+    local stall=F.stallSpeed(p)
+    p.stalled=not p.easyFlight and p.speed<stall
+    p.sink=p.stalled and (stall-p.speed)/(stall-spec.minimum)*.35 or 0
     fx,fy,fz=unit(p.fx,p.fy-p.sink,p.fz)
     -- The velocity vector follows the nose with a short lag. Initialise
     -- from the actual mission spawn heading, not a fixed compass bearing.
@@ -214,6 +267,16 @@ function F.step(p,k,dt)
     p.trackX,p.trackY,p.trackZ=fx,fy,fz
     local d = dt*p.speed*speedScale
     p.x,p.y,p.z = p.x+fx*d,min(F.worldY(spec.ceiling,p),p.y+fy*d),p.z+fz*d
+    if p.rotation then
+        p.rotation=p.rotation+dt
+        -- Keep the gear and tail out of the pavement during rotation.
+        -- Once clear, dives and wing strikes use the normal collision path.
+        local gear=F.worldY(5,p)
+        if p.rotation<1.45 and p.y<9 and p.y>=gear-.05 and p.fy>=0 then
+            p.y=max(p.y,gear+4.7*p.fy+4.9*math.abs(p.ry))
+        end
+        if p.rotation>=1.45 or p.y>=9 then p.rotation,p.liftAssist=nil,nil end
+    end
     -- A dive can cross to a lower maximum within one fixed step.
     if fy<0 then
         local _,limit=F.limits(F.altitude(p.y,p))

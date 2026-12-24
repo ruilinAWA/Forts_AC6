@@ -11,15 +11,22 @@ takes = {
     "wing": (1,110.42,56), "promise": (1,483.80,70),
     "special": (2,34.85,52), "wind": (2,28.40,86),
     "av": (2,79.45,62), "fleet": (2,42.65,82),
+    # --vitoze uses only the two valley recordings (07-26-32 and 09-28-18).
+    "vwatch": (4,10.60,49), "vtower": (4,16.60,54), "vpass": (3,128.10,55),
+    "vwing": (3,135.72,56), "vav": (4,350.43,56), "vwind": (4,363.78,57),
 }
 
 if __name__ == "__main__":
     dest = out / "motion"
     dest.mkdir(exist_ok=True)
+    valley = sys.argv[1] == "--vitoze"
+    sources = sys.argv[2:] if valley else sys.argv[1:]
     for key,(source,start,n) in takes.items():
+        if (source>2) != valley:
+            continue
         # Give the entire take a shared palette to avoid flicker between frames.
         # Separate passes avoid the 64-frame split queue of Forts' FFmpeg.
-        capture=["-ss",str(start),"-t",str(n/20),"-i",sys.argv[source]]
+        capture=["-ss",str(start),"-t",str(n/20),"-i",sources[(source-1)%2]]
         # Discard the recording's compressed border and game pixels bleeding
         # into it. Build an opaque, stationary bezel in RGB at the original size.
         crop=("crop=304:208:1474:54,fps=20,format=rgb24,"

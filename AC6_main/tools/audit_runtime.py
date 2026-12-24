@@ -123,6 +123,38 @@ for _,locale in ipairs({"zh","en","ru"}) do
         for phase=1,n do B.time=(phase-1)/60 show("brief") end
     end
     B.stop()
+    M.mission,M.free=2,false
+    for level=1,5 do M.level=level show("prep") end
+    AC6Departure.ready=true show("departure") AC6Departure.ready=false
+    B.start(2)
+    B.clip,B.position,B.time="report",4,4
+    show("brief")
+    B.stop()
+    M.free=true
+    for level=1,5 do
+        M.level=level
+        show("intro") show("prep") show("map",2)
+        AC6Departure.ready=true show("departure") AC6Departure.ready=false
+        B.start(2)
+        for _,t in ipairs({0,2,6,9,11}) do
+            B.clip,B.position,B.time="report",t,t show("brief")
+        end
+        B.clip,B.position,B.time="deploy",1,19 show("brief")
+        B.clip,B.position,B.time="orbit",1,22 show("brief")
+        B.position,B.time=14,35 show("brief")
+        for idx,n in ipairs({7,10,16,16,10,20}) do
+            B.line,B.since=idx,0
+            for phase=1,n do B.time=(phase-1)/60 show("brief") end
+        end
+        B.advance() show("brief")
+        B.stop()
+    end
+    M.overlay({weapons={raid=1,objectives=10}},0)
+    H.enter(1) show("hangar")
+    H.enter(1,1) show("loadout")
+    M.standby=true show("loadout")
+    M.standby=false
+    M.mission=1
 end
 for i=1,16 do
     local name,files=debug.getupvalue(D.texture,i)
@@ -139,8 +171,14 @@ used.update(['mod.lua','displayname.lua','script.lua'])
 used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4'])
 used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
-used.update('media/menu/m01/'+clip+'.ogv' for clip in ('report','deploy','orbit','outro'))
-used.add('media/menu/m01/screen.png')
+used.add(Path(lua.globals().AC6Media('menu/m01/departure_card.png')).as_posix())
+for mission in ('m01','m02'):
+    for name in ('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png'):
+        item=Path(lua.globals().AC6Media(f'menu/{mission}/{name}'))
+        used.add(item.as_posix())
+used.update('media/menu/m02/line%d.mp3'%i for i in range(1,8))
+used.update('media/menu/m02/'+code+'/unknown.png' for code in ('zh','en','ru'))
+used.update('media/finale/'+code+'vitoze.png' for code in ('zh','en','ru'))
 # Future achievement calls also use the available state when the aircraft isn't owned.
 used.update('media/menu/hangar_ui/paint_'+state+'.png' for state in ('owned','available','locked'))
 used.add('db/sprites.lua')
@@ -149,7 +187,7 @@ for sprite in lua.globals().Sprites.values():
     for state in sprite.States.values():
         used.add(Path(state.Frames[1].texture).as_posix())
 assert 'scripts/cockpit.lua' in used and 'media/f16/pit_static.png' in used
-assert len([p for p in used if p.startswith('scripts/')])==37
+assert {'scripts/vitoze.lua','scripts/vitoze_raid.lua','scripts/airfield.lua'} <= used
 from radio_motion import takes
 for key,(_,_,count) in takes.items():
     used.update(f'media/radio/motion/{key}{i}.png' for i in range(1,count+1))
@@ -172,9 +210,11 @@ for code in ('zh','en','ru'):
     finale.add(code+'thanks')
     finale.add(code+'advance')
     finale.update(code+'report'+str(i) for i in range(9))
+    finale.update(code+'vreport'+str(i) for i in range(3))
+used.update('media/finale/vreport%d.mp3'%i for i in range(3))
 used.update('media/finale/report%d.mp3'%i for i in range(9))
 used.update('media/finale/'+name+'.png' for name in finale)
-used.update('media/finale/'+name+'.mp3' for name in 'nimbus burst update success'.split())
+used.update('media/finale/'+name+'.mp3' for name in 'nimbus burst update mission_clear'.split())
 used.add('media/finale/nimbus.ogv')
 used.update('media/menu/ui/'+code+'/'+tag+'.png' for code in ('zh','en','ru') for tag in ('survive','evac'))
 assert len([p for p in used if '/hangar_ui/' in p and '/desc' in p])==243
@@ -182,7 +222,7 @@ for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/radio','media/finale','media/menu/m01','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'
@@ -193,7 +233,15 @@ def collect(folder):
 def fmt(n):
     return f'{n:,} B  {n/1048576:.3f} MiB'
 
+prefix='../AC6_map/'
+map_used={p[len(prefix):] for p in used if p.startswith(prefix)}
+used={p for p in used if not p.startswith(prefix)}
 files = collect(root) if args.release else {p:Path(p).stat().st_size for p in used}
+maps=collect(root.parent/'AC6_map')
+if args.release:
+    map_used.update({'mod.lua','displayname.lua'})
+    assert 'media/bay/vitoze/overview.png' in map_used and map_used<=set(maps)
+    assert not (set(maps) & {p for p in files if p.startswith('media/')})
 music = collect(dev.parent/'AC6_music')
 catalog = (dev.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')
 tracks = dict(re.findall(r'\["([^"]+)"\]\s*=\s*"(music/\d+\.mp3)"', catalog))
@@ -206,21 +254,23 @@ for p in used: groups[group(p)]+=files[p]
 total=sum(groups.values())
 songs=sum(music[p] for p in music_used)
 print('AC6_main runtime',len(used),fmt(total))
+environment=sum(maps[p] for p in map_used)
+if maps: print('AC6_map runtime',len(map_used),fmt(environment))
 print('AC6_music runtime',len(music_used),fmt(songs))
 print('Entire 43-track library with scripts',fmt(songs+sum(music[f] for f in tracks.values() if f not in music_used)))
-print('Both',fmt(total+songs))
+print('Total runtime',fmt(total+songs+environment))
 for name,n in groups.most_common():print(name,fmt(n))
 for p in sorted(used,key=lambda p:-files[p])[:12]:print(p,fmt(files[p]))
 if args.release:
-    print('Installed including metadata and unused candidates',fmt(sum(files.values())),fmt(sum(music.values())))
+    print('Installed including metadata and unused candidates',fmt(sum(files.values())),fmt(sum(maps.values())),fmt(sum(music.values())))
     print('Outside runtime',len(files)-len(used),fmt(sum(files.values())-total))
 if args.report:
     with args.report.open('w',encoding='utf-8-sig',newline='') as stream:
         csvout=csv.writer(stream)
         csvout.writerow(['模组','计入运行体积','分组','相对路径','字节','MiB'])
-        for name,table,names in [('AC6_main',files,used),('AC6_music',music,music_used)]:
+        for name,table,names in [('AC6_main',files,used),('AC6_map',maps,map_used),('AC6_music',music,music_used)]:
             for p in sorted(table,key=lambda p:(-table[p],p)):
-                family=group(p) if name=='AC6_main' else 'music'
+                family='music' if name=='AC6_music' else group(p)
                 if p not in names:
                     family='封面、文档或工坊信息' if p in ('preview.jpg','README.md','publishedfileid.lua','itemversion.lua') else '未发现运行引用'
                 csvout.writerow([name,'是' if p in names else '否',family,p,table[p],f'{table[p]/1048576:.6f}'])

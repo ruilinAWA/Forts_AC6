@@ -17,6 +17,9 @@ for _,name in ipairs({"panel","static","disc","index","search","track","missile"
 end
 local staticLocal=D.texture("hud_r_sheet9")
 local staticWorld=D.texture("hud_r_overview")
+local bezel=Colour(28,30,32,255)
+local rangeDigits={}
+for j=0,9 do rangeDigits[j]=D.texture("hud_r_digit"..j) end
 local k,left,top
 local function round(v) return floor(v+.5) end
 local function X(x) return round(left+k*x) end
@@ -148,6 +151,15 @@ function D.behindPanel(c,x,y)
     local i=floor(u)+1
     return y>=top+k*(edge[i]+(edge[i+1]-edge[i])*(u-i+1))
 end
+-- The fixed HSD/MAP labels on the panel refer to the capital.
+local function valleyScale(cx,span)
+    local km=round(span/1000)
+    box(1,cx+77,706,30,15,bezel)
+    for j=2,0,-1 do
+        box(rangeDigits[km%10],cx+80+j*8,708,8,12,lime)
+        km=floor(km/10)
+    end
+end
 function D.cockpit(p,cam)
     k=D.pitScale()
     -- Clip just below the keypad, before the lower gauge bank. The glass
@@ -166,6 +178,10 @@ function D.cockpit(p,cam)
     if p.weapons then
         R.ddi(p,lx,y,side,2,cam.alert)
         R.ddi(p,rx,y,side,3,cam.alert)
+        if p.mission==2 then
+            valleyScale(364,516*AC6Brillante.scale)
+            valleyScale(1174,AC6Vitoze.overview.span)
+        end
         receiver(p,cam)
     end
     dial(1400,755,34,.5+.5*(p.throttle or 0))

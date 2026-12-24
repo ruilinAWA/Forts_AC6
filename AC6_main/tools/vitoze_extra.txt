@@ -1,0 +1,43 @@
+C vassist 53.56 57.05
+53.56 awacs|与地面的雷达设施配合，/它们能为你们提供支援。|Work with our radar facilities on the ground./They should be able to help you out.|Действуйте совместно с наземными РЛС./Они смогут вам помочь.
+
+B vpilots 210.29 213.80
+210.29 enemy|全体飞行员，掩护轰炸机编队完成任务。|All pilots, make sure the bomber squadron can do its job.|Всем пилотам, обеспечьте выполнение задачи/эскадрильей бомбардировщиков.
+
+C vfind 67.70 70.61
+67.70 av|Garuda 队，找到敌军轰炸机了吗？|Garuda Team, have you located the enemy bombers?|Группа Garuda, вы обнаружили бомбардировщики?
+
+C vdata 73.79 77.84
+73.79 av|我已进入雷达站的 ESM 范围。/准备接收数据。|I'm within the radar facility's ESM range./Ready to receive data.|Я в зоне действия ESM радиолокационной станции./Готов принимать данные.
+
+C vbombing 95.48 99.86
+95.48 enemy|全机，投完炸弹后立即返航。|All planes, head back to base once you're out of bombs.|Всем самолётам, после сброса бомб/возвращайтесь на базу.
+98.03 enemy|开始轰炸！|Initiate bombing sequence!|Начать бомбометание!
+
+C vformation 117.47 121.78
+117.47 awacs|雷达上又出现了更多飞机。|More planes are showing up on radar.|На радаре новые самолёты.
+119.59 awacs|又是一队轰炸机，前去拦截！|It's another bomber formation. Intercept!|Ещё одна группа бомбардировщиков. На перехват!
+
+C vright 123.22 125.45
+123.22 enemy|拿下他！再向右转一次！|Get him! Head right once more!|Достань его! Ещё раз вправо!
+
+C vcapital 133.54 142.66
+133.54 redbase|我们仁慈的政府承担了重建/你们前首都 Gracemeria 秩序的重任。|Our merciful government has taken it upon itself/to restore order to your former capital, Gracemeria.|Наше милосердное правительство взяло на себя/восстановление порядка в вашей бывшей столице Грейсмерии.
+
+C vgames 143.00 149.54
+143.00 redbase|尽管如此，你们却仍把所剩无几的时间/浪费在无谓的战争游戏上。|And yet you seem intent on wasting away/your final days playing futile war games.|И всё же вы тратите свои последние дни/на бессмысленные военные игры.
+
+C vbreak 153.02 154.48
+153.02 enemy|当心，我要急转了！|Watch out, I'm gonna break hard!|Осторожно, я резко отворачиваю!
+
+C vmine 155.29 158.31
+155.29 av|把这个留给我！剩下的我来收拾！|Leave this to me! I'll smoke the rest of 'em!|Оставьте его мне! Я разберусь с остальными!
+
+B vholdline 269.47 272.42
+269.47 enemy|我们还剩多少架？保持队形！|How many do we have left? Stay in formation!|Сколько нас осталось? Держать строй!
+
+C vshake 189.84 191.35
+189.84 enemy|他怎么甩掉我的？|How'd he shake me off?|Как он от меня ушёл?
+
+C vunderfire 194.35 195.77
+194.35 enemy|我正遭到攻击！|I'm taking fire!|Меня обстреливают!

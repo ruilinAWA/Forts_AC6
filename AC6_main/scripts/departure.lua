@@ -37,7 +37,22 @@ function Departure.update(dt,suspended)
     A.menu("reveal")
 end
 
-function Departure.draw(box,level,free)
+function Departure.draw(box,level,free,mission)
+    if mission==2 then
+        local ui="m02/"..S.locale.."/"
+        box("m02/departure",0,0,1920,1080)
+        if not free or S.locale~="zh" then
+            box(ui..(free and "head" or "campaignHead"),267,51,1050,103)
+        end
+        if S.locale~="zh" then
+            box(ui.."title",179,196,910,103)
+            box(ui.."goal",179,567,910,95)
+        end
+        if level~=2 or S.locale~="zh" then box("m01/"..S.locale.."/sortie_level"..level,309,90,360,30) end
+        box(false,1592,978,210,59,Colour(8,7,27,255))
+        box("ui/"..S.locale.."/accept",1270,976,530,60)
+        return
+    end
     box("m01/departure_card",0,0,1920,1080)
     local lang=S.locale
     local ui="m01/"..lang.."/sortie_"

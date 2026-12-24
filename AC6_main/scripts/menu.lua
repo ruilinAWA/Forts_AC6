@@ -1,6 +1,6 @@
 -- Front end is a local presentation layer. Multiplayer joins the live
 -- formation directly and never waits for another client's menu choices.
-local M={view=1,weapon=1,level=2,stats={0,0,0,0,0}}
+local M={mission=1,view=1,weapon=1,level=2,stats={0,0,0,0,0}}
 local D,A,S=AC6Draw,AC6Music,AC6Settings
 local briefing,departure=AC6Briefing,AC6Departure
 local store=AC6Hangar
@@ -119,7 +119,7 @@ local function page(key,row)
     if M.paused then return end
     if key=="player" then stopPlayer()
     elseif key=="intro" then A.stop()
-    elseif key=="brief" then briefing.start()
+    elseif key=="brief" then briefing.start(M.mission)
     elseif key=="departure" then departure.start()
     elseif key=="store" then store.enter() A.play("HANGAR")
     elseif hangarPages[key] then
@@ -164,6 +164,20 @@ function M.close()
     M.page,M.paused,M.preparing,continuing=nil,false,false,false
     history={}
 end
+-- Enter from the flight or debrief without inheriting the pause stack.
+-- This is a new deployment. A suspended sortie stays available via Continue.
+function M.missionMenu(mission,brief)
+    M.close()
+    A.stop()
+    M.mission,M.weapon=mission,1
+    if mission==2 and M.free and M.level==6 then
+        -- Practice bypasses preparation and starts directly from the map.
+        history={{"main",1},{"campaign",AC6Sortie.saved and 3 or 2},{"difficulty",6}}
+        page("map",mission)
+    else
+        page(brief and "brief" or "prep")
+    end
+end
 function M.record(p,crashed)
     if not p or not p.weapons then return end
     local s=M.stats
@@ -189,7 +203,7 @@ function M.configure(p)
     local s=p.weapons
     s.mode=M.weapon
     AC6Weapons.configureDifficulty(p,M.level)
-    if M.level==6 then
+    if M.level==6 and p.mission~=2 then
         s.targets,s.remaining,s.objectives,s.awaitingRetreat={},0,0,true
         s.friends,s.enemyMissiles,s.airMissiles={},{},{}
         s.wingman,s.wing,s.interceptor=nil,"standby",nil
@@ -212,15 +226,23 @@ local function choose()
     elseif k=="campaign" then
         if r==1 then
             AC6Sortie.prepare()
+            if M.mission==2 then return "continue" end
             continuing=true
             push("brief")
         elseif r==5 then push("gallery")
         else M.free=r==3 push("difficulty",2) end
     elseif k=="difficulty" then
-        M.level=r
+        M.level,M.mission=r,1
         if M.free then push("map") else push("intro") end
     elseif k=="map" then
-        if r==1 then push("intro") else M.status=13 end
+        if r==1 then
+            M.mission=1
+            push("intro")
+        elseif r==2 then
+            M.mission,M.weapon=2,1
+            if M.level==6 then return "start" end
+            push("intro")
+        else M.status=13 end
     elseif k=="intro" then page("brief")
     elseif k=="brief" then
         if briefing.advance() then finishBrief() end
@@ -341,7 +363,7 @@ local function handle(name,k)
             end
         elseif action=="confirm" then
             if store.wing then M.wingSlot=store.slot else M.slot=store.slot end
-            if M.free and not store.wing then push("wingplane",M.wingPlane)
+            if M.free and M.mission~=2 and not store.wing then push("wingplane",M.wingPlane)
             else M.standby=true end
         end
         return
@@ -393,7 +415,9 @@ function M.key(name)
 end
 local function standard(k,r)
     local item=index(k,r)
-    ui(k=="prep" and ("prephead"..M.level) or k.."_head",202,51,1650,108)
+    if k=="prep" and M.mission==2 then
+        box("m02/"..S.locale..(M.free and "/prep" or "/campaign")..M.level,202,51,1650,108)
+    else ui(k=="prep" and ("prephead"..M.level) or k.."_head",202,51,1650,108) end
     local y=231+68*(r-1)
     local tree=not fields[k] and not lists[k]
     if tree and r>1 then box(false,840,231,2,y-230,grid) end
@@ -444,7 +468,11 @@ local function chart(r)
     ui("records"..t[3],202,599,1024,204)
     box("scene"..id,1253,561,456,254)
     ui("caption"..id,201,834,1100,52)
-    if r~=1 then ui(M.status and "locked" or "hint",202,897,670,42) end
+    if r==2 then
+        if M.level==6 then ui("takeoff",202,897,970,42)
+        else box("m02/"..S.locale.."/hint",202,897,1100,42) end
+    end
+    if r>2 then ui(M.status and "locked" or "hint",202,897,670,42) end
     ui("maplevel"..M.level,317,120,285,31)
     ui("mapbuttons",936,974,888,64)
 end
@@ -483,14 +511,17 @@ function M.draw(dt,held,suspended)
     elseif M.standby or k=="departure" then
         if k=="departure" then departure.update(dt,suspended==true) end
         if k=="departure" and departure.ready then
-            departure.draw(box,M.level,M.free)
+            departure.draw(box,M.level,M.free,M.mission)
         else
-            store.standby(box,M.plane,M.slot,M.free and M.wingPlane or nil,M.wingSlot,k=="departure")
+            store.standby(box,M.plane,M.slot,M.free and M.mission~=2 and M.wingPlane or nil,M.wingSlot,k=="departure")
         end
     elseif hangarPages[k] then store.draw(box,dt,M.stats)
     elseif k=="map" then chart(r)
     elseif k=="intro" then
-        if S.locale=="zh" then box(k,0,0,1920,1080) else ui(k,0,0,1920,1080) end
+        if M.mission==2 then
+            if S.locale=="zh" then box("m02/intro",0,0,1920,1080)
+            else box("m02/"..S.locale.."/intro",460,295,1000,260) end
+        elseif S.locale=="zh" then box(k,0,0,1920,1080) else ui(k,0,0,1920,1080) end
     elseif k=="brief" then
         if briefing.draw(box,dt,M.level,M.free,suspended) then finishBrief() end
     elseif k=="player" then updatePlayer() player(r)
@@ -530,7 +561,10 @@ function M.overlay(p,dt)
     local s=p.weapons
     local goal=s.finale and s.finale.phase=="nimbus" and "survive" or AC6Sortie.final(s) and "retreat" or s.objectives==0 and "practice" or "objective"
     if s.finale and s.finale.phase=="escape" then goal="evac" end
-    if not s.finale or s.finale.phase~="egress" then ui(goal,275,517,920,154) end
+    if not s.finale or s.finale.phase~="egress" then
+        if s.raid then box("m02/"..S.locale.."/objective",275,517,920,154)
+        else ui(goal,275,517,920,154) end
+    end
     if M.row==2 and not canRetry() then ui("nosave",275,730,1300,60)
     elseif AC6Coop.active then ui("live",275,730,1300,60) end
     ui("buttons",1090,819,530,60)

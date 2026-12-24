@@ -264,6 +264,11 @@ end
 local function label(key,x,y,w,h,c)
     art(AC6Settings.locale.."/"..key,x,y,w,h,c)
 end
+local function pageLabel(key)
+    if AC6Menu.mission==2 then
+        H.box("m02/"..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),0,0,1920,1080)
+    else label(key,0,0,1920,1080) end
+end
 local function digits(n,right,y,color,percent)
     local value=tostring(math.abs(n))
     for i=#value,1,-1 do
@@ -393,7 +398,7 @@ function H.standby(box,plane,slot,wing,wingSlot,departing)
     H.box=box
     box(wing and "hangar_f16/formation" or "hangar_f16/solo",0,0,1920,1080)
     art("shade",0,0,1920,1080)
-    label(wing and "standby" or "solo",0,0,1920,1080)
+    pageLabel(wing and "standby" or "solo")
     local function loadout(i,j,y)
         art("short"..i,150,y,792,69,white)
         art("short"..H.planes[i].weapons[j].code,150,y+63,710,62,white)
@@ -411,7 +416,7 @@ function H.draw(box,dt,stats)
     H.box=box
     if hidden(H.index) then
         art("base",0,0,1920,1080)
-        label("unknown",0,0,1920,1080)
+        pageLabel("unknown")
         if H.sortie then label(H.wing and "wing" or "pilot",273,115,630,38) end
         sidebar()
         account(0)
@@ -426,7 +431,7 @@ function H.draw(box,dt,stats)
         if H.timeout<=0 then H.notice=nil end
     end
     local scene=backdrop(w)
-    label(w and "weapons" or "aircraft",0,0,1920,1080)
+    pageLabel(w and "weapons" or "aircraft")
     if H.sortie or w then label(H.wing and "wing" or "pilot",273,115,630,38) end
     sidebar()
     account(delta,blocked)

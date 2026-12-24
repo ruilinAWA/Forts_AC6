@@ -1,7 +1,7 @@
 -- Local arcade weapons. All positions belong to the flight scene, never
 -- to Forts devices or the player's (possibly orbiting) camera.
 local D=AC6Draw
-local W={gunCapacity=800,rangeFeet={7200,22000},ranges={},burstRadius=15}
+local W={gunCapacity=800,rangeFeet={7700,24000},ranges={},burstRadius=15}
 -- Simulation ticks from separation, including ejection and ignition delay.
 -- Range gates acquisition only. No launch point or distance budget in flight.
 W.lifeTicks={[0]=180,10*120,15*120}
@@ -16,7 +16,7 @@ for kind=1,2 do
     W.ranges[kind]=r
     rangeSquared[kind]=(r+tolerance)^2
 end
--- Round outward so that even a contact just beyond 7200 ft shows 07201.
+-- Round outward so that even a contact just beyond 7700 ft shows 07701.
 function W.hudDistance(metres)
     return math.ceil((metres-tolerance)*AC6Flight.feetPerMetre)
 end
@@ -25,6 +25,10 @@ local function round(x) return floor(x+.5) end
 local function tex(n) return D.texture("hud_w_"..n) end
 local banner={tex("wpn1"),tex("wpn2")}
 local panel={tex("mssl"),tex("xma4")}
+local esmPanel={tex("esm_mssl"),tex("esm_xma4")}
+local esmText,esmLevels=tex("esm"),{tex("esm_lv1"),tex("esm_lv2"),tex("esm_lv3")}
+D.warningSkin(esmPanel[1])
+D.warningSkin(esmPanel[2])
 local ready,empty,drone,lock=tex("ready"),tex("empty"),tex("drone"),tex("lock")
 local spark,blast,hit,kill=tex("spark"),tex("blast"),tex("hit"),tex("kill")
 local special,tgt,primary=tex("special"),tex("tgt"),tex("primary")
@@ -74,8 +78,8 @@ local function rack(mode)
         lock=distance,lifetime=W.lifeTicks[mode],angle=W.lockAngles[standard and "MSSL" or "XMA4"],
         locktime=24,damage=standard and 3 or 4,radius=10,
         ignite=standard and 0 or 24,ramp=standard and 0 or 60,full=standard and 120 or 240,
-        accel=standard and 320 or 300,thrust=240,turn=standard and .54 or .43,
-        lateral=standard and 215 or 168,lead=.65,drop=standard and 0 or 7.2,
+        accel=standard and 320 or 300,thrust=240,turn=standard and .91 or .79,
+        lateral=standard and 420 or 360,lead=W.lifeTicks[mode]/120,drop=standard and 0 or 7.2,
         speed=W.playerTop,boost=640,multiplier=1.35,salvo=standard and 1 or 4,interval=12,unlimited=0,
     }
     local r={ammo=ammo,capacity=ammo,delay=delay,baseDelay=delay,next=1,profile=profile}
@@ -146,10 +150,18 @@ local function setup(p,previous,room,shared)
         s.network=true
         s.launches={}
         s.tick=room.world.tick
+    elseif p.mission==2 then
+        -- No M01 allies, sectors or support orders on the valley map.
+        s.solo=true
+        if not p.practice then
+            AC6Brillante.deploy(s,AC6Vitoze)
+            AC6VitozeRaid.deploy(s)
+            AC6CombatAI.addWingman(p,s)
+        end
     else
         AC6Mission.deploy(p,s,previous,shared)
     end
-    s.awaitingRetreat=s.remaining==0
+    s.awaitingRetreat=not s.solo and s.remaining==0
     p.weapons=s
     local level=room and 2 or previous and previous.level
     if level then W.configureDifficulty(p,level) else syncMounts(s) end
@@ -242,7 +254,7 @@ local function acquire(s,p,scene,mode)
     local r=s.racks[mode]
     local ammo,g=r.ammo,r.profile
     local range2=g.lock2 or rangeSquared[mode]
-    local visible2=max(32000^2,range2)
+    local visible2=max(s.stations and AC6Brillante.wide^2 or 32000^2,range2)
     local selected=s.selected
     if selected and not W.eligible(selected,mode) then selected=nil end
     local choose=s.cycles>0 or not selected or selected.health<=0 or s.rerank or selected.stealthBit
@@ -383,6 +395,9 @@ local function fire(s,p,kind,slot,target)
     local a=table.remove(s.spares) or {}
     local g=kind~=0 and s.racks[kind].profile or nil
     a.profile=g
+    -- Sample at each rail release, including staggered XMA4 salvos.
+    -- Recycled rounds, the shared rack profile and AI never share bonuses.
+    a.esm=g and s.esm or 0
     if kind==0 then
         a.x,a.y,a.z=muzzle(p)
     else
@@ -393,6 +408,9 @@ local function fire(s,p,kind,slot,target)
         a.rx,a.ry,a.rz=p.rx,p.ry,p.rz
         a.ux,a.uy,a.uz=p.ux,p.uy,p.uz
         a.lit,a.authority=g.ignite==0,0
+        a.straight=round(g.ramp*(5-a.esm)/5)
+        a.fullTurn=a.straight+(g.full-g.ramp)
+        a.turnFactor=1+.15*a.esm
         a.trail=a.trail or {}
         a.samples=0
     end
@@ -403,7 +421,7 @@ local function fire(s,p,kind,slot,target)
     a.lifetime=g and g.lifetime or W.lifeTicks[0]
     a.travel=0
     a.kind,a.target,a.age,a.born=kind,target,0,s.tick
-    a.impact=nil
+    a.impact,a.prediction=nil,nil
     s.shots[#s.shots+1]=a
 end
 local function release(p,s,mode,slot,target)
@@ -438,27 +456,73 @@ local function launch(p,s,scene,mode)
         end
     end
 end
+-- Estimate a moving contact's position at the end of the remaining flight.
+-- The speed readout at separation is still the carrier's speed. Predict
+-- distance using the game's rising throttle, then cruise at the rack cap.
+local function flightDistance(a,g,t)
+    if a.speed>=a.top then return a.top*t end
+    local ramp=max(0,g.thrust-max(0,a.age-g.ignite))/120
+    local accel=g.accel
+    local distance=0
+    local speed=a.speed
+    if ramp>0 then
+        local dt=min(t,ramp)
+        local slope=.78*accel*120/g.thrust
+        local start=accel-ramp*slope
+        if speed+dt*(start+dt*slope*.5)>=a.top then
+            dt=2*(a.top-speed)/(start+sqrt(start*start+2*slope*(a.top-speed)))
+            return dt*(speed+dt*(start*.5+dt*slope/6))+a.top*(t-dt)
+        end
+        distance=dt*(speed+dt*(start*.5+dt*slope/6))
+        speed=speed+dt*(start+dt*slope*.5)
+        t=t-dt
+    end
+    local boost=accel>0 and min(t,(a.top-speed)/accel) or t
+    return distance+boost*(speed+boost*accel*.5)+(t-boost)*a.top
+end
+
+local function predict(a,g,x,y,z,vx,vy,vz)
+    local left,right=0,min(g.lead,(a.lifetime-a.age)/120)
+    -- Reuse the previous estimate as a narrow bracket on later ticks.
+    -- Fall back to the full interval on a sharp turn or a track change.
+    local last=a.prediction
+    if last then
+        local l,r=max(0,last-.08),min(right,last+.06)
+        if l<r and flightDistance(a,g,l)^2<(x+l*vx)^2+(y+l*vy)^2+(z+l*vz)^2
+            and flightDistance(a,g,r)^2>=(x+r*vx)^2+(y+r*vy)^2+(z+r*vz)^2 then
+            left,right=l,r
+        end
+    end
+    for i=1,12 do
+        if right-left<.004 then break end
+        local t=(left+right)*.5
+        local u,v,w=x+vx*t,y+vy*t,z+vz*t
+        local d=flightDistance(a,g,t)
+        if d*d>=u*u+v*v+w*w then right=t else left=t end
+    end
+    a.prediction=(left+right)*.5
+    return a.prediction
+end
 local function guide(a)
     local g=a.profile
     a.lit=a.age>=g.ignite
     if a.age>g.ignite then a.speed=W.motor(a.speed,a.top,g.accel,a.age-g.ignite,g.thrust) end
-    a.authority=a.age>=g.full and 1 or max(0,(a.age-g.ramp)/(g.full-g.ramp))
+    a.authority=a.age>=a.fullTurn and 1 or max(0,(a.age-a.straight)/(a.fullTurn-a.straight))
     local goal=a.target
     if goal and not W.eligible(goal,a.kind) then a.target=nil return end
     if a.authority==0 or not goal or goal.health<=0 then return end
     local x,y,z=goal.x-a.x,goal.y-a.y,goal.z-a.z
-    -- Give scripted crossing patrols a short look-ahead. Taper to zero
-    -- at contact and keep the same turn cap and physical hit radius.
-    if goal.turn or goal.role or goal.carrier or goal.model=="ah64" then
-        local lead=min(g.lead,sqrt(x*x+y*y+z*z)/a.speed)
-        x,y,z=x+goal.vx*lead,y+(goal.vy or 0)*lead,z+goal.vz*lead
+    local vx,vy,vz=goal.vx or 0,goal.vy or 0,goal.vz or 0
+    if g.lead>0 and (vx~=0 or vy~=0 or vz~=0) then
+        local lead=predict(a,g,x,y,z,vx,vy,vz)
+        x,y,z=x+vx*lead,y+vy*lead,z+vz*lead
     end
     local d=sqrt(x*x+y*y+z*z)
     if d<1 then return end
     x,y,z=x/d,y/d,z/d
     local u,v,w=a.fx,a.fy,a.fz
     local dot=x*u+y*v+z*w
-    local limit=a.authority*min(g.turn,g.lateral/a.speed)/120
+    local limit=a.authority*a.turnFactor*min(g.turn,g.lateral/a.speed)/120
     local c=math.cos(limit)
     if dot>=c then
         a.fx,a.fy,a.fz=x,y,z
@@ -479,9 +543,13 @@ end
 function W.damage(p,victim,amount,source,shared,kind)
     local s=p.weapons
     if not victim or s.targets[victim.id]~=victim or victim.health<=0 or amount<=0 then return false end
+    if s.raid and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
     local ally=source=="ally"
     victim.health=max(0,victim.health-amount)
     if victim.health>0 then
+        if s.raid and source=="player" and kind==0 then
+            s.lastCannonHit,s.cannonVictim=s.tick,victim
+        end
         if not ally and (s.notice==0 or s.message~=kill) then s.notice,s.message=noticeTicks,hit end
         return false
     end
@@ -497,15 +565,15 @@ function W.damage(p,victim,amount,source,shared,kind)
     s.scan=0
     if victim.required and not shared then
         s.remaining=s.remaining-1
-        if s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
+        if not s.raid and s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
     end
     -- A sandbox jump only releases the lock and advances the objective.
     if source=="skip" then return true end
     if not ally and not shared and AC6Menu then AC6Menu.stats[3]=AC6Menu.stats[3]+1 end
-    local points=200
+    local points=s.raid and (victim.required and 800 or victim.model=="f4e" and 240 or 400) or 200
     if not shared then AC6Finale.kill(s,victim,ally,kind,points) end
     p.score=(p.score or 0)+points
-    if not shared then AC6Orders.credit(s,victim,ally) end
+    if not shared and not s.solo then AC6Orders.credit(s,victim,ally) end
     if #s.feed==4 then table.remove(s.feed) end
     table.insert(s.feed,1,{model=victim.model,ally=ally,weapon=kind,points=points,ttl=120*7})
     if not ally then s.notice,s.message=noticeTicks,kill end
@@ -587,6 +655,11 @@ end
 
 -- Combat runs once per world, never once per observing pilot.
 function W.advanceMission(s,scene,p,room)
+    if s.solo then
+        if s.raid then AC6CombatAI.valley(s,scene,p) end
+        if s.stations then s.esm=AC6Brillante.level(s,p.x,p.z) end
+        return
+    end
     if room then ageEffects(s) end
     if s.tick==s.revealTick then
         for _,o in ipairs(s.targets) do o.unmarked=false end
@@ -612,7 +685,7 @@ function W.step(p,keys,scene,room)
     if s.switchTicks>0 then s.switchTicks=s.switchTicks-1 end
     if s.gun>0 then s.gun=s.gun-1 end
     s.tick=s.tick+1
-    AC6Orders.step(p,keys,room)
+    if not s.solo then AC6Orders.step(p,keys,room) end
     for i=#s.feed,1,-1 do
         local item=s.feed[i]
         item.ttl=item.ttl-1
@@ -625,7 +698,12 @@ function W.step(p,keys,scene,room)
             local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
             local d2=x*x+y*y+z*z
             o.close=d2<2400^2
-            o.visible=(not o.section or o.close) and d2<=14000^2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
+            if o.brillante then
+                o.visible=o.health>0 and d2<=(o.model=="esm" and AC6Brillante.wide^2 or 6800^2)
+                    and scene.shot(p.x,p.y,p.z,x,y,z)>=1
+            else
+                o.visible=(not o.section or o.close) and d2<=14000^2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
+            end
         end
     end
     trackContacts(s,p)
@@ -695,6 +773,38 @@ local rotor=Colour(44,51,59,195)
 local sunlit=Colour(175,190,197,255)
 local intake=Colour(25,32,39,255)
 local stripe=Colour(227,110,42,255)
+-- Below about 54 screen pixels, project the major members separately.
+-- A thin wing still has one sample when its two triangles round to a line.
+-- Using the world coordinates preserves bank, aspect and perspective.
+local spars={
+    {-28,-.4,-10,0,1.8,3,4.1,deck},
+    {28,-.4,-10,0,1.8,3,4.1,skin},
+    {-8,2,-22,8,2,-22,2.9,skin},
+    {0,1,-15,0,10,-21,3.0,deck},
+    {0,0,24,0,0,-24,3.3,hull},
+}
+local function bomber(c,o,k)
+    local inv=1/max(.00001,sqrt(o.vx*o.vx+o.vz*o.vz))
+    local dx,dz=o.vx*inv,o.vz*inv
+    for _,v in ipairs(spars) do
+        local x,y=project(c,o.x+dx*v[3]+dz*v[1],o.y+v[2],o.z+dz*v[3]-dx*v[1])
+        local u,w=project(c,o.x+dx*v[6]+dz*v[4],o.y+v[5],o.z+dz*v[6]-dx*v[4])
+        if x and u then
+            local id,l,t,a,b=D.lineBounds(x,y,u,w,max(1,k*v[7]))
+            D.sprite(id,l,t,a,b,-61,v[8])
+        end
+    end
+    if k>.36 then
+        local size=max(1,round(3*k))
+        for i=-1,1,2 do
+            for j=1,2 do
+                local r,f=i*(j*7+3),10-j*5
+                local x,y=project(c,o.x+dx*f+dz*r,o.y-1.4,o.z+dz*f-dx*r)
+                if x then mark(1,x,y,size,max(1,size*.75),intake) end
+            end
+        end
+    end
+end
 local function aircraft(c,o,tick)
     local heli=o.model=="ah64" or o.model=="uh9"
     local friendlyJet=o.client or o.role=="wing" or o.role=="windhover"
@@ -714,7 +824,27 @@ local function aircraft(c,o,tick)
         local r,n=v(h,i,j)
         if l and x and r then D.tri(l,m,x,y,r,n,-61,color) end
     end
-    if o.model=="c17" then
+    if o.model=="b52" then
+        -- Swept wings and four paired engine pods in the bomber's axes.
+        for side=-1,1,2 do
+            local r=side*28
+            tri(deck,0,1.8,9,r,-.4,-9,0,1.8,-3)
+            tri(skin,r,-.4,-9,r,-.4,-11,0,1.8,-3)
+            for j=1,2 do
+                local x,q=side*(j*7+3),10-j*5
+                tri(hull,x-1.6,-1,q,x+1.6,-1,q,x,-1.6,q-6)
+                for a=-1,1,2 do
+                    local m=x+a*.86
+                    tri(intake,m-.76,-1.7,q,m+.76,-1.7,q,m,-.1,q)
+                end
+            end
+            tri(sunlit,0,2,-16,side*8,2,-23,0,2,-22)
+            tri(side==1 and deck or skin,0,0,24,side*1.9,-1.6,-11,0,2,-15)
+            tri(hull,side*1.9,-1.6,-11,0,2,-15,0,1,-24)
+        end
+        tri(hull,0,1,-13,0,10,-21,0,1,-23)
+        tri(intake,0,1.6,18,-1.2,1.6,13,1.2,1.6,13)
+    elseif o.model=="c17" then
         -- Wide swept high wing, four nacelles and a T tail in body axes.
         for side=-1,1,2 do
             tri(deck,0,3,9,side*26,2,-6,0,3,-6)
@@ -747,6 +877,16 @@ local function aircraft(c,o,tick)
             tri(skin,j*.7,-.15,-6.5,j*2.96,-.42,-5.8,j*2.9,-.45,-6.4)
             if not o.weapons or o.weapons.loaded[j<0 and 1 or 2] then
                 tri(sunlit,j*4.88,.2,-3.3,j*4.88,-.17,-3.3,j*4.88,.01,.5)
+            end
+        end
+        if o.gear and o.role=="wing" then
+            -- The struts retract into the belly in the aircraft's frame.
+            local y=-.55-.73*o.gear
+            for j=-1,1 do
+                local f=j==0 and 3.4 or -.9
+                local r=j*(.55+.62*o.gear)
+                tri(sunlit,j*.63-.10,-.26,f,j*.63+.10,-.26,f,r,y,f)
+                tri(intake,r-.18,y-.24,f,r+.18,y-.24,f,r,y+.24,f)
             end
         end
         wingPlane(-side)
@@ -878,13 +1018,13 @@ local function vehicle(c,o,x,y,k)
 end
 local function renderGroup(c,group,tick)
     for _,o in ipairs(group) do
-        if (o.physical or o.visible) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
+        if not o.brillante and (o.physical or o.visible) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
             local x,y,k=project(c,o.x,o.y,o.z)
             if x and x>-.2*D.w and x<D.w*1.2 and y>-.2*D.h and y<D.h*1.2 then
                 if o.carrier or o.kind=="base" then
                     vehicle(c,o,x,y,k)
-                elseif o.model=="c17" and k>.14 then
-                    aircraft(c,o,tick)
+                elseif (o.model=="c17" or o.model=="b52" and o.raidPlane) and k>.14 then
+                    if o.model=="b52" and k<.96 then bomber(c,o,k) else aircraft(c,o,tick) end
                 elseif o.kind=="ship" then
                     if k*127>=6 then vessel(c,o) end
                 elseif (o.wave or o.role or o.model=="ah64" or o.model=="uh9") and k>.8 then
@@ -911,8 +1051,10 @@ end
 function W.world(p,c)
     local s=p.weapons
     if s.finale then AC6Debrief.bursts(p,c,project,mark) end
+    if s.raid then D.beginTraffic() end
     renderGroup(c,s.friends,s.tick)
     renderGroup(c,s.targets,s.tick)
+    if s.raid then D.endTraffic() end
     for _,a in ipairs(s.enemyMissiles) do
         if (s.targets[a.source.id] or a.source).physical then
             local x,y,k=project(c,a.x,a.y,a.z)
@@ -922,10 +1064,11 @@ function W.world(p,c)
             end
         end
     end
+    local scene=s.solo and AC6Vitoze or AC6Bay
     for _,a in ipairs(s.airMissiles) do
         local x,y,k=project(c,a.x,a.y,a.z)
-        if x and x>0 and x<D.w and y>0 and y<D.h and k>.045
-            and AC6Bay.shot(c.x,c.y,c.z,a.x-c.x,a.y-c.y,a.z-c.z)>=1 then
+        if x and x>0 and x<D.w and y>0 and y<D.h and (k>.045 or s.stations and not a.player)
+            and scene.shot(c.x,c.y,c.z,a.x-c.x,a.y-c.y,a.z-c.z)>=1 then
             local size=min(17,max(3,k*5))
             mark(spark,x,y,size,size,hot)
         end
@@ -1129,7 +1272,12 @@ function W.hud(p,c)
                             mark(windhover,x+(x>D.w-160*k and -91 or 91)*k,y,144*k,26*k,tint)
                             named=true
                         end
-                    else mark(friend,x,y,26*k,24*k,tint) end
+                    else
+                        mark(friend,x,y,26*k,24*k,tint)
+                        if o.model=="esm" then
+                            mark(esmText,x+(x<80*k and 44 or -44)*k,y,58*k,26*k,tint)
+                        end
+                    end
                 end
             end
         end
@@ -1177,7 +1325,10 @@ function W.hud(p,c)
         mark(red and red[banner[s.mode]] or banner[s.mode],D.cx,D.h*.771,300*k,40*k)
     end
     local x,y=D.w-590*k,D.h-255*k
-    mark(red and red[panel[s.mode]] or panel[s.mode],x+235*k,y+92*k,470*k,184*k)
+    local lv=esmLevels[s.esm]
+    local plate=(lv and esmPanel or panel)[s.mode]
+    mark(red and red[plate] or plate,x+235*k,y+92*k,470*k,184*k)
+    if lv then mark(lv,x+409*k,y+15*k,102*k,34*k) end
     local dmg=p.damage or 0
     for j=2,0,-1 do
         mark(red and red[220+dmg%10] or 220+dmg%10,x+(383+j*20)*k,y+163*k,19*k,30*k)

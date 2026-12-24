@@ -180,6 +180,7 @@ AC6RadioClips={
     },
     clear={length=4.21,
         {0.0,"clear1","awacs"},
+        {2.74,"clear2","awacs"},
     },
     promise={length=4.78,
         {0.0,"promise1","wing"},

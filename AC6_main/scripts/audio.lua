@@ -263,8 +263,12 @@ local function dialogue(folder,index)
     local ok,id=pcall(StartStream,file,gain())
     if ok and valid(id) then cue=id end
 end
-function music.briefLine(index) dialogue("/media/menu/m01/line",index) end
-function music.reportLine(index) dialogue("/media/finale/report",index) end
+function music.briefLine(index,mission)
+    dialogue(mission==2 and "/media/menu/m02/line" or "/media/menu/m01/line",index)
+end
+function music.reportLine(index,mission)
+    dialogue(mission==2 and "/media/finale/vreport" or "/media/finale/report",index)
+end
 -- A weapon change must not interrupt the evacuation or strike cue.
 function music.missionEffect(name)
     stopMissionFx()
@@ -279,9 +283,9 @@ function music.pauseBrief(paused)
     if valid(cue) then pcall(PauseStream,cue,paused,0) end
     if valid(missionFx) then pcall(PauseStream,missionFx,paused,0) end
 end
-function music.startMatch()
+function music.startMatch(mission)
     music.stop()
-    return music.play("01A")
+    return music.play(mission==2 and "02" or "01A")
 end
 
 -- Some Forts builds finish individual files even in a looping series.

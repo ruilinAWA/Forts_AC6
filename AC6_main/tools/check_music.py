@@ -17,7 +17,7 @@ if not runtime_only:
 # The published passive pack can also be selected directly in the lobby.
 if (pack/'publishedfileid.lua').exists():
     assert 'PublishedFileId = "3858208257"' in (pack/'publishedfileid.lua').read_text('utf8')
-assert 'Include = {"3858208257"}' in Path('mod.lua').read_text('utf8')
+assert 'Include = {"3858208257","3861990452"}' in Path('mod.lua').read_text('utf8')
 for i,(key,title) in enumerate(tracks.items(),1):
     path=pack/'music'/f'{i}.mp3'
     raw=path.read_bytes()

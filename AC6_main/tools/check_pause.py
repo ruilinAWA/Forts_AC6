@@ -45,7 +45,12 @@ pilot.score=760
 tap('1') assert(pilot.weapons.mode==1)
 pilot.weapons.gunAmmo=597
 local t,x,z=pilot.remainingTicks,pilot.x,pilot.z
-tap('enter','down','down','down','enter','enter')
+tap('enter')
+function GetMousePos() return Vec3(475*screenW/1920,385*screenH/1080) end
+run(2) tap('mouse left') GetMousePos=nil
+assert(M.page=='prep' and M.row==1 and M.mission==1 and not M.paused and R.saved.pilot==pilot)
+assert(active('menu/ui/zh/prephead2'))
+tap('up','enter')
 assert(M.page=='campaign' and active('menu/ui/zh/campaign1line') and not R.save)
 local pending=R.saved
 tap('down','down') assert(M.row==3)
@@ -90,7 +95,9 @@ assert(saved and R.final(saved.pilot.weapons))
 pilot.damage=100
 run(235)
 assert(AC6Crash.active)
-tap('down','enter','enter','enter')
+tap('down','enter')
+assert(M.page=='prep' and M.mission==1 and R.saved==saved)
+tap('up','enter','enter')
 assert(M.page=='brief' and R.saved==saved and R.save==saved)
 tap('space','enter','enter')
 assert(M.page=='loadout' and M.row==1)
@@ -112,7 +119,7 @@ tap('enter','down','down','enter') run(3)
 assert(not R.save and pilot.score==0 and pilot.weapons.remaining>0)
 -- Cancel continuation, then choose New Game. It must not resume the old pilot.
 pilot.score=1234
-tap('enter','down','down','down','enter','enter','enter','space','b')
+tap('enter','down','down','down','enter','up','enter','enter','space','b')
 assert(M.page=='prep' and R.saved and R.saved.pilot.score==1234)
 function GetMousePos() return Vec3(310*screenW/1920,639*screenH/1080) end
 tap('mouse left') GetMousePos=nil

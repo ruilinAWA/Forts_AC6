@@ -13,7 +13,7 @@ function AC6CreateConsole()
     local C={open=false}
     local history,lines,mods,queue={},{},{},{}
     local input,cursor,position,draft="",0,1,""
-    local pending={{},{}}
+    local pending={}
     local names={"MSSL","XMA4"}
     local modes={mssl=1,xma4=2}
     local function output(msg)
@@ -99,25 +99,50 @@ function AC6CreateConsole()
             if actions[i] then
                 actions[i](s)
                 if staging then
-                    for k,v in pairs(batch[i]) do pending[i][alias(k)]=v end
-                    if batch[i].ammo~=nil then pending[i].unlimited=s.racks[i].profile.unlimited end
+                    for k,v in pairs(batch[i]) do staging[i][alias(k)]=v end
+                    if batch[i].ammo~=nil then staging[i].unlimited=s.racks[i].profile.unlimited end
                 end
             end
         end
     end
+    -- Stage rack edits only for the next launch of the selected mission.
+    function C.preview(p)
+        if pending[p.mission] then apply(p.weapons,pending[p.mission],false) end
+    end
     function C.start(p)
         if not allowed() then return end
-        apply(p.weapons,pending,false)
-        pending={{},{}}
+        C.preview(p)
+        pending[p.mission]=nil
     end
 
-    -- Advance reinforcements and checkpoints without inventing a shooter.
-    local phases={tgt=1,film=2,nimbus=3,strigon=4,escape=5,retreat=5,line=6}
-    local function jump(phase,start)
-        local n=phases[phase]
-        if not n then error("skip tgt / film / nimbus / strigon / escape / line",0) end
-        local p,view=start()
+    -- Validate against this mission before starting or restoring anything.
+    local stages={
+        [1]={count=6,default=2,help="skip 1 TGT / 2 film / 3 Nimbus / 4 Strigon / 5 escape / 6 line"},
+        [2]={count=1,default=1,help="skip or skip 1   /   Clear all bombers and finish Mission 02"}
+    }
+    local aliases={tgt=1,film=2,nimbus=3,strigon=4,escape=5,retreat=5,line=6}
+    local function hint(mission)
+        return stages[mission] and stages[mission].help or "No skip available for this mission"
+    end
+    local function jump(mission,phase,start)
+        local spec=stages[mission]
+        if not spec then error(hint(mission),0) end
+        local n=not phase and spec.default or tonumber(phase:match("^%d+$") or "")
+        if mission==1 then n=n or aliases[phase] end
+        if not n or n<1 or n>spec.count then error(spec.help,0) end
+        local p,view=start(mission)
         local s=p.weapons
+        if mission==2 then
+            -- W.damage omits kill credit for a skip. Cancel unspawned
+            -- objectives too, then use the normal return call and report.
+            for _,o in ipairs(s.targets) do
+                if o.required and o.health>0 then W.damage(p,o,o.health,"skip") end
+            end
+            s.remaining,s.notice=0,0
+            F.step(s,p)
+            C.close()
+            return
+        end
         for pass=1,3 do
             if R.final(s) then break end
             for i=1,#s.targets do
@@ -234,7 +259,7 @@ function AC6CreateConsole()
         local s=p.weapons
         local cmd=line:lower()
         if cmd=="help" or cmd=="?" then
-            output("skip tgt | film | nimbus | strigon | escape | line")
+            output(hint(p.mission))
             output("mssl ammo 999    xma4 lock 45000    xma4 lifetime 15")
             output("show mssl / show xma4    refill all    reset mssl / reset all")
             output("Lua: mssl.damage=8    p.damage=0    =s.tick/120")
@@ -243,7 +268,7 @@ function AC6CreateConsole()
         elseif cmd=="clear" then lines={}
         elseif cmd=="exit" or cmd=="close" then C.close()
         elseif cmd=="skip" or cmd:match("^skip%s") then
-            jump(cmd:match("^skip%s+(.+)") or "film",start)
+            jump(p.mission,cmd:match("^skip%s+(.+)"),start)
         elseif cmd=="reset" or cmd:match("^reset%s") or cmd=="refill" or cmd:match("^refill%s") then
             local name=cmd:match("^%w+%s+(.+)") or "all"
             if name~="all" and not modes[name] then error("Choose mssl / xma4 / all",0) end
@@ -254,7 +279,7 @@ function AC6CreateConsole()
                         batch[i]={ammo=s.racks[i].capacity,unlimited=s.racks[i].profile.unlimited}
                     else
                         s.racks[i]=W.stockRack(i,s.level)
-                        if staging then pending[i]={} end
+                        if staging then staging[i]={} end
                         if i==2 then s.queue={} end
                     end
                 end
@@ -332,7 +357,7 @@ function AC6CreateConsole()
             row(i+1,string.format("%s    AMMO %s    LOCK %g ft    LIFE %g s    DMG %g",
                 names[i],r.profile.unlimited==1 and "INF" or tostring(r.ammo),r.profile.lock,r.profile.lifetime/120,r.profile.damage))
         end
-        row(4,"skip film   /   skip nimbus   /   skip strigon   /   skip escape   /   help")
+        row(4,"M"..p.mission.."  /  "..hint(p.mission).."  /  help")
         for i=1,10 do row(4+i,lines[#lines-10+i] or "") end
         local first=math.max(1,cursor-C.width+5)
         row(15,"> "..input:sub(first,cursor).."|"..input:sub(cursor+1))
@@ -344,6 +369,10 @@ function AC6CreateConsole()
     end
     function C.update(p,staging,start)
         if not allowed() then C.close() return end
+        if staging then
+            pending[p.mission]=pending[p.mission] or {{},{}}
+            staging=pending[p.mission]
+        end
         for _,line in ipairs(queue) do
             local ok,err=pcall(execute,line,p,staging,start)
             if not ok then output("! "..tostring(err)) end

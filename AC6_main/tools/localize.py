@@ -280,7 +280,7 @@ def panels():
         for j,s in enumerate(['重试|Retry|Повторить','退出任务|Exit mission|Выйти из задания']):
             cross(27,62+j*62,37,i==j+1)
             text(84,80+62*j,s,34,fg if i==j+1 else '#717f9f')
-        text(26,257,'从头开始任务。|Restart the mission.|Начать задание сначала.' if i==1 else '返回主菜单。|Return to the main menu.|Вернуться в главное меню.')
+        text(26,257,'从头开始任务。|Restart the mission.|Начать задание сначала.' if i==1 else '退出当前飞行，返回任务菜单。|Leave the flight and return to the mission menu.|Завершить вылет и вернуться в меню задания.')
         save('retry' if i==1 else 'leave')
     begin(576,49,(1,4,11,195))
     text(32,24,'正在重新加入编队|Rejoining formation|Возвращение в строй',28)
@@ -307,7 +307,8 @@ def maps():
         for i in range(n):text(4+(i%2)*502,66+i//2*40,'OBJ '+chr(65+i)+'     —     0     --:--',23,blue)
         save('records'+str(n))
     single('hint','仅供预览|Preview only|Только просмотр',670,42,24)
-    single('locked','当前只开放任务 01|Only Mission 01 is playable|Доступно только задание 01',670,42,24)
+    single('locked','当前开放任务 01 和 02|Missions 01 and 02 are available|Доступны задания 01 и 02',670,42,24)
+    single('takeoff','机场试飞   按住 Shift 加速起飞，Ctrl 刹车|Free flight   Hold Shift to take off, Ctrl to brake|Полёт   Shift — разгон и взлёт, Ctrl — тормоз',970,42,24,blue)
 def music():
     # Use the previous menu's Consolas / Microsoft YaHei pair. Centre each
     # run by its painted bounds instead of aligning the font baselines.

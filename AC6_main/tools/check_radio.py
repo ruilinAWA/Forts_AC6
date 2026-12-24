@@ -153,10 +153,11 @@ assert(last("lock"))
 show(242) show(243)
 cam.alert=true show(243.05)
 assert(last("lock"))
-cam.missileAlert=true show(243.1)
-assert(last("warning"))
+cam.missileAlert=true show(243.1) show(244) show(245) show(245.59)
+assert(last("lock"))
+show(245.61) assert(last("warning"))
 cam.alert,cam.missileAlert=false,false
-for i=244,255 do show(i) end
+for i=246,255 do show(i) end
 W.damage(p,s.targets[1],10,"player")
 show(255.1) assert(last("down"))
 H.reset()
@@ -178,6 +179,8 @@ for _,phase in ipairs({"opening","hold","nimbus","escape","egress"}) do
         if phase=="nimbus" and f.time==F.strigonTick then f.strigonAt=f.time end
         local prev=#files
         show(t)
+        if phase=="egress" and frame==26 then assert(active("radio/zh_clear1")) end
+        if phase=="egress" and frame==30 then assert(active("radio/zh_clear2") and last("clear")) end
         if prev~=#files then
             local name=files[#files]:match("radio/(%w+).mp3")
             assert(name and t+.001>=untilTime,phase.." "..tostring(name))

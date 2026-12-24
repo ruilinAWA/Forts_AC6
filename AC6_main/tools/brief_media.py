@@ -6,7 +6,9 @@ import sys
 import numpy as np
 
 ff = os.environ.get('FFMPEG','ffmpeg')
-out = Path('media/menu/m01')
+audio = Path('media/menu/m01')
+audio.mkdir(exist_ok=True, parents=True)
+out = Path('../AC6_map/media/menu/m01')
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -36,7 +38,7 @@ def speech():
                    f'afade=t=in:d=0.007,afade=t=out:st={b-a-.045:.3f}:d=0.045')
         run('-f','f32le','-ar',rate,'-ac',1,'-i','-','-af',filters,'-ar',44100,
             '-map_metadata','-1','-c:a','libmp3lame','-b:a','96k','-write_xing',0,
-            '-id3v2_version',0, out/f'line{i}.mp3', data=wave.astype('<f4').tobytes())
+            '-id3v2_version',0, audio/f'line{i}.mp3', data=wave.astype('<f4').tobytes())
         print('cue',i,round(b-a,2), 'rms',round(float(np.std(wave)*16),4))
 
 

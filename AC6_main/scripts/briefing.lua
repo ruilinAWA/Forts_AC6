@@ -1,56 +1,70 @@
--- M01: native playback with still pictures as a fallback for the full 16:9 frame. The footage
--- has no dialogue or burnt-in subtitles. Source frame 66 is time zero.
+-- The decoder owns one dedicated surface per mission. All narration,
+-- transparent caption sprites and fallback pictures use the same timeline.
 local B={}
-local S,A=AC6Settings,AC6Music
+local S,A,V=AC6Settings,AC6Music,AC6Video
 local min,max,floor=math.min,math.max,math.floor
-local dir="m01/"
-local folder=path.."/media/menu/"..dir
--- Movie frame rate only. Narration and caption reveal use seconds.
 local movieRate=30
-local sequences={
-    report={frames=540,poster="world",next="deploy"},
-    deploy={frames=340,poster="deploy",next="orbit"},
-    orbit={frames=720,poster="orbit",next="orbit"},
-    outro={frames=63,poster="outro"},
+local plans={
+    [1]={
+        dir="m01/",cues={[0]=0,122/60,242/60,488/60,671/60},reveal={6,16,9,9},
+        report={frames=540,poster="world",next="deploy"},
+        deploy={frames=340,poster="deploy",next="orbit"},
+        orbit={frames=720,poster="orbit",next="orbit"},
+        outro={frames=63,poster="outro"},
+    },
+    [2]={
+        dir="m02/",cues={1.92,4.97,9.72,17.14,24.93,30.34},reveal={7,10,16,16,10,20},
+        report={frames=522,poster="world",next="deploy"},
+        deploy={frames=96,poster="grid",next="orbit"},
+        -- The recorded sweep and its return form a continuous 41.2 s loop.
+        orbit={frames=1236,poster="orbit",next="orbit"},
+        outro={frames=63,poster="outro"},
+    },
 }
-local cues={[0]=0,122/60,242/60,488/60,671/60}
-local reveal={6,16,9,9}
-local V=AC6Video
+local mission,plan
 local movie,paused,unavailable
 local background=Colour(11,10,28,255)
 local function change(clip)
     V.close()
     movie=nil
-    -- A bad file should not prevent the next distinct clip from playing.
     if B.clip~=clip then unavailable=false end
     B.clip,B.position=clip,0
 end
 
--- Keep the briefing understandable on builds lacking movie support. These
--- are independent stills, so a failed native player cannot overwrite them.
 local function still(box)
-    local name=sequences[B.clip].poster
-    if B.clip=="report" then
-        local t=B.position
-        if t>=10.2 then name="bridge"
-        elseif t>=7.87 then name="bay"
-        elseif t>=5.7 then name="forces"
-        elseif t>=2.5 then name="focus" end
+    local name=plan[B.clip].poster
+    local t=B.position
+    if mission==2 then
+        if B.clip=="report" then
+            if t>=9.72 then name="base"
+            elseif t>=8.5 then name="city"
+            elseif t>=4.97 then name="forces" end
+        elseif B.clip=="orbit" and t>12 then name="ready" end
+    else
+        if B.clip=="report" then
+            if t>=10.2 then name="bridge"
+            elseif t>=7.87 then name="bay"
+            elseif t>=5.7 then name="forces"
+            elseif t>=2.5 then name="focus" end
+        end
+        name="still_"..name
     end
-    box(dir.."still_"..name,0,0,1920,1080)
+    box(plan.dir..name,0,0,1920,1080)
 end
 
 local function say(n)
     B.line,B.since=n,B.time
-    A.briefLine(n)
+    A.briefLine(n,mission)
 end
-function B.start()
+function B.start(id)
     A.stop()
+    mission=id==2 and 2 or 1
+    plan=plans[mission]
     paused=false
     change("report")
-    B.time,B.exit=0,nil
+    B.time,B.exit,B.line,B.since=0,nil,0,0
     A.play("BRIEFING1")
-    say(0)
+    if plan.cues[0] then say(0) end
 end
 function B.stop()
     V.close()
@@ -61,18 +75,19 @@ end
 
 function B.advance()
     if not B.time or B.exit then return true end
-    if B.clip~="report" then
-        change("outro")
-        B.exit=true
-        A.briefLine(5)
-    elseif B.line<4 then
-        -- Manual radio advance must not seek, replay or accelerate the map.
+    if B.line<#plan.cues then
+        -- An input advances the voice and captions. The native player
+        -- stays attached, even as the last three Vitoze lines play in orbit.
         local n=B.line+1
-        B.time=cues[n]
+        B.time=plan.cues[n]
         say(n)
-    else
+    elseif B.clip=="report" then
         A.briefLine(nil)
         change("deploy")
+    else
+        change("outro")
+        B.exit=true
+        A.briefLine(#plan.cues+1,mission)
     end
     return false
 end
@@ -86,15 +101,15 @@ local function update(dt,suspended)
     if paused then return end
     local before=B.position
     if movie then
-        local time=V.update(dt)
+        local time=V.update(dt,mission==2)
         if time then B.position=time else movie,unavailable=nil,true end
     end
     if unavailable then B.position=B.position+dt end
-    B.time=B.time+math.max(0,B.position-before)
+    B.time=B.time+max(0,B.position-before)
     local n=B.line
-    while n<4 and B.time>=cues[n+1] do n=n+1 end
+    while n<#plan.cues and B.time>=plan.cues[n+1] do n=n+1 end
     if n~=B.line then say(n) end
-    local shot=sequences[B.clip]
+    local shot=plan[B.clip]
     if B.position>=shot.frames/movieRate-.00001 then
         if not shot.next then return true end
         local extra=max(0,B.position-shot.frames/movieRate)
@@ -135,13 +150,30 @@ local function localize(box,ui,level,free)
     end
 end
 
+local function localizeRaid(box,ui,level,free)
+    local report=B.clip=="report"
+    local t=B.position
+    if report and t<.28 then return end
+    if not free or S.locale~="zh" then box(ui..(free and "brief" or "campaignBrief"),316,52,810,108) end
+    if report and t<4.97 then return end
+    if level~=2 or S.locale~="zh" then
+        box("m01/"..S.locale.."/level"..level,202,786,454,52)
+    end
+    if S.locale=="zh" then return end
+    box(ui.."info",202,174,454,606)
+    box(ui.."forces",1298,158,448,273)
+    box(ui.."date",1298,741,348,45)
+    if report and t<16.8 then box(ui.."weather",1298,449,448,275) end
+end
+
 function B.draw(box,dt,level,free,suspended)
-    if not B.time then B.start() end
+    if not B.time then B.start(AC6Menu.mission) end
     if update(dt,suspended==true) then return true end
     if not unavailable then
-        local parent,id=box(dir.."screen",0,0,1920,1080)
+        local parent,id=box(plan.dir.."screen",0,0,1920,1080)
         if not movie then
-            movie=V.start(parent,id,folder..B.clip,sequences[B.clip].frames/movieRate,paused)
+            local file=AC6Media("menu/"..plan.dir..B.clip)
+            movie=V.start(parent,id,file,plan[B.clip].frames/movieRate,paused)
             unavailable=not movie
         end
     end
@@ -151,21 +183,26 @@ function B.draw(box,dt,level,free,suspended)
         -- The engine may retain the last frame of a previous viewing.
         box(false,0,0,1920,1080,background)
     end
-    local ui=dir..S.locale.."/"
-    localize(box,ui,level,free)
+    local ui=plan.dir..S.locale.."/"
+    if mission==2 then localizeRaid(box,ui,level,free) else localize(box,ui,level,free) end
     if B.line>0 then
-        -- Mission instructions remain visible even if optional dialogue
-        -- subtitles are off. Do not alter the global subtitle preference.
-        local _,locale=S.dialogue()
-        local phase=min(reveal[B.line],1+floor(max(0,B.time-B.since)*60+.00001))
-        box(dir..(locale or S.locale).."/c"..B.line.."_"..phase,207,836,1580,62)
+        -- Keep mission instructions readable even with optional dialogue off.
+        local _,lang=S.dialogue()
+        local steps=plan.reveal[B.line]
+        local phase=min(steps,1+floor(max(0,B.time-B.since)*60+.00001))
+        local suffix=mission==2 and phase==steps and "" or "_"..phase
+        local h=62
+        if mission==2 then
+            if B.line==3 or B.line==4 then h=110 elseif B.line==6 then h=158 end
+        end
+        box(plan.dir..(lang or S.locale).."/c"..B.line..suffix,207,836,1580,h)
     end
     if B.exit then
         if B.position>1.85 then
             box(false,0,0,1920,1080,Colour(0,0,0,min(255,floor((B.position-1.85)*1100))))
         end
-    elseif B.clip=="orbit" or (B.clip=="deploy" and B.position>.65) then
-        box(ui.."ready",1375,976,410,52)
+    elseif B.line==#plan.cues and (B.clip=="orbit" or (B.clip=="deploy" and B.position>.65)) then
+        box("m01/"..S.locale.."/ready",1375,976,410,52)
     end
 end
 AC6Briefing=B

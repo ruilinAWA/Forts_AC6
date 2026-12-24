@@ -55,6 +55,13 @@ function A.addWingman(p,s)
     local o=join(p,s,{callsign="Garuda2",name="SHAMROCK",role="wing",health=4,
         aircraft=AC6HangarCatalog[1].code,specialWeapon=sp.code,specialAmmo=sp.ammo})
     s.wingman,s.wing=o.id,"cover"
+    if s.raid then
+        -- Vitoze: the second aircraft is already lined up ahead of Garuda 1.
+        o.x,o.y,o.z=0,AC6Flight.worldY(5,p),170
+        o.vx,o.vy,o.vz=0,0,0
+        o.altScale,o.gear=p.altScale,1
+        o.tactic,o.afterburner,o.bank="takeoff",true,0
+    end
 end
 function A.addWindhover(p,s)
     -- Right echelon in the lead's horizontal heading frame, 90 m per axis.
@@ -105,7 +112,7 @@ local function orient(o)
     local speed=max(.01,sqrt(h*h+o.vy^2))
     o.fx,o.fy,o.fz=o.vx/speed,o.vy/speed,o.vz/speed
     o.rx,o.ry,o.rz=o.vz/h,0,-o.vx/h
-    o.ux,o.uy,o.uz=-o.fy*o.rx,h/speed,-o.fy*o.rz
+    o.ux,o.uy,o.uz=o.fy*o.rz,h/speed,-o.fy*o.rx
 end
 
 -- Rate-limited changes in heading, forward speed and climb rate.
@@ -308,6 +315,7 @@ local function impact(s,p,room,t,a)
         else AC6Weapons.damage(p,t,1,"ally") end
     else
         t.health=max(0,t.health-1)
+        if t.brillante and t.health==0 then t.visible=false end
     end
     if #s.effects<10 then
         s.effects[#s.effects+1]={x=t.x,y=t.y,z=t.z,size=t.health==0 and 70 or 28,age=0}
@@ -645,6 +653,67 @@ local function enterCombat(o,s,p)
         o.nextShot=s.tick+240+o.member*61
     end
 end
+-- The wingman uses the simulation clock, even if the player holds the
+-- brakes. Roll first, build vertical speed, then bank into a level hold.
+local function departure(o,s,p,scene)
+    -- Record the lead throughout the hold, so the first rejoin sample
+    -- uses the current track instead of the initial position on the strip.
+    observe(o,p,s.tick)
+    local bank=0
+    -- End the hold on the very tick Garuda 1's gear finishes retracting.
+    if (o.tactic=="climb" or o.tactic=="hold") and not p.runway and not p.gear then
+        o.tactic,o.afterburner="rejoin",false
+    end
+    if o.tactic=="takeoff" then
+        o.vz=o.vz+16*AC6Flight.speedScale*dt
+        o.z=o.z+o.vz*dt
+        if o.vz>=AC6Flight.spec.takeoff*AC6Flight.speedScale then o.tactic="climb" end
+    elseif o.tactic=="climb" or o.tactic=="hold" then
+        local speed=min(155,sqrt(o.vx^2+o.vz^2)+9*dt)
+        if o.y>=230 then
+            o.tactic,o.afterburner="hold",false
+            bank=math.rad(62)
+            local turn=9.81*math.tan(o.bank)/speed
+            o.circle=(o.circle or 0)+turn*dt
+        end
+        local heading=o.circle or 0
+        o.vx,o.vz=sin(heading)*speed,cos(heading)*speed
+        o.vy=o.vy+clamp(min(39,(950-o.y)*.3)-o.vy,10*dt)
+        o.x,o.y,o.z=o.x+o.vx*dt,o.y+o.vy*dt,o.z+o.vz*dt
+    else
+        local x,y,z=o.wantX-o.x,o.wantY-o.y,o.wantZ-o.z
+        -- Ingress keeps a terrain floor. Switch to ground-aware station
+        -- keeping on horizontal closure, including a low-flying lead.
+        if o.tactic=="rejoin" and x*x+z*z>460^2 then
+            fly(o,x,y,z,min(610,p.speed*AC6Flight.speedScale+185),.6)
+        else
+            o.tactic="formation"
+            follow(o,scene,s.tick)
+        end
+    end
+    if o.gear then AC6Flight.retract(o,dt) end
+    orient(o)
+    o.bank=o.bank+clamp(bank-o.bank,.85*dt)
+    if o.bank>0 then
+        local u,v=sin(o.bank),cos(o.bank)
+        o.rx,o.ux=o.rx*v-o.ux*u,o.ux*v+o.rx*u
+        o.ry,o.uy=-o.uy*u,o.uy*v
+        o.rz,o.uz=o.rz*v-o.uz*u,o.uz*v+o.rz*u
+    end
+end
+
+-- Reuse missile guidance, terrain checks, fire control and evasion without
+-- assigning capital defence sectors to escorts over the Brillante heights.
+function A.valley(s,scene,p)
+    local wing=s.wingman and s.friends[s.wingman]
+    if wing and wing.health>0 then departure(wing,s,p,scene) end
+    if s.finale then return end
+    AC6VitozeRaid.step(s,p,scene,fly,intercept,evade,fire)
+    for i=#s.airMissiles,1,-1 do
+        if advance(s.airMissiles[i],s,p,nil,scene) then table.remove(s.airMissiles,i) end
+    end
+end
+
 function A.step(s,scene,solo,room)
     local p=lead(solo,room,s.tick)
     if s.support and s.support.expires<=s.tick then s.support=nil end

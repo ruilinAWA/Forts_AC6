@@ -1,0 +1,144 @@
+B vclear 5.70 8.20
+5.70 atc|Garuda 1，准许起飞。|Garuda 1, you are cleared for takeoff.|Garuda 1, взлёт разрешён.
+
+B vridge 9.96 13.57
+9.96 awacs|那些轰炸机已经越过山区，/仍在朝 Vitoze 飞来。|Those bombers have passed through the mountains/and are still on course for Vitoze.|Бомбардировщики преодолели горы/и по-прежнему идут на Витоз.
+
+B vhere 14.39 15.39
+14.39 wing|已经到了……|They're here.|Они уже здесь…
+
+B vsupply 16.1 20.01
+16.1 awacs|需要补给就飞回基地。/你可以随时在那里降落。|Head back to the base if you need supplies./You can land there at any time.|Если нужны припасы, возвращайся на базу./Посадку можно совершить в любое время.
+
+B vlift 23.27 26.0
+23.27 atc|顺利起飞，祝好运。|Takeoff complete. Good luck up there.|Взлёт выполнен. Удачи в небе!
+
+B vorders 34.99 40.78
+34.99 awacs|Garuda 队，一队敌轰炸机正在前往 Vitoze。|Garuda Team, a formation of enemy bombers/is on its way to Vitoze.|Группа Garuda, вражеские бомбардировщики/направляются к Витозу.
+39.7 awacs|拿下他们！|Take them out!|Уничтожьте их!
+
+B vfight 42.62 45.22
+42.62 khesed|打场好仗，士兵们。你们是唯一的希望。|Fight the good fight, troops. You're our only hope.|Сражайтесь достойно, солдаты./Вы наша единственная надежда.
+
+B vlast 45.55 51.40
+45.55 awacs|这是我们仅剩的一块领地了。|This territory is all we've got left.|Это всё, что у нас осталось.
+47.8 awacs|Garuda 队，全看你们的了。/我们得拦截那些轰炸机！|Garuda Team, it's in your hands./We've got to intercept those bombers!|Группа Garuda, всё в ваших руках./Нужно перехватить бомбардировщики!
+
+A vradar 127.34 131.43
+127.34 awacs|留在雷达站的覆盖范围内。/这会让你们在战斗中占上风。|Stay within range of the radar facility./That should give you the upper hand in battle.|Держитесь в зоне действия РЛС./Это даст вам преимущество в бою.
+
+B vwhere 56.35 58.0
+56.35 wing|敌军轰炸机呢？|Where are the enemy bombers?|Где вражеские бомбардировщики?
+
+A vsmoke 132.31 133.99
+132.31 wind|看那里，全是烟雾！|Look at all that smoke!|Смотрите, сколько дыма!
+
+A vfront 134.7 139.34
+134.7 wing|他们在攻击前线！|They're under attack on the front line!|Передовая под ударом!
+136.89 wing|防空网络撑不了多久了！|Our air defense network won't last much longer!|Наша ПВО долго не продержится!
+
+A vprotect 145.92 149.96
+145.92 forces|你想让他们再次袭击城市吗？/我们必须保护 Khesed。|Are you gonna let them strike the city again?/We must protect Khesed!|Опять дадим им ударить по городу?/Мы должны защитить Хесед!
+
+B vcivils 70.04 72.32
+70.04 forces|总部，民众已经疏散了吗？|Headquarters, have the civilians evacuated?|Штаб, жителей уже эвакуировали?
+
+B vground 89.05 94.27
+89.05 station|呼叫全机，飞入 ESM 范围内。/我们会提供火力控制。|Calling all planes. Fly within ESM range./We'll provide fire control.|Всем самолётам, войдите в зону ESM./Мы обеспечим управление огнём.
+
+A vsupport 316.08 318.18
+316.08 awacs|正在为 Garuda 1 接入电子支援。|Connecting ESM for Garuda 1.|Подключаем ESM для Garuda 1.
+
+A vsurrender 173.83 180.50
+173.83 redbase|在 Vitoze 作战的 Emmeria 士兵们，/不要再负隅顽抗了。|Vitoze-based soldiers of Emmeria,/resistance is futile!|Солдаты Эммерии в Витозе,/сопротивление бесполезно!
+178.4 redbase|放下武器投降吧。|Throw down your weapons and surrender!|Бросайте оружие и сдавайтесь!
+
+A vdefeat 194.75 201.80
+194.75 redbase|Emmeria 陆军已经在我军的攻势下溃败。|Emmerian continental forces have succumbed/to the might of our armies|Сухопутные силы Эммерии не устояли/перед мощью нашей армии
+199.23 redbase|他们明智地承认了失败。|and wisely admitted defeat.|и благоразумно признали поражение.
+
+A vbroadcast 202.16 205.74
+202.16 lanner|这是……敌人的宣传广播？|This is... the enemy's propaganda broadcast!|Это… вражеская пропаганда!
+
+A vlies 239.5 242.19
+239.5 wing|该死，真是满篇谎言！|Damn it! What a bunch of lies!|Проклятье! Какая наглая ложь!
+
+B vwave 134.26 138.83
+134.26 awacs|更多敌军轰炸机出现在雷达上。|More enemy bombers detected on radar.|Радар засёк ещё бомбардировщики противника.
+136.94 awacs|看起来是另一个编队。|It looks like another formation.|Похоже, это ещё одна группа.
+
+A vmany 244.91 248.9
+244.91 awacs|更多敌军轰炸机来袭！|More enemy bombers incoming!|Налетает ещё одна группа бомбардировщиков!
+247.3 awacs|这次的数量可不少。|There's quite a few this time.|На этот раз их немало.
+
+B vmore 273.17 275.52
+273.17 awacs|轰炸机仍然在来袭。保持警惕。|Bombers are still incoming. Stay sharp.|Бомбардировщики продолжают приближаться./Будьте начеку.
+
+B vescort 304.69 308.55
+304.69 awacs|优先击落轰炸机，别管那些护航机！|Take out those bombers first and foremost./Don't worry about the escorts!|Сначала сбейте бомбардировщики./Не отвлекайтесь на эскорт!
+
+B vcity 111.9 115.82
+111.9 awacs|敌轰炸机正在逼近城市。快赶过去！|Enemy bombers are approaching the city./Get on the scene immediately!|Вражеские бомбардировщики идут на город./Немедленно выдвигайтесь туда!
+
+A vintercept 326.18 328.77
+326.18 awacs|敌轰炸机来袭，前去拦截！|Enemy bombers incoming. Intercept!|Приближаются бомбардировщики! На перехват!
+
+B vhold 155.85 159.5
+155.85 wind|怎么样，Stovies？/别想从这里冲过去！|How about that, Stovies?/Don't be thinking you can get through here!|Ну как вам, стовики?/Даже не думайте здесь прорваться!
+
+B vdown 198.02 199.44
+198.02 awacs|敌机击坠。|Enemy plane down.|Вражеский самолёт сбит.
+
+B vtwo 200.27 202.24
+200.27 wing|第二架敌军轰炸机被击落。|Second enemy bomber is down.|Второй бомбардировщик противника сбит.
+
+B vnice 94.56 95.79
+94.56 wing|干得漂亮！|Nice kill!|Отличный выстрел!
+
+B vfour 252.02 255.4
+252.02 awacs|第四架敌轰炸机确认被击落。|Fourth enemy bomber confirmed down.|Подтверждаю уничтожение четвёртого бомбардировщика.
+254.25 awacs|继续加油！|Keep up the good work!|Так держать!
+
+B vfive 264.71 269.03
+264.71 blizzard|第五架敌轰炸机正在坠落。/照这样下去能把它们一网打尽！|Fifth enemy bomber's on its way down./At this rate we'll get 'em all!|Пятый бомбардировщик падает./Так мы их всех собьём!
+
+A vsix 290.47 293.38
+290.47 wind|第六架敌轰炸机被击落。/这是最后一架吗？|Sixth enemy bomber is down./Was that the last of them?|Шестой бомбардировщик сбит./Это был последний?
+
+A vseven 302.54 304.44
+302.54 av|第七架也被拿下了。|That makes number seven.|Вот и седьмой!
+
+A veight 309.33 311.24
+309.33 awacs|第八架轰炸机确认被击落。|Bomber number eight confirmed down.|Подтверждаю, восьмой бомбардировщик сбит.
+
+A vnine 354.9 356.42
+354.9 wing|第九架轰炸机被击落。|Ninth bomber down.|Девятый бомбардировщик сбит.
+
+B vlock 239.71 240.74
+239.71 awacs|雷达锁定。|Radar lock.|Захват цели.
+
+B vhit 241.68 243.32
+241.68 awacs|确认导弹命中。|Missile strike confirmed.|Подтверждаю попадание ракеты.
+
+B vtracked 248.54 251.42
+248.54 wing|小心，敌方雷达发现你了！|Careful now, the enemy has you on radar!|Осторожно, тебя засёк вражеский радар!
+
+B vlaunch 225.82 226.99
+225.82 awacs|发射导弹。|Launching missile.|Пуск ракеты.
+
+B vfox 125.37 127.19
+125.37 awacs|Garuda 1，Fox 3。|Garuda 1, Fox 3.|Garuda 1, Fox 3.
+
+A vtail 339.51 340.95
+339.51 awacs|六点钟方向有敌机！|Enemy at six o'clock!|Противник на шести часах!
+
+B vhome 340.0 367.5
+340.0 av|所有敌军轰炸机都已消灭。|All enemy bombers have been eliminated.|Все вражеские бомбардировщики уничтожены.
+342.17 av|我们居然一架都没放跑！|We've somehow plucked every last one of 'em!|Неужели мы сбили их всех до единого!
+344.65 awacs|确认敌轰炸机编队全灭。|Enemy bomber formation is confirmed down.|Подтверждаю уничтожение группы бомбардировщиков.
+346.92 awacs|不得不承认，你们干得非常漂亮。|I have to say, you handled things well.|Надо признать, вы отлично справились.
+349.86 av|你这么夸我们，/我都不好意思回去了。|All that praise has got me a little too red/in the face to go back home.|После таких похвал я так покраснел,/что хоть домой не возвращайся.
+354.75 awacs|收到，Avalanche。|Roger that, Avalanche.|Вас понял, Avalanche.
+356.03 awacs|那我就报告说你被击落，/在任务中失踪了。|I'll just report you as gunned down/and missing in action.|Тогда доложу, что тебя сбили/и ты пропал без вести.
+359.1 wing|哈哈哈，你太损了，Ghost Eye。|Ha ha! That's pretty harsh, Ghost Eye!|Ха-ха! Это уж слишком, Ghost Eye!
+363.08 wind|全机，该回家了。/争取赶在晚饭前回去吧。|All planes, it's time to get on home now./Try and make it back for supper.|Всем самолётам, пора домой./Постарайтесь успеть к ужину.

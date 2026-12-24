@@ -230,7 +230,7 @@ if '--release' in sys.argv:
     assert not any(Path('media/menu/m01/motion').glob('*'))
 for i in range(6):
     subprocess.run([os.environ.get('FFMPEG','ffmpeg'),'-v','error','-i',f'media/menu/m01/line{i}.mp3','-f','null','-'],check=True)
-root=Path('media/menu/m01')
+root=Path(g.AC6Media('menu/m01/screen')).parent
 for name,n in [('report',540),('deploy',340),('orbit',720),('outro',63)]:
     decode=subprocess.run([os.environ.get('FFMPEG','ffmpeg'),'-hide_banner','-nostdin','-xerror','-i',str(root/(name+'.ogv')),
         '-an','-vsync','0','-f','null','-'],check=True,capture_output=True)

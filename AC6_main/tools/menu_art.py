@@ -35,7 +35,7 @@ for i,k in enumerate(['retry','leave']):
     for j,s in enumerate(['重试','退出任务']):
         cross(27,62+62*j,37,i==j)
         label(84,80+62*j,s,34,'#efefe0' if i==j else '#616673',12)
-    label(26,257,['从头开始任务。','退出任务，返回主菜单。'][i],31,gap=6)
+    label(26,257,['从头开始任务。','退出当前飞行，返回任务菜单。'][i],31,gap=6)
     save(k,C)
 begin(576,49,(1,4,11,195))
 label(288,24,'正在重新加入编队',28,center=True)

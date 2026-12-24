@@ -45,7 +45,7 @@ function ShowControl(_,id,v) controls[id].show=v calls=calls+1 end
 function active(file)
     local last
     for _,o in pairs(controls) do
-        if o.show and o.file=='./media/'..file..'.png' and (not last or o.serial>last.serial) then last=o end
+        if o.show and o.file==AC6Media(file)..'.png' and (not last or o.serial>last.serial) then last=o end
     end
     return last
 end

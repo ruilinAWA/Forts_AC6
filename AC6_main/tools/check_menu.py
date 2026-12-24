@@ -172,10 +172,11 @@ tap('a') assert(M.page=='map' and M.row==15)
 tap('d') assert(M.page=='map' and M.row==1)
 tap('mouse right') assert(M.page=='difficulty')
 tap('space','backspace') assert(M.page=='difficulty')
-tap('enter','d','space') assert(M.page=='map' and M.row==2 and M.status==13)
+tap('enter','d','d','space') assert(M.page=='map' and M.row==3 and M.status==13)
 pressAt(223,341) assert(M.page=='intro')
 tap('backspace') assert(M.page=='map' and M.row==1)
-for i=2,15 do tap("right","enter") assert(M.page=="map" and M.row==i) end
+tap("right") assert(M.page=="map" and M.row==2)
+for i=3,15 do tap("right","enter") assert(M.page=="map" and M.row==i) end
 tap('right','enter') run(242)
 assert(M.page=='brief')
 tap('space') assert(M.page=='prep' and current:find('music/41.mp3')) tap('enter')
@@ -275,13 +276,14 @@ for i,kind in ipairs({'sea','land'}) do
         tap('enter')
         assert(not C.active and pilot.score==0 and pilot.weapons.gunAmmo==800)
     else
-        tap('down','enter') assert(M.page=='main' and not C.active and not M.paused)
+        tap('down','enter') assert(M.page=='prep' and not C.active and not M.paused)
     end
 end
 AC6Bay.isLand=terrain
 assert(M.stats[2]==2)
 screenW,screenH=1024,768
-function GetMousePos() return Vec3(233,218) end
+tap('up')
+function GetMousePos() return Vec3(233,420) end
 run(3) tap("mouse left") assert(M.page=="campaign")
 GetMousePos=nil
 assert(AC6Sortie.saved.restart)

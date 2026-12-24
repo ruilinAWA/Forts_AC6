@@ -181,9 +181,9 @@ function E.hud(p)
         if E.cleared~=f then
             E.cleared=f
             A.stop()
-            A.missionEffect("success")
+            A.missionEffect("mission_clear")
         end
-        if F.exitTicks-f.exitLeft<360 then box("clear",732,441,456,44) end
+        if (f.exitTicks or F.exitTicks)-f.exitLeft<360 then box("clear",732,441,456,44) end
         if f.exitLeft<120 then shade(1-f.exitLeft/120) end
         return
     end
@@ -264,28 +264,32 @@ end
 function E.reset()
     if E.phase or E.battle then stage(nil) end
     E.order,E.blast,E.cleared=nil,nil,nil
+    E.mission,E.narration=nil,nil
     E.battle,E.scoreStarted,E.skip,E.f,E.stats,E.rows=nil,nil,nil,nil,nil,nil
 end
 function E.gradeFor(ticks)
     local t=floor(ticks/120)
     return t<=180 and "S" or t<=225 and "A" or t<=300 and "B" or t<=420 and "C" or "D"
 end
--- The RESULT bed starts at 59.276 s in the reference. Advance the
--- independent speech clock without restarting or seeking the music.
-local reportStarts={2.92,8.01,13.16,16.56,24.06,27.48,33.18,39.26,49.51}
-local reportEnd=55
+-- Narration and the RESULT music have independent clocks. Each cut
+-- advances one caption, including the two opening sentences on one card.
+local reports={
+    {starts={2.92,8.01,13.16,16.56,24.06,27.48,33.18,39.26,49.51},finish=55,prefix="report"},
+    {starts={2.90,9.78,14.91},finish=17.12,prefix="vreport"},
+}
 local function speak(n)
     if n==E.line and not E.done then return end
     E.line=n
-    A.reportLine(n-1)
+    A.reportLine(n-1,E.mission)
 end
 local function finishSpeech()
-    E.done,E.time,E.line=true,reportEnd,#reportStarts
+    E.done,E.time,E.line=true,E.narration.finish,#E.narration.starts
     A.reportLine(nil)
 end
 local function advanceSpeech()
-    if E.line==#reportStarts then finishSpeech() return end
-    E.time=reportStarts[E.line+1]
+    local starts=E.narration.starts
+    if E.line==#starts then finishSpeech() return end
+    E.time=starts[E.line+1]
     speak(E.line+1)
 end
 -- Allocate rounding points to the largest remainders so the shown
@@ -314,10 +318,10 @@ end
 local function report(t)
     local f,a=E.f,E.stats
     if not E.done and not E.paused then
-        if t>=reportEnd then finishSpeech()
+        if t>=E.narration.finish then finishSpeech()
         else
-            local line=E.line
-            while line<#reportStarts and t>=reportStarts[line+1] do line=line+1 end
+            local line,starts=E.line,E.narration.starts
+            while line<#starts and t>=starts[line+1] do line=line+1 end
             if line>E.line then speak(line) end
         end
     end
@@ -327,6 +331,7 @@ local function report(t)
     if not E.hidden then
         box(S.locale.."panel",0,0,1920,1080)
         box(S.locale..(AC6Menu.free and "free" or "campaign"),322,52,700,36)
+        if f.vitoze then box(S.locale.."vitoze",362,84,1040,32) end
         box("grade"..E.grade,350,235,32,36)
         numbers(581,485,f.bonus)
         numbers(581,522,a.points)
@@ -360,7 +365,7 @@ local function report(t)
     if E.phase=="thanks" then
         shade(.68)
         box(S.locale.."thanks",400,324,1120,432)
-    elseif E.line>0 then caption("report"..(E.line-1),205,833,1540,104) end
+    elseif E.line>0 then caption(E.narration.prefix..(E.line-1),205,833,1540,104) end
     D.finish()
 end
 local function victory(p,world)
@@ -386,6 +391,8 @@ local function victory(p,world)
         AC6Hangar.credits=AC6Hangar.credits+(f.score or 0)
     end
     AC6Sortie.clear()
+    E.mission=f.vitoze and 2 or 1
+    E.narration=reports[E.mission]
     stage("report")
 end
 function E.key(k)
@@ -406,6 +413,7 @@ function E.key(k)
             if not E.done then finishSpeech() end
         elseif ok then
             if AC6Menu.free or AC6Coop.active then return "complete" end
+            if E.mission==1 then return "nextMission" end
             -- Keep the result music under the modal, but silence narration.
             finishSpeech()
             E.phase,E.hidden,E.nextDraw="thanks",false,0
