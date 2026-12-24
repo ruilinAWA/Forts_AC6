@@ -18,6 +18,8 @@ dofile(path.."/scripts/bay.lua")
 dofile(path.."/scripts/airfield.lua")
 dofile(path.."/scripts/brillante.lua")
 dofile(path.."/scripts/vitoze.lua")
+dofile(path.."/scripts/sipli.lua")
+dofile(path.."/scripts/sipli_ops.lua")
 dofile(path.."/scripts/vitoze_raid.lua")
 dofile(path.."/scripts/orders.lua")
 dofile(path.."/scripts/combat_ai.lua")
@@ -41,6 +43,8 @@ dofile(path.."/scripts/menu.lua")
 dofile(path.."/scripts/debrief.lua")
 dofile(path.."/scripts/radio_clips.lua")
 dofile(path.."/scripts/vitoze_clips.lua")
+dofile(path.."/scripts/sipli_clips.lua")
+dofile(path.."/scripts/sipli_radio.lua")
 dofile(path.."/scripts/vitoze_radio.lua")
 dofile(path.."/scripts/radio.lua")
 dofile(path.."/scripts/console.lua")
@@ -122,18 +126,23 @@ local function leave()
     draw.destroy()
 end
 
+local function terrainFor(mission)
+    if mission==3 then return AC6Sipli end
+    return mission==2 and AC6Vitoze or AC6Bay
+end
 local function selectScene(mission)
     lastPaint,paintPeak,worldPeak,late=nil,0,0,0
     radarPeak,radarMode,radarNew=0,0,0
     airPeak,airBinds=0,0
     projectAtPeak,submitAtPeak,bindsAtPeak,lastReport=0,0,0,0
-    scene=mission==2 and AC6Vitoze or AC6Bay
+    scene=terrainFor(mission)
     camera.scene=scene
 end
 local function resetPilot()
     samplePage,uiPage,uiElapsed=nil,nil,0
     mode=coop.active and 1 or menu.view
     p={mission=not coop.active and menu.mission or 1,practice=not coop.active and menu.level==6}
+    if p.mission==3 then p.startPoint=menu.startPoint end
     selectScene(p.mission)
     camera.reset()
     local reset=scene.reset or flight.reset
@@ -162,12 +171,21 @@ local function action(command)
     if not command then return end
     keys={}
     previousTime,lastPaint=nil,nil
+    local finishedMission=ending.mission -- ending.reset clears the report before navigation
     local failed=crash.active or ending.phase=="timeout"
+    if failed and command=="deploy" and sortie.mission==3 and sortie.save then
+        command="checkpoint"
+    end
     if command~="resume" then ending.reset() AC6Radio.reset() AC6Music.weaponState(nil) end
     crash.stop()
+    if command=="sipliResults" then
+        sortie.clear()
+        menu.missionMenu(3,false,true)
+        return
+    end
     if command=="nextMission" then
         sortie.clear()
-        menu.missionMenu(2,true)
+        menu.missionMenu(finishedMission+1,true)
         return
     end
     if command=="complete" then
@@ -216,7 +234,9 @@ end
 local function debugSortie(mission)
     if menu.page and not menu.paused or p.weapons.objectives==0 then
         if menu.level==6 then menu.level=2 end
-        menu.free,menu.mission=false,mission
+        -- Preserve the chosen result flow when jumping from a mission screen.
+        local selected=menu.preparing or menu.page=="brief" or menu.page=="intro" or menu.page=="map"
+        menu.free,menu.mission=selected and menu.free or false,mission
         action("start")
     elseif mission==1 and sortie.save then
         action("checkpoint")
@@ -234,7 +254,7 @@ local function updateConsole()
         local mission=menu.page=="map" and menu.row or menu.mission
         if not preview or preview.mission~=mission or preview.weapons.level~=menu.level then
             preview={mission=mission}
-            local terrain=mission==2 and AC6Vitoze or AC6Bay
+            local terrain=terrainFor(mission)
             terrain.reset(preview)
             weapons.reset(preview)
             weapons.configureDifficulty(preview,menu.level)
@@ -290,7 +310,7 @@ local function update(callbackTime)
     end
     local page=menu.page
     local ui=page=="brief" or page=="departure" or menu.inHangar()
-    if not suspended and menu.mission==2 and (ui or page=="intro" or page=="prep") then
+    if not suspended and (menu.mission==2 or menu.mission==3) and (ui or page=="intro" or page=="prep") then
         draw.prepareVitoze(true)
     end
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
@@ -349,7 +369,7 @@ local function update(callbackTime)
         local crashed=scene.step(p,keys,tick)
         if not crashed then weapons.step(p,keys,scene) end
         if not crashed and p.damage<100 then AC6Finale.step(p.weapons,p) end
-        if crashed and p.weapons.finale and p.weapons.finale.vitoze then
+        if crashed and p.weapons.finale and p.weapons.finale.phase=="egress" and (p.weapons.finale.vitoze or p.weapons.finale.sipli) then
             -- A ground impact during the return call ends the fly-out,
             -- without converting the completed intercept into a failure.
             p.weapons.finale.phase="clear"
@@ -365,8 +385,9 @@ local function update(callbackTime)
             return
         end
         p.remainingTicks=AC6Finale.clock(p.weapons,math.max(0,p.remainingTicks-1))
-        if p.weapons.solo and p.remainingTicks==0 then
-            if not p.weapons.raid then action("complete") return end
+        if p.weapons.solo and p.remainingTicks==0 and not (p.weapons.sipli
+            and p.weapons.sipli.complete and not p.weapons.sipli.sweepTick) then
+            if not p.weapons.raid and not p.weapons.sipli then action("complete") return end
             if not p.weapons.finale then p.weapons.finale={phase="timeout",time=0,zones={}} end
         end
         sortie.advance(p,mode)
@@ -590,7 +611,7 @@ local aliases={["return"]="enter",numpadenter="enter",uparrow="up",downarrow="do
     dpadup="up",dpaddown="down",dpadleft="left",dpadright="right",
     leftmouse="mouseleft",leftmousebutton="mouseleft",mousebuttonleft="mouseleft",
     rightmouse="mouseright",rightmousebutton="mouseright",mousebuttonright="mouseright",
-    mouse1="mouseleft",mouse2="mouseright",spacebar="space",numpad1="1",numpad2="2",
+    mouse1="mouseleft",mouse2="mouseright",spacebar="space",numpad1="1",numpad2="2",numpad3="3",
     leftctrl="lctrl",rightctrl="rctrl"}
 local pad={up=true,down=true,left=true,right=true}
 local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,left=true,right=true,
@@ -638,10 +659,14 @@ function OnKey(key,down)
         return true
     end
     if menu.page or crash.active then
-        if key:lower()=="a" and menu.page~="map" and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
+        if key:lower()=="a" and menu.page~="map" and not (menu.page=="departure" and menu.mission==3)
+            and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
         if down and not held[code] then
             held[code]=true
-            if crash.active then
+            if menu.page=="pause" and p.weapons.sipli and not p.weapons.sipli.sweepTick and (code=="a" or code=="d") then
+                AC6Orders.input(p,keys,code=="a" and "left" or "right",true)
+                AC6Music.menu("select")
+            elseif crash.active then
                 local before=crash.choice
                 local command=crash.key(name)
                 action(command)
@@ -658,7 +683,7 @@ function OnKey(key,down)
     if held[code] then return true end
     if name=="space" and down and not keys.space and p.weapons and p.weapons.finale then
         local f=p.weapons.finale
-        if f.vitoze and f.phase=="egress" then
+        if (f.vitoze or f.sipli) and f.phase=="egress" then
             held[code]=true
             f.exitLeft=math.min(f.exitLeft,120)
             AC6Radio.reset()
@@ -678,7 +703,7 @@ function OnKey(key,down)
     if not controls[name] then return true end
     local pressed=down and not keys[name]
     if pad[name] and not coop.active and (pressed or not down) then
-        if not p.weapons.solo then AC6Orders.input(p,keys,name,down) end
+        if not p.weapons.solo or p.weapons.sipli then AC6Orders.input(p,keys,name,down) end
     end
     if pressed then
         if not coop.active then weapons.press(p,keys,name) end

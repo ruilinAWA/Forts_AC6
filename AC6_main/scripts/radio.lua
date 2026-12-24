@@ -33,10 +33,22 @@ local timeline={
         {46,"enemy"},{56,"pursuit"},{87,"hit"},{91,"confused"},{96,"captain"},
     },
     egress={{.1,"clear"},{4.7,"promise"}},
+    front={},
+    sweep={{1,"sipliOrders"},{7.55,"sipliPursue"},{15.4,"sipliSupport"},{60,"sipliGunners"}},
     vitoze={},vhome={{.1,"vhome"}},
 }
 local function phaseTime(s)
     local f=s.finale
+    if s.sipli then
+        local ops=s.sipli
+        if f then
+            if f.phase=="egress" then return "shome",(f.exitTicks-f.exitLeft)/120 end
+            return nil,0
+        end
+        if ops.sweepTick then return "sweep",(s.tick-ops.sweepTick)/120 end
+        if ops.complete then return "regroup",(s.tick-ops.complete)/120 end
+        return "front",s.tick/120
+    end
     if not f then return s.raid and "vitoze" or "opening",s.tick/120 end
     if f.vitoze and f.phase=="egress" then return "vhome",(f.exitTicks-f.exitLeft)/120 end
     if f.phase=="escape" then return "escape",(F.escapeTicks-f.left)/120 end
@@ -71,7 +83,7 @@ local function play(q,name,t)
     -- Keep dialogue cues in sync. Spontaneous radio calls wait for three
     -- seconds of silence, measured from the end of the entire recording.
     q.quietUntil=finish+3
-    A.radio(name)
+    if clips[name].textOnly then A.radio(nil) else A.radio(name) end
 end
 local progress={"progress","push","tired"}
 local function dropsCleared(s)
@@ -192,7 +204,7 @@ end
 local lengths={awacs=68,bank=58,command=140,wing=56,promise=70,
     special=52,wind=86,av=62,fleet=82,
     vwatch=49,vtower=54,vpass=55,vwing=56,vav=56,vwind=57}
-local takes={orders="command",regroup="command",evacuate="command",
+local takes={sipliSupport="promise",sipliHome="promise",orders="command",regroup="command",evacuate="command",
     clear="bank",strigon="bank",tail="bank",special="special",promise="promise",
     vridge="vwatch",vsupply="vtower",vradar="vpass",vfront="vwing",
     vorders="vwatch",vlast="vpass",vhere="vwing",vtracked="vwing",
@@ -240,8 +252,12 @@ function R.hud(p,cam)
         return
     end
     local phase,t=phaseTime(s)
-    local list=timeline[phase]
-    if not list then R.reset() return end
+    local list=phase=="shome" and s.finale.returnCalls
+        or phase=="regroup" and AC6SipliRadio.regroup(s.sipli) or timeline[phase]
+    if not list then
+        if state then R.reset() end
+        return
+    end
     if not state or state.phase~=phase or state.pilot~=p or state.sortie~=p.sortie
         or t<state.time or t-state.time>1 then
         R.reset()
@@ -256,6 +272,10 @@ function R.hud(p,cam)
         q.name=nil
         A.radio(nil)
     end
+    if phase=="front" then
+        AC6SipliRadio.front(q,p,t,play,allowed)
+        return draw(q,t,cam)
+    end
     if phase=="vitoze" then
         AC6VitozeRadio.step(q,p,t,play)
         return draw(q,t,cam)
@@ -263,11 +283,30 @@ function R.hud(p,cam)
     local cue=list[q.index]
     while cue and cue[1]<=t do
         -- Late join, resume and sandbox jumps skip expired transmissions.
-        if t-cue[1]<.6 and allowed(cue[2],p) then play(q,cue[2],t) end
+        local name=cue[2]
+        local stale=(name=="sipliGunners" or name=="sipliSupport") and (s.sipli.halfAt or t<q.quietUntil)
+        if not stale and t-cue[1]<.6 and allowed(name,p) then play(q,name,t) end
         q.index=q.index+1
         cue=list[q.index]
     end
     local nextTime=cue and cue[1] or math.huge
+    if phase=="sweep" and s.sipli.halfAt and s.remaining>0 then
+        local age=(s.tick-s.sipli.halfAt)/120
+        -- Tie progress calls to real TGT losses. Keep the reply next to
+        -- AWACS but leave a gap before optional chatter.
+        if not q.half and age<16 and t>=q.busy and t>=10.8 then
+            q.half=t
+            play(q,"sipliHalf",t)
+        elseif q.half and not q.reply and t>=q.busy and t>=q.half+2.75 then
+            q.reply=true
+            if wingAlive(p) then play(q,"sipliHalfReply",t) end
+        elseif not q.last and age>7 and s.remaining<=4 and t>=q.quietUntil
+            and q.reply then
+            q.last=true
+            play(q,"sipliLast",t)
+        end
+    end
+    if phase=="sweep" then AC6SipliRadio.sweep(q,p,t,nextTime-t,play) end
     if phase=="nimbus" then
         local at=s.finale.strigonAt
         if not at then

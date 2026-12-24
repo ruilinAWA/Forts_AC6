@@ -188,8 +188,9 @@ def setup(folder, plain=False):
                 assert(not db[sprite.Name],sprite.Name)
                 db[sprite.Name]=sprite.States
             end
-            local groups,charts,buildings,arcs,overview=0,0,0,0,0
+            local groups,charts,buildings,arcs,overview,sipli=0,0,0,0,0,0
             AC6FlightSprites(function(key,file,name)
+                if file:find("^bay/sipli/") then assert(name and not key) sipli=sipli+1 end
                 if file=="bay/vitoze/overview" then assert(name and not key) overview=overview+1 end
                 if file:find("^hud_r_") then assert(name,file) charts=charts+1 end
                 if file:find("^bay/vitoze/b") then assert(name,file) buildings=buildings+1 end
@@ -198,11 +199,11 @@ def setup(folder, plain=False):
                     groups=groups+1
                     local texture=db[name].Normal.Frames[1].texture
                     if key then assert(texture==db[AC6FlightSpriteName][key].Frames[1].texture,name)
-                    else assert(file:find("^bay/vitoze/") and texture==AC6Media(file)..".png",file) end
+                    else assert((file:find("^bay/vitoze/") or file:find("^bay/sipli/")) and texture==AC6Media(file)..".png",file) end
                 end
             end)
             assert(buildings==17*36 and arcs==100 and overview==1 and charts>0)
-            assert(groups==519+charts+buildings+arcs+overview,groups)
+            assert(sipli==130 and groups==519+charts+buildings+arcs+overview+sipli,groups)
         """)
     engine.execute(track)
     return engine.globals()

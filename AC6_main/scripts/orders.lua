@@ -10,20 +10,27 @@ function O.credit(s,victim,ally)
     s.charge=math.min(500,math.floor(s.charge*100+.5)+amount)/100
 end
 function O.matches(o,op)
+    if o.zone then return not op or op==0 or op==o.zone end
     return not op or op==0 or o.role=="wing" or (o.sector or o.area)==O.sectors[op]
+end
+
+-- Operation selection is a seeker filter only on the Sipli map.
+-- Unassigned contacts (notably Garuda 2) remain in the pilot's flight.
+function O.inScope(s,o)
+    return not s.sipli or not o.zone or s.operation==0 or o.zone==s.operation
 end
 
 local function issue(p,k,room,group)
     local s=p.weapons
     local world=room and room.world or s
-    if #world.targets==0 then return end
+    if #world.targets==0 or (world.finale and world.finale.phase=='egress') then return end
     local mode=k.pad=="up" and "attack" or "cover"
     local order={mode=mode,owner=p.client,operation=s.operation or 0,started=world.tick,
         target=s.selected and s.selected.id}
     if group then
         local available=false
         for _,o in ipairs(world.friends) do
-            if o.kind=="air" and o.role and o.health>0 then available=true break end
+            if not o.hold and o.kind=="air" and o.role and o.health>0 then available=true break end
         end
         if world.charge<1 or not available then
             s.deniedUntil=s.tick+150
@@ -51,8 +58,9 @@ end
 function O.input(p,k,key,down,room)
     local s=p.weapons
     if key=="left" or key=="right" then
-        if down and #s.targets>0 then
-            s.operation=((s.operation or 0)+(key=="left" and -1 or 1))%(#O.sectors+1)
+        if down and #s.targets>0 and not (s.sipli and s.sipli.sweepTick) then
+            s.operation=((s.operation or 0)+(key=="left" and -1 or 1))%(s.sipli and 4 or #O.sectors+1)
+            if s.sipli then AC6Weapons.filterOperation(s) end
         end
     elseif key=="up" or key=="down" then
         if down then

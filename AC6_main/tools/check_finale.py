@@ -362,10 +362,64 @@ expectedCredits=AC6Hangar.credits
 """)
 snap('campaign02-report')
 lua.execute("""
+local M=AC6Menu
+tap('mouse left')
+assert(not E.phase and M.page=='brief' and M.mission==3 and not M.free)
+assert(not active('finale/zhthanks') and not active('finale/zhvreport2'))
+assert(M.level==2 and not AC6Sortie.saved and AC6Hangar.credits==expectedCredits)
+run(350)
+assert(AC6Briefing.line==1 and active("menu/m03/zh/campaignBrief") and active("menu/m03/zh/c1"))
+assert(audio[#audio]:find("/m03/line1.mp3",1,true))
+""")
+snap('campaign03-brief')
+lua.execute("""
+local M=AC6Menu
+tap("space") run(12)
+assert(M.page=="prep" and M.mission==3 and M.level==2 and M.row==1 and not M.free)
+assert(active("menu/m03/zh/campaign2") and not active("menu/m03/zh/prep2"))
+for _,locale in ipairs({"en","ru","zh"}) do
+    AC6Settings.locale=locale
+    run(3)
+    assert(active("menu/m03/"..locale.."/campaign2"))
+end
+""")
+snap('campaign03-prep')
+lua.execute("""
+local M=AC6Menu
+tap("enter","enter","enter","enter") run(180)
+assert(AC6Departure.ready and active("menu/m03/zh/campaignHead") and active("menu/m03/start1"))
+for i,locale in ipairs({"en","ru","zh"}) do
+    AC6Settings.locale=locale
+    tap(tostring(i))
+    assert(active("menu/m03/"..locale.."/campaignHead") and active("menu/m03/start"..i))
+end
+""")
+snap('campaign03-deploy')
+lua.execute("""
+local M=AC6Menu
+tap("enter") run(5)
+local s=pilot.weapons
+assert(not M.page and pilot.mission==3 and not M.free and pilot.startPoint==3 and s.sipli and s.wingman)
+assert(s.mode==1 and AC6Hangar.credits==expectedCredits and AC6Sortie.mission==3)
+assert(AC6SipliOps.skip(s,pilot,3) and AC6SipliOps.skip(s,pilot,2))
+assert(AC6SipliOps.skip(s,pilot,4))
+AC6Weapons.damage(pilot,s.targets[1],10,"player",false,1)
+assert(AC6SipliOps.skip(s,pilot,5))
+s.finale.exitLeft=1
+run(78)
+assert(E.phase=="report" and E.mission==3 and active("finale/zhsipli") and active("finale/zhcampaign"))
+assert(not active("finale/zhthanks") and not active("finale/zhfree"))
+assert(AC6Hangar.credits==expectedCredits+s.finale.score)
+expectedCredits=AC6Hangar.credits
+tap("space") run(2)
+assert(active("finale/zhsreport4") and E.done)
+""")
+snap('campaign03-report')
+lua.execute("""
 local streams=#audio
 tap('mouse left')
 assert(E.phase=="thanks" and #audio==streams and active("finale/zhthanks"))
-assert(not active("finale/zhvreport2") and not active("finale/zhproceed"))
+assert(not active("finale/zhsreport4") and not active("finale/zhproceed"))
 assert(not E.key('x') and not E.hidden and E.key('space')=='complete' and E.key('enter')=='complete')
 """)
 snap('thanks')
@@ -424,4 +478,4 @@ end
 assert(s.finale.phase=="clear" and s.finale.endTick==at and sim.x>F.west)
 print("Evacuated with damage",sim.damage,"seconds remaining",s.finale.left/120)
 """)
-print("M01 checkpoint, evacuation, both debriefs, M02 campaign handoff, sortie, speech controls and completion passed")
+print("M01 checkpoint and evacuation, campaign 01 to 02 to 03, briefings, sorties, reports and completion passed")

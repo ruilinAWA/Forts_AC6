@@ -14,7 +14,7 @@ for asset in (maps/'media').rglob('*'):
     if not asset.is_file(): continue
     rel=asset.relative_to(maps)
     assert not (pack/rel).exists(),rel
-    assert re.fullmatch(r'media/(?:(?:bay|vapor)/.+\.png|menu/chart\.png|menu/m0[12]/[^/]+\.(?:png|ogv))',rel.as_posix()),rel
+    assert re.fullmatch(r'media/(?:(?:bay|vapor)/.+\.png|menu/chart\.png|menu/m0[123]/[^/]+\.(?:png|ogv))',rel.as_posix()),rel
     assert asset.read_bytes()==(map_source/rel).read_bytes(),rel
 for name in ('f16','menu/hangar_f16','weapons'):
     for file in (source/'media'/name).glob('*.png'):
@@ -40,6 +40,10 @@ for name in ('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','dep
     file = Path('media/menu/m02') / name
     owner=pack if name.endswith(".mp3") else maps
     assert (owner/file).read_bytes()==((source if owner==pack else map_source)/file).read_bytes(),file
+for folder,prefix,indices in [('menu/m03','line',range(1,14)),('finale','sreport',range(5))]:
+    for index in indices:
+        file=Path('media')/folder/f'{prefix}{index}.mp3'
+        assert (pack/file).read_bytes()==(source/file).read_bytes(),file
 for sound in ('select','confirm','back','garuda','reveal'):
     file = Path('media/menu') / (sound + '.mp3')
     assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
@@ -60,7 +64,7 @@ def resolves(uri):
         if uri.startswith(folder+'/'):
             return (owner/uri[len(folder)+1:]).is_file()
     return False
-for mission in ('m01','m02'):
+for mission in ('m01','m02','m03'):
     for clip in ('report','deploy','orbit','outro'):
         assert resolves(g.AC6Media('menu/'+mission+'/'+clip)+'.ogv')
 assert resolves(g.AC6Media('menu/chart')+'.png')
@@ -110,6 +114,9 @@ for root,expected in (('mods/AC6_main','mods/AC6_map'),('mods/9999999999','mods/
     g.path=root
     lua.execute(resolver)
     assert g.AC6Media('bay/vitoze/overview')==expected+'/media/bay/vitoze/overview'
+    assert g.AC6Media('bay/sipli/overview')==expected+'/media/bay/sipli/overview'
+    assert g.AC6Media('menu/m03/start3')==expected+'/media/menu/m03/start3'
+    assert g.AC6Media('menu/m03/zh/c12')==root+'/media/menu/m03/zh/c12'
     assert g.AC6Media('menu/m01/zh/ready')==root+'/media/menu/m01/zh/ready'
     assert g.AC6Media('f16/body')==root+'/media/f16/body'
 print("Numeric event route, sibling Steam music package, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")

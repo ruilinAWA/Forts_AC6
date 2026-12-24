@@ -20,11 +20,12 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
+    if '--sipli' in sys.argv and name not in ('tank','launcher','aaa','howitzer','sam','tent','apc','tower','sub','container','storage','vehicle') and not name.startswith('sipli'): return
     if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if '--lines' in sys.argv and not (name in ('mission','overview','ring','charge','cover','attack','standby') or name.startswith(('scope','op','sheet','withdraw'))):return
     if '--overview' in sys.argv and name!='overview':return
     if alert:
-        if not name.startswith('scope') and name not in ('destroyed','mission','op1','op2','op3','op4'):return
+        if not name.startswith(('scope','sipli')) and name not in ('destroyed','mission','op1','op2','op3','op4'):return
         name='alert_'+name
     im.save(out/('hud_r_'+name+'.png'),optimize=True)
 def coords(*a):
@@ -59,6 +60,15 @@ for i,name in enumerate(('ALL','A  WEST','B  NORTH','C  EAST','D  BAY')):
     for x in range(168,288,24):
         d.line(coords(x,1,x,27),dim,2)
     save('op'+str(i) if i else 'mission')
+for i in range(4):
+    start(288,28)
+    rect(0,0,288,28,(2,28,28,180),edge,.8)
+    for j,label in enumerate(('ALL','A','B','C','','','')):
+        x,u=(0,144) if not j else (120+j*24,144+j*24)
+        if i==j: rect(x,0,u,28,green)
+        elif j: d.line(coords(x,1,x,27),dim,2)
+        if label: text((x+u)*.5,13,label,23,dark if i==j else green,'mm',False)
+    save('sipli'+str(i))
 for name,caption in [('all_attack','ALL ATTACK'),('all_cover','ALL COVER'),
                      ('ask_attack','WING ATTACK'),('ask_cover','WING COVER'),('no_support','NO SUPPORT')]:
     start(220,28)
@@ -94,11 +104,14 @@ text(1,13,'[DESTROYED]',25)
 save('destroyed')
 if alert:sys.exit(0)
 for name,label in [('b52','B-52'),('mir','MIR-2000-5'),('f18','F/A-18F'),('rafale','RAFALE M'),('uh9','UH-9'),
-                   ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C'),('c17','C-17'),('abn','ABN TANK'),('ifv','IFV')]:
+                   ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C'),('c17','C-17'),('abn','ABN TANK'),('ifv','IFV'),
+                   ('tank','TANK'),('launcher','LAUNCHER'),('aaa','AA GUN'),('howitzer','HOWITZER'),('sam','SAM'),('tent','TENT'),
+                   ('apc','APC'),('tower','ELEC. TOWER'),('sub','SUB STA'),
+                   ('container','CONTAINER'),('storage','STORAGE'),('vehicle','VEHICLE')]:
     start(156,28)
     text(1,13,label,25,white)
     save(name)
-if "--airlift" in sys.argv:sys.exit(0)
+if "--airlift" in sys.argv or "--sipli" in sys.argv:sys.exit(0)
 for n in range(10):
     start(16,28)
     text(8,13,str(n),25,white,'mm')

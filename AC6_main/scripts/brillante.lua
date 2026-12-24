@@ -108,7 +108,7 @@ end
 function G.level(s,x,z)
     local level=0
     for _,o in ipairs(s.stations) do
-        if o.health>0 and (x-o.x)^2+(z-o.z)^2<=G.radius^2 then level=level+1 end
+        if o.health>0 and (x-o.x)^2+(z-o.z)^2<=(s.esmRadius or G.radius)^2 then level=level+1 end
     end
     return math.min(3,level)
 end

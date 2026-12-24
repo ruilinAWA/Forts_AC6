@@ -120,7 +120,7 @@ local function page(key,row)
     if key=="player" then stopPlayer()
     elseif key=="intro" then A.stop()
     elseif key=="brief" then briefing.start(M.mission)
-    elseif key=="departure" then departure.start()
+    elseif key=="departure" then departure.start(M.mission==3 and M.level==6)
     elseif key=="store" then store.enter() A.play("HANGAR")
     elseif hangarPages[key] then
         if key=="hangar" then store.enter(M.row)
@@ -166,13 +166,15 @@ function M.close()
 end
 -- Enter from the flight or debrief without inheriting the pause stack.
 -- This is a new deployment. A suspended sortie stays available via Continue.
-function M.missionMenu(mission,brief)
+function M.missionMenu(mission,brief,chartOnly)
     M.close()
     A.stop()
     M.mission,M.weapon=mission,1
-    if mission==2 and M.free and M.level==6 then
-        -- Practice bypasses preparation and starts directly from the map.
-        history={{"main",1},{"campaign",AC6Sortie.saved and 3 or 2},{"difficulty",6}}
+    if chartOnly then M.free=true end
+    if brief and mission==3 then M.startPoint=1 end
+    if chartOnly or ((mission==2 or mission==3) and M.free and M.level==6) then
+        -- Return to the map without replaying briefing or preparation.
+        history={{"main",1},{"campaign",AC6Sortie.saved and 3 or 2},{"difficulty",M.level}}
         page("map",mission)
     else
         page(brief and "brief" or "prep")
@@ -203,7 +205,7 @@ function M.configure(p)
     local s=p.weapons
     s.mode=M.weapon
     AC6Weapons.configureDifficulty(p,M.level)
-    if M.level==6 and p.mission~=2 then
+    if M.level==6 and not s.solo then
         s.targets,s.remaining,s.objectives,s.awaitingRetreat={},0,0,true
         s.friends,s.enemyMissiles,s.airMissiles={},{},{}
         s.wingman,s.wing,s.interceptor=nil,"standby",nil
@@ -226,7 +228,7 @@ local function choose()
     elseif k=="campaign" then
         if r==1 then
             AC6Sortie.prepare()
-            if M.mission==2 then return "continue" end
+            if M.mission==2 or M.mission==3 then return "continue" end
             continuing=true
             push("brief")
         elseif r==5 then push("gallery")
@@ -242,6 +244,9 @@ local function choose()
             M.mission,M.weapon=2,1
             if M.level==6 then return "start" end
             push("intro")
+        elseif r==3 then
+            M.mission,M.weapon,M.startPoint=3,1,1
+            if M.level==6 then push("departure") else push("intro") end
         else M.status=13 end
     elseif k=="intro" then page("brief")
     elseif k=="brief" then
@@ -292,6 +297,13 @@ local function pointer(click)
         return
     end
     local k,r=M.page
+    if k=="departure" and M.mission==3 then
+        if not departure.ready then return end
+        local pick=departure.hit(x,y)
+        if pick then M.row=pick end
+        if click then return "enter" end
+        return
+    end
     if hangarPages[k] then
         local key=store.pointer(x,y,click)
         M.row=store.slot or store.index
@@ -363,7 +375,7 @@ local function handle(name,k)
             end
         elseif action=="confirm" then
             if store.wing then M.wingSlot=store.slot else M.slot=store.slot end
-            if M.free and M.mission~=2 and not store.wing then push("wingplane",M.wingPlane)
+            if M.free and M.mission==1 and not store.wing then push("wingplane",M.wingPlane)
             else M.standby=true end
         end
         return
@@ -392,7 +404,24 @@ end
 function M.key(name)
     local k,row,choice,tab=M.page,M.row,store.choice,store.page
     if k=="departure" then
-        if departure.ready and (name=="enter" or name=="space" or name=="mouseleft") then
+        if not departure.ready then return end
+        if M.mission==3 then
+            if name=="mouseleft" then name=pointer(true) end
+            if name=="mouseright" or name=="b" or name=="backspace" then
+                if M.level==6 then back() else page("prep") end
+                return nil,"back"
+            end
+            if name=="up" or name=="w" or name=="a" then M.row=(row+1)%3+1
+            elseif name=="down" or name=="s" or name=="d" then M.row=row%3+1
+            elseif name=="1" or name=="2" or name=="3" then M.row=tonumber(name)
+            elseif name=="enter" or name=="space" then
+                M.startPoint=M.row
+                return "deploy","confirm"
+            end
+            if row~=M.row then return nil,"select" end
+            return
+        end
+        if (name=="enter" or name=="space" or name=="mouseleft") then
             return continuing and "continue" or "deploy","confirm"
         end
         return
@@ -415,8 +444,9 @@ function M.key(name)
 end
 local function standard(k,r)
     local item=index(k,r)
-    if k=="prep" and M.mission==2 then
-        box("m02/"..S.locale..(M.free and "/prep" or "/campaign")..M.level,202,51,1650,108)
+    if k=="prep" and (M.mission==2 or M.mission==3) then
+        local dir=M.mission==3 and "m03/" or "m02/"
+        box(dir..S.locale..(M.free and "/prep" or "/campaign")..M.level,202,51,1650,108)
     else ui(k=="prep" and ("prephead"..M.level) or k.."_head",202,51,1650,108) end
     local y=231+68*(r-1)
     local tree=not fields[k] and not lists[k]
@@ -454,6 +484,46 @@ local function standard(k,r)
         ui(preview,830,207,970,500,pale)
     end
 end
+-- The free-mission chart keeps one completed Sipli sortie per difficulty
+-- for the current sandbox. Store numbers only, never the combat tables.
+local sipliRecords={}
+function M.recordSipli(f,grade,ranks)
+    local points=f.sectorPoints
+    local record={[0]={grade,f.score,f.endTick},[4]={ranks[4],points[4],f.endTick-f.sweepTick}}
+    for i,a in ipairs(f.operations) do
+        if a.cleared then record[i]={ranks[i],points[i],a.cleared-(a.started or 0)} end
+    end
+    sipliRecords[M.activeLevel or M.level]=record
+end
+local recordTextures={}
+local function sipliChart(record)
+    local function stamp(name,x,y,w,h)
+        local id=recordTextures[name]
+        if not id then id=D.texture("finale/"..name) recordTextures[name]=id end
+        D.sprite(id,ox+x*scale,oy+y*scale,w*scale,h*scale,-70,white)
+    end
+    local function digits(x,y,n,count)
+        repeat
+            x=x-15
+            stamp("d"..n%10,x,y-14,17,28)
+            n,count=floor(n/10),count-1
+        until n==0 and count<=0
+    end
+    stamp(S.locale.."stats_sipli",202,599,1024,204)
+    for i=0,4 do
+        local r=record[i]
+        local x=i==2 and 704 or 202
+        local y=i==0 and 621 or i==4 and 777 or i==3 and 706 or 666
+        if r then
+            stamp("grade"..r[1],x+150,y-15,27,30)
+            digits(x+287,y,r[2],1)
+            digits(x+423,y,floor(r[3]/7200),2)
+            digits(x+470,y,floor(r[3]/120)%60,2)
+        else
+            for _,u in ipairs({150,256,392,438}) do stamp("missing",x+u,y-14,28,28) end
+        end
+    end
+end
 local function chart(r)
     box("chart",0,0,1920,960)
     box("footer",0,960,1920,120)
@@ -465,14 +535,16 @@ local function chart(r)
     box("focus",189+(r-1)*52.5,317,68,52)
     if S.locale~="zh" then ui("chartlabels",0,0,1920,960) end
     ui("title"..id,202,172,1040,100)
-    ui("records"..t[3],202,599,1024,204)
+    if r==3 and sipliRecords[M.level] then sipliChart(sipliRecords[M.level])
+    else ui("records"..t[3],202,599,1024,204) end
     box("scene"..id,1253,561,456,254)
     ui("caption"..id,201,834,1100,52)
     if r==2 then
         if M.level==6 then ui("takeoff",202,897,970,42)
         else box("m02/"..S.locale.."/hint",202,897,1100,42) end
     end
-    if r>2 then ui(M.status and "locked" or "hint",202,897,670,42) end
+    if r==3 then box("m03/"..S.locale..(M.level==6 and "/flight" or "/hint"),202,897,1100,42) end
+    if r>3 then ui(M.status and "locked" or "hint",202,897,670,42) end
     ui("maplevel"..M.level,317,120,285,31)
     ui("mapbuttons",936,974,888,64)
 end
@@ -511,16 +583,17 @@ function M.draw(dt,held,suspended)
     elseif M.standby or k=="departure" then
         if k=="departure" then departure.update(dt,suspended==true) end
         if k=="departure" and departure.ready then
-            departure.draw(box,M.level,M.free,M.mission)
+            departure.draw(box,M.level,M.free,M.mission,M.row)
         else
-            store.standby(box,M.plane,M.slot,M.free and M.mission~=2 and M.wingPlane or nil,M.wingSlot,k=="departure")
+            store.standby(box,M.plane,M.slot,M.free and M.mission==1 and M.wingPlane or nil,M.wingSlot,k=="departure")
         end
     elseif hangarPages[k] then store.draw(box,dt,M.stats)
     elseif k=="map" then chart(r)
     elseif k=="intro" then
-        if M.mission==2 then
-            if S.locale=="zh" then box("m02/intro",0,0,1920,1080)
-            else box("m02/"..S.locale.."/intro",460,295,1000,260) end
+        if M.mission==2 or M.mission==3 then
+            local dir=M.mission==3 and "m03/" or "m02/"
+            if S.locale=="zh" then box(dir.."intro",0,0,1920,1080)
+            else box(dir..S.locale.."/intro",460,295,1000,260) end
         elseif S.locale=="zh" then box(k,0,0,1920,1080) else ui(k,0,0,1920,1080) end
     elseif k=="brief" then
         if briefing.draw(box,dt,M.level,M.free,suspended) then finishBrief() end
@@ -562,7 +635,10 @@ function M.overlay(p,dt)
     local goal=s.finale and s.finale.phase=="nimbus" and "survive" or AC6Sortie.final(s) and "retreat" or s.objectives==0 and "practice" or "objective"
     if s.finale and s.finale.phase=="escape" then goal="evac" end
     if not s.finale or s.finale.phase~="egress" then
-        if s.raid then box("m02/"..S.locale.."/objective",275,517,920,154)
+        if s.sipli then
+            local op=s.sipli.sweepTick and 4 or s.sipli.regroup and 5 or s.operation
+            box("m03/"..S.locale.."/objective"..op,275,517,920,154)
+        elseif s.raid then box("m02/"..S.locale.."/objective",275,517,920,154)
         else ui(goal,275,517,920,154) end
     end
     if M.row==2 and not canRetry() then ui("nosave",275,730,1300,60)

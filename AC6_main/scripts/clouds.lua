@@ -76,6 +76,17 @@ for j=0,4 do
     end
 end
 local overcast=groups
+-- A high broken layer leaves the three Sipli approaches clear at 4,477 ft.
+groups={}
+local dawn={}
+for i=0,48 do dawn[i]=Colour(209,175,180,round(208*i/48)) end
+for j=0,2 do
+    for i=0,3 do
+        bank(-6120+i*3590+rand()*620,2290+rand()*370,-4800+j*4700+rand()*780,
+            312+rand()*221,rand()*.6-.3)
+    end
+end
+local plain=groups
 groups=coast
 
 -- Insertion is bounded by the number of visible lobes. A lobe has
@@ -121,7 +132,8 @@ end
 
 function C.prepare(p,low,inland)
     air,count=0,0
-    local groups=inland and overcast or coast
+    local groups=inland=="sipli" and plain or inland and overcast or coast
+    local ink=groups==plain and dawn or inland and grey or tint
     local far=inland and 6900 or low and 5250 or 6900
     for i=1,#groups do
         local g=groups[i]
@@ -139,7 +151,7 @@ function C.prepare(p,low,inland)
                     local v=g[j]
                     local a,b,c=x+v.x,y+v.y,z+v.z
                     local edge=j>(low and 5 or 8) and smooth((bound+400-range)/420) or 1
-                    project(p,v,a,b,c,a*a+b*b+c*c,low,fade*edge,inland and grey or tint)
+                    project(p,v,a,b,c,a*a+b*b+c*c,low,fade*edge,ink)
                 end
             end
         end

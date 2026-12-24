@@ -8,11 +8,12 @@ dest.mkdir(exist_ok=True)
 
 # Signed elevation of a camera ray. The runtime changes the two scales
 # independently so the horizon is continuous even when flying inverted.
-def sky():
+def sky(dest=dest, colours=None):
     stops = [-.56,-.46,-.21,-.06,-.006,0,.006,.027,.082,.19,.37,.56]
     rgb = [(30,69,115),(46,94,141),(94,141,177),(143,177,201),
            (187,203,212),(177,195,206),(110,139,158),(89,116,136),
            (73,99,119),(56,81,101),(43,68,86),(34,57,72)]
+    if colours is not None: rgb=colours
     for n,span in enumerate([1.8/1.65**i for i in range(15)]+[0]):
         h=max(2,round(span*256))
         x=(np.arange(768)+.5)/768-.5

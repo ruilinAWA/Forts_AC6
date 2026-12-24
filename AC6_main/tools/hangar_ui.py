@@ -428,13 +428,15 @@ def page(is_weapon,unknown=False,standby=False,mission=1):
     plot([(233,76),(236,81),(236,122),(240,130),(227,130),(231,122),(231,81)],FG,None,2)
     title=('»  任务  02/Vitoze 防空战|»  Mission 02 / Vitoze Aerial Defense|»  Задание 02 / Оборона Витозе'
            if mission==2 else '»  任务  01/Gracemeria(首都)侵攻作战|»  Mission 01 / Invasion of Gracemeria|»  Задание 01 / Вторжение в Грейсмэрию')
+    if mission==3:
+        title='»  任务  03/Sipli 平原战|»  Mission 03 / Sipli Field|»  Задание 03 / Битва на равнине Сипли'
     text(273,72,title,22,FG,1110,4 if not lang else 2)
     if standby:
         text(273,103,'»»  待机|»»  Standby|»»  Готовность',22,FG,640,3)
         label(155,183,'玩家|Player|Игрок')
         if standby=='formation':
             label(155,356,'僚机|Wingman|Ведомый')
-        save('standby' if standby=='formation' else 'hangar' if mission==2 else 'solo')
+        save('standby' if standby=='formation' else 'hangar' if mission in (2,3) else 'solo')
         return
     text(273,103,'»»  选择武器|»»  Select weapon|»»  Выбор вооружения' if is_weapon else '»»  机库|»»  Hangar|»»  Ангар',22,FG,640,3)
     label(155,183,'武器名称|Weapon name|Тип вооружения' if is_weapon else '飞机|Aircraft|Самолёт')

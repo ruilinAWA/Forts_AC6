@@ -154,6 +154,42 @@ for _,locale in ipairs({"zh","en","ru"}) do
     H.enter(1,1) show("loadout")
     M.standby=true show("loadout")
     M.standby=false
+    M.mission,M.free=3,false
+    for level=1,5 do M.level=level show("prep") end
+    AC6Departure.ready=true show("departure",1) AC6Departure.ready=false
+    B.start(3)
+    B.clip,B.position,B.time="report",6,6
+    show("brief")
+    B.stop()
+    M.free=true
+    for op=0,3 do M.overlay({weapons={sipli={},operation=op,objectives=35}},0) end
+    M.overlay({weapons={sipli={sweepTick=0},operation=0,objectives=16}},0)
+    M.overlay({weapons={sipli={regroup=true},operation=0,objectives=57}},0)
+    M.level=6 show("map",3)
+    M.level=2 show("intro") show("map",3)
+    for level=1,6 do
+        M.level=level
+        if level<6 then show("prep") end
+        AC6Departure.ready=true
+        for start=1,3 do show("departure",start) end
+        AC6Departure.ready=false
+    end
+    M.level=2
+    H.enter(1) show("hangar")
+    H.enter(1,1) show("loadout")
+    M.standby=true show("loadout")
+    M.standby=false
+    B.start(3)
+    for _,t in ipairs({0,9,12,18}) do B.clip,B.position,B.time="report",t,t show("brief") end
+    B.clip,B.position,B.time="deploy",1,33 show("brief")
+    B.clip,B.position,B.time="orbit",1,38 show("brief")
+    B.position,B.time=15,52 show("brief")
+    for idx,n in ipairs({6,16,13,11,16,17,15,11,16,11,12,4}) do
+        B.line,B.since=idx,0
+        for phase=1,n do B.time=(phase-1)/60 show("brief") end
+    end
+    B.advance() show("brief")
+    B.stop()
     M.mission=1
 end
 for i=1,16 do
@@ -172,10 +208,12 @@ used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','swit
 used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
 used.add(Path(lua.globals().AC6Media('menu/m01/departure_card.png')).as_posix())
-for mission in ('m01','m02'):
+for mission in ('m01','m02','m03'):
     for name in ('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png'):
         item=Path(lua.globals().AC6Media(f'menu/{mission}/{name}'))
         used.add(item.as_posix())
+used.update('media/menu/m03/line%d.mp3'%i for i in range(1,14))
+used.update('media/menu/m03/'+code+'/unknown.png' for code in ('zh','en','ru'))
 used.update('media/menu/m02/line%d.mp3'%i for i in range(1,8))
 used.update('media/menu/m02/'+code+'/unknown.png' for code in ('zh','en','ru'))
 used.update('media/finale/'+code+'vitoze.png' for code in ('zh','en','ru'))
@@ -187,15 +225,16 @@ for sprite in lua.globals().Sprites.values():
     for state in sprite.States.values():
         used.add(Path(state.Frames[1].texture).as_posix())
 assert 'scripts/cockpit.lua' in used and 'media/f16/pit_static.png' in used
-assert {'scripts/vitoze.lua','scripts/vitoze_raid.lua','scripts/airfield.lua'} <= used
+assert {'scripts/vitoze.lua','scripts/vitoze_raid.lua','scripts/airfield.lua','scripts/sipli.lua'} <= used
 from radio_motion import takes
 for key,(_,_,count) in takes.items():
     used.update(f'media/radio/motion/{key}{i}.png' for i in range(1,count+1))
 for name,clip in lua.globals().AC6RadioClips.items():
-    used.add(f'media/radio/{name}.mp3')
+    if not clip.textOnly: used.add(f'media/radio/{name}.mp3')
     for i in range(1,len(clip)+1):
         used.update(f'media/radio/{lang}_{clip[i][2]}.png' for lang in ('zh','en','ru'))
 finale = {'grid','fail','zone','strigon','update','clear','nimbus_surface'}
+finale.update('track_'+s for s in 'garuda1 garuda2 windhover avalanche mir ah64 f4e'.split())
 finale.update('nimbus'+str(i) for i in range(7))
 finale.update('ember'+str(i) for i in range(24))
 finale.update('cruise'+str(i) for i in range(48))
@@ -203,14 +242,16 @@ finale.update('puff'+str(i) for i in range(48))
 finale.update(['brackets','percent','missing'])
 finale.update('d'+str(i) for i in range(10))
 finale.update('grade'+letter for letter in 'SABCD')
-finale.update('row_'+name for name in 'ac130 ah64 b52 f16 f18 f4e mir rafale su33 c17 abn ifv'.split())
+finale.update('row_'+name for name in 'ac130 ah64 b52 f16 f18 f4e mir rafale su33 c17 abn ifv grounds'.split())
 for code in ('zh','en','ru'):
-    finale.update(code+s for s in 'alive lost panel proceed free campaign reinforce timeout timeoutCoop west'.split())
+    finale.update(code+s for s in 'alive lost panel proceed free campaign reinforce timeout timeoutCoop west sipli rank_sipli stats_sipli time_sipli'.split())
+    finale.update(code+'sreport'+str(i) for i in range(5))
     finale.update(code+'film'+str(n) for n in range(1,17))
     finale.add(code+'thanks')
     finale.add(code+'advance')
     finale.update(code+'report'+str(i) for i in range(9))
     finale.update(code+'vreport'+str(i) for i in range(3))
+used.update('media/finale/sreport%d.mp3'%i for i in range(5))
 used.update('media/finale/vreport%d.mp3'%i for i in range(3))
 used.update('media/finale/report%d.mp3'%i for i in range(9))
 used.update('media/finale/'+name+'.png' for name in finale)
@@ -222,7 +263,7 @@ for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/m03','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'
@@ -240,7 +281,7 @@ files = collect(root) if args.release else {p:Path(p).stat().st_size for p in us
 maps=collect(root.parent/'AC6_map')
 if args.release:
     map_used.update({'mod.lua','displayname.lua'})
-    assert 'media/bay/vitoze/overview.png' in map_used and map_used<=set(maps)
+    assert {'media/bay/vitoze/overview.png','media/bay/sipli/overview.png'} <= map_used and map_used<=set(maps)
     assert not (set(maps) & {p for p in files if p.startswith('media/')})
 music = collect(dev.parent/'AC6_music')
 catalog = (dev.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')

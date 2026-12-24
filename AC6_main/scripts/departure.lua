@@ -5,7 +5,13 @@ local Departure={}
 local duration=2.05
 local time,paused,voice
 
-function Departure.start()
+function Departure.start(direct)
+    if direct then
+        A.stop()
+        time,paused,Departure.ready,voice=0,false,true,nil
+        A.menu("reveal")
+        return
+    end
     -- The voice uses the UI stream. Keep the current hangar track running.
     time,paused,Departure.ready=0,false,false
     voice=A.menu("garuda")
@@ -37,7 +43,36 @@ function Departure.update(dt,suspended)
     A.menu("reveal")
 end
 
-function Departure.draw(box,level,free,mission)
+-- Coordinates are in the same 1920x1080 reference as the flight planner.
+function Departure.hit(x,y)
+    if x>=163 and x<=339 and y>=357 and y<537 then return 1+math.floor((y-357)/60) end
+    local best,limit=nil,17*17
+    for i,point in ipairs(AC6Sipli.starts) do
+        local d=(x-point.u)^2+(y-point.v)^2
+        if d<limit then best,limit=i,d end
+    end
+    return best
+end
+
+function Departure.draw(box,level,free,mission,start)
+    if mission==3 then
+        local ui="m03/"..S.locale.."/"
+        start=start or 1
+        box("m03/start"..start,0,0,1920,1080)
+        if not free or S.locale~="zh" then
+            box(ui..(free and "head" or "campaignHead"),267,51,900,103)
+        end
+        if S.locale~="zh" then
+            box(ui.."title",179,196,830,103)
+            box(ui.."start",179,321,680,40)
+            box(ui.."goal"..start,179,567,940,158)
+            box(ui.."select",144,837,960,48)
+        end
+        if level~=2 or S.locale~="zh" then box("m01/"..S.locale.."/sortie_level"..level,309,90,360,30) end
+        box(false,1592,978,210,59,Colour(8,7,27,255))
+        box("ui/"..S.locale.."/accept",1270,976,530,60)
+        return
+    end
     if mission==2 then
         local ui="m02/"..S.locale.."/"
         box("m02/departure",0,0,1920,1080)

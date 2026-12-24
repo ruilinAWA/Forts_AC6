@@ -181,6 +181,9 @@ function D.cockpit(p,cam)
         if p.mission==2 then
             valleyScale(364,516*AC6Brillante.scale)
             valleyScale(1174,AC6Vitoze.overview.span)
+        elseif p.mission==3 then
+            valleyScale(364,AC6Sipli.medium)
+            valleyScale(1174,AC6Sipli.overview.span)
         end
         receiver(p,cam)
     end

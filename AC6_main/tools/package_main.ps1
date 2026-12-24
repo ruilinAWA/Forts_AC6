@@ -28,7 +28,7 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips')) {
+foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
@@ -68,8 +68,8 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/](departure\.ogv|still_(hangar|doors|reveal)\.png|(en|ru)[\\/]sortie_voice\.png)$') { continue }
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
-    $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7])\.mp3$'
-    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2])\.mp3$')
+    $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7]|m03[\\/]line([1-9]|1[0-3]))\.mp3$'
+    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2]|sreport[0-4])\.mp3$')
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\radio') -and $file.Name -match '^[a-z0-9_]+\.mp3$')
     $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal)\.mp3$'
     $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|tracked|inbound[123])\.mp3$'
@@ -82,14 +82,14 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
 $mapFiles = @{}
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mapSource 'media') -File -Recurse) {
     $rel = $file.FullName.Substring($mapSource.Length+1)
-    if ($rel -notmatch '^media\\((bay|vapor)\\.+\.png|menu\\chart\.png|menu\\m0[12]\\[^\\]+\.(png|ogv))$') {
+    if ($rel -notmatch '^media\\((bay|vapor)\\.+\.png|menu\\chart\.png|menu\\m0[123]\\[^\\]+\.(png|ogv))$') {
         throw "Unexpected map asset $rel"
     }
     if ($files.ContainsKey($rel)) { throw "Duplicate map asset in AC6_main: $rel" }
     $mapFiles[$rel] = $file.FullName
     $files[$rel] = $file.FullName
 }
-foreach ($required in 'media\bay\vitoze\overview.png','media\menu\chart.png','media\vapor\p0_0.png') {
+foreach ($required in 'media\bay\sipli\overview.png','media\menu\m03\orbit.ogv','media\bay\vitoze\overview.png','media\menu\chart.png','media\vapor\p0_0.png') {
     if (-not $mapFiles.ContainsKey($required)) { throw "Missing map file $required" }
 }
 foreach ($sound in 'select','confirm','back','garuda','reveal') {
@@ -102,7 +102,7 @@ if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy cras
 foreach ($part in 'nimbus.ogv','nimbus.mp3','nimbus_surface.png','nimbus0.png','zhthanks.png','enthanks.png','ruthanks.png') {
     if (-not $files.ContainsKey("media\finale\$part")) { throw "Missing finale asset $part" }
 }
-foreach ($cue in 'warning','burst','mission_clear','update','report0','report1','report2','report3','report4','report5','report6','report7','report8','vreport0','vreport1','vreport2') {
+foreach ($cue in 'warning','burst','mission_clear','update','report0','report1','report2','report3','report4','report5','report6','report7','report8','vreport0','vreport1','vreport2','sreport0','sreport1','sreport2','sreport3','sreport4') {
     if (-not $files.ContainsKey("media\finale\$cue.mp3")) { throw "Missing mission effect $cue" }
 }
 foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fire2','failed') {
@@ -124,6 +124,9 @@ foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.pn
 foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','intro.png','departure.png','world.png','forces.png','base.png','city.png','grid.png','orbit.png','ready.png','outro.png') + (1..7 | ForEach-Object { "line$_.mp3" })) {
     if (-not $files.ContainsKey("media\menu\m02\$item")) { throw "Missing Vitoze briefing asset $item" }
 }
+foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','intro.png','start1.png','start2.png','start3.png','world.png','forces.png','plain.png','front.png','grid.png','orbit.png','ready.png','outro.png') + (1..13 | ForEach-Object { "line$_.mp3" })) {
+    if (-not $files.ContainsKey("media\menu\m03\$item")) { throw "Missing Sipli briefing asset $item" }
+}
 foreach ($item in @('aircraft.png','XMA4.png','UGB.png','RCL.png','formation.png','solo.png')) {
     if (-not $files.ContainsKey("media\menu\hangar_f16\$item")) { throw "Missing F-16 hangar asset: $item" }
 }
@@ -140,6 +143,20 @@ foreach ($locale in @('zh','en','ru')) {
     foreach ($page in $pages) {
         if (-not $files.ContainsKey("media\menu\m02\$locale\$page.png")) { throw "Missing Vitoze $page for $locale" }
     }
+    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','hint','flight','objective0','objective1','objective2','objective3','objective4','objective5','prep1','prep2','prep3','prep4','prep5','prep6')
+    if ($locale -ne 'zh') { $pages += @('intro','head','title','goal1','goal2','goal3','start','select','brief','info','forces','date','weather') }
+    $steps = @(6,16,13,11,16,17,15,11,16,11,12,4)
+    for ($i=1; $i -le $steps.Count; $i++) {
+        $pages += "c$i"
+        for ($j=1; $j -lt $steps[$i-1]; $j++) { $pages += "c$($i)_$j" }
+    }
+    foreach ($page in $pages) {
+        if (-not $files.ContainsKey("media\menu\m03\$locale\$page.png")) { throw "Missing Sipli $page for $locale" }
+    }
+    foreach ($n in 0..4) {
+        if (-not $files.ContainsKey("media\finale\${locale}sreport$n.png")) { throw "Missing Sipli debrief line $n for $locale" }
+    }
+    if (-not $files.ContainsKey("media\finale\$($locale)sipli.png")) { throw "Missing Sipli results for $locale" }
     foreach ($n in 0..2) {
         if (-not $files.ContainsKey("media\finale\$($locale)vreport$n.png")) { throw "Missing Vitoze debrief line $n for $locale" }
     }

@@ -21,7 +21,7 @@ local dismissed=0
 function Log(message)
     if message:find("Sandbox console HUD") then panels=panels+1
     elseif message:find("Sandbox console dismissed:") and message:find("paint failure") then dismissed=dismissed+1
-    else log(message) end
+    elseif not message:find('playing RESULT') then log(message) end
 end
 local old=W.step
 function W.step(p,k,scene) pilot=p old(p,k,scene) end
@@ -286,6 +286,108 @@ run(55)
 assert(#s.targets==0 and s.finale.phase=="egress" and active("finale/clear"))
 tap("space") run(48,1/30)
 assert(AC6Debrief.phase=="report" and AC6Debrief.stats.own==1)
+-- Sipli shortcuts act on one existing sortie. No jump earns a kill,
+-- spends ammunition or repopulates the camps after the sweep starts.
+OnRestart() run(4)
+M.free=true -- Free Mission posts its result on the map, without the campaign message.
+M.missionMenu(3,false) run(3) toggle()
+typein("skip") tap("enter") run(2)
+assert(AC6Console.open and last():find("clear A") and M.page=="prep", tostring(M.page).." "..tostring(terminal()))
+typein("skip 6") tap("enter") run(2)
+assert(AC6Console.open and M.page=="prep")
+local prior=M.stats[3]
+for i=1,3 do
+    if i>1 then toggle() end
+    cmd("skip "..i) run(3)
+    if i==1 then s=pilot.weapons end
+    assert(not AC6Console.open and pilot.weapons==s and pilot.mission==3)
+    assert(s.sipli.cleared==i and not s.sipli.sweepTick)
+    for _,t in ipairs(s.targets) do assert((t.health==0)==(t.zone<=i)) end
+    assert(M.stats[3]==prior and not s.summary and pilot.score==0)
+end
+toggle() cmd("skip 4") run(3)
+assert(pilot.weapons==s and s.sipli.sweepTick and s.remaining==16 and s.operation==0)
+assert(pilot.remainingTicks<=144000 and pilot.remainingTicks>143940 and active("finale/update"))
+local camps=s.targets
+assert(W.damage(pilot,camps[1],10,"player",false,1))
+toggle() cmd("skip 4") run(2)
+assert(s.targets==camps and s.remaining==15 and pilot.score==300)
+toggle() typein("skip 2") tap("enter") run(2)
+assert(AC6Console.open and last():find("unavailable") and s.remaining==15)
+toggle()
+tap("right") run(3)
+assert(s.operation==0 and active("hud_r_mission") and not active("hud_r_sipli0"))
+tap("enter") run(3)
+assert(M.page=="pause" and active("menu/m03/zh/objective4"))
+tap("enter") run(3)
+for _,o in ipairs(camps) do if o.required then W.damage(pilot,o,20,"player",false,1) end end
+run(6)
+assert(s.finale.sipli and s.finale.phase=="egress" and active("finale/clear"))
+tap("space") run(45,1/30)
+assert(AC6Debrief.mission==3 and AC6Debrief.phase=="report" and active("finale/zhsipli"))
+assert(AC6Debrief.stats.own==16 and AC6Debrief.stats.points==3900 and s.finale.score==9100)
+run(30,1/30)
+assert(active("finale/zhsreport0"))
+tap("mouse left") run(2)
+assert(active("finale/zhsreport1"))
+tap("space") run(2)
+assert(active("finale/zhsreport4"))
+tap("enter") run(3)
+assert(M.page=="map" and M.row==3 and not AC6Debrief.phase and active("finale/zhstats_sipli"))
+-- skip 5 removes the optional escorts too. No new kills, points or
+-- supply are granted. Cross a map boundary during the final transmission.
+M.missionMenu(3,false) run(3)
+toggle() cmd("skip 1") run(3)
+toggle() cmd("skip 3") run(3)
+toggle() cmd("skip 4") run(3)
+s=pilot.weapons
+local old=s.targets
+assert(not W.damage(pilot,old[1],1,"player",false,0))
+assert(W.damage(pilot,old[1],9,"player",false,1))
+assert(W.damage(pilot,old[2],9,"ally"))
+assert(W.damage(pilot,old[3],9,"player",false,2))
+local kills=M.stats[3]
+local value=pilot.score
+local tracks={}
+local previousStart,serial=StartStream,0
+function StartStream(file,level)
+    local key=file:match("/finale/(sreport%d)%.mp3") or file:match("/radio/(sipli%w+)%.mp3")
+    if key then tracks[#tracks+1]=key end
+    serial=serial+1
+    return serial
+end
+toggle() cmd("skip 5") run(3)
+assert(pilot.weapons==s and #s.targets==0 and s.remaining==0 and s.finale.phase=="egress")
+for _,o in ipairs(old) do assert(o.health==0) end
+assert(M.stats[3]==kills and pilot.score==value and s.summary.total==3)
+local f=s.finale
+assert(f.score==5650 and not s.selected and not s.support and #s.shots==0 and #s.airMissiles==0)
+pilot.y=0 pilot.z=AC6Sipli.bounds.north
+run(580,1/30)
+assert(not AC6Crash.active and f.phase=="egress" and active("radio/zh_sipliHome3"))
+run(29,1/30)
+local E=AC6Debrief
+assert(E.phase=="report" and not AC6Sortie.save and E.stats.own==2 and E.stats.team==1)
+assert(E.ranks[1] and not E.ranks[2] and E.ranks[3] and E.ranks[4])
+assert(E.stats.combo==50 and E.stats.weapons[2]==50 and E.stats.share==67)
+assert(E.stats.tally.grounds.n==2 and E.stats.tally.grounds.value==450)
+run(845,1/30)
+assert(E.done and E.line==5 and active("finale/zhsreport4"))
+assert(table.concat(tracks," ")=="sipliClear sipliBet sipliHome sreport0 sreport1 sreport2 sreport3 sreport4",table.concat(tracks," "))
+StartStream=previousStart
+tap("enter") run(3)
+assert(M.page=="map" and M.row==3 and not E.phase)
+-- A direct jump in Campaign must finish with the developer message.
+M.free=false
+M.missionMenu(3,false) run(3) toggle() cmd("skip 5") run(3)
+s=pilot.weapons
+assert(s.finale.sipli and s.finale.phase=="egress" and #s.targets==0 and not s.summary and s.remaining==0)
+assert(not M.free)
+tap("space") run(45,1/30)
+assert(E.phase=="report" and active("finale/zhcampaign"))
+tap("space") run(2)
+tap("enter") run(3)
+assert(E.phase=="thanks" and active("finale/zhthanks"))
 game='Skirmish' OnRestart() run(2)
 assert(not AC6Console and not terminal() and not AC6LocalCompiler)
 """)

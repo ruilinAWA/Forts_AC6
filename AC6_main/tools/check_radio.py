@@ -239,12 +239,13 @@ assets=Path("media/radio")
 levels=[]
 for name,clip in g.AC6RadioClips.items():
     mp3=assets/(name+".mp3")
-    assert mp3.is_file(),name
+    assert (not mp3.is_file())==bool(clip.textOnly),name
     for i in range(1,len(clip)+1):
         for lang in ("zh","ru","en"):
             with Image.open(assets/(lang+"_"+clip[i][2]+".png")) as im:
                 assert im.size==(1152,140)
                 im.verify()
+    if clip.textOnly: continue
     loudness,peak=measure("-i",mp3)
     assert -16.6<=loudness<=-15.4 and peak<=-2,(name,loudness,peak)
     levels.append((loudness,peak))

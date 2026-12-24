@@ -20,6 +20,16 @@ local plans={
         orbit={frames=1236,poster="orbit",next="orbit"},
         outro={frames=63,poster="outro"},
     },
+    [3]={
+        dir="m03/",cues={160/30,239/30,401/30,545/30,673/30,901/30,1097/30,
+            1300/30,1459/30,1624/30,1758/30,1899/30},
+        reveal={6,16,13,11,16,17,15,11,16,11,12,4},
+        double={[2]=true,[5]=true,[6]=true,[7]=true,[9]=true},
+        report={frames=963,poster="world",next="deploy"},
+        deploy={frames=132,poster="grid",next="orbit"},
+        orbit={frames=720,poster="orbit",next="orbit"},
+        outro={frames=63,poster="outro"},
+    },
 }
 local mission,plan
 local movie,paused,unavailable
@@ -34,7 +44,13 @@ end
 local function still(box)
     local name=plan[B.clip].poster
     local t=B.position
-    if mission==2 then
+    if mission==3 then
+        if B.clip=="report" then
+            if t>=17.8 then name="front"
+            elseif t>=11.3 then name="plain"
+            elseif t>=8 then name="forces" end
+        elseif B.clip=="orbit" and t>12 then name="ready" end
+    elseif mission==2 then
         if B.clip=="report" then
             if t>=9.72 then name="base"
             elseif t>=8.5 then name="city"
@@ -58,7 +74,7 @@ local function say(n)
 end
 function B.start(id)
     A.stop()
-    mission=id==2 and 2 or 1
+    mission=plans[id] and id or 1
     plan=plans[mission]
     paused=false
     change("report")
@@ -101,7 +117,7 @@ local function update(dt,suspended)
     if paused then return end
     local before=B.position
     if movie then
-        local time=V.update(dt,mission==2)
+        local time=V.update(dt,mission~=1)
         if time then B.position=time else movie,unavailable=nil,true end
     end
     if unavailable then B.position=B.position+dt end
@@ -150,12 +166,12 @@ local function localize(box,ui,level,free)
     end
 end
 
-local function localizeRaid(box,ui,level,free)
+local function localizeField(box,ui,level,free)
     local report=B.clip=="report"
     local t=B.position
-    if report and t<.28 then return end
+    if report and not unavailable and t<(mission==3 and 4.5 or .28) then return end
     if not free or S.locale~="zh" then box(ui..(free and "brief" or "campaignBrief"),316,52,810,108) end
-    if report and t<4.97 then return end
+    if report and t<(mission==3 and 8.5 or 4.97) then return end
     if level~=2 or S.locale~="zh" then
         box("m01/"..S.locale.."/level"..level,202,786,454,52)
     end
@@ -163,7 +179,7 @@ local function localizeRaid(box,ui,level,free)
     box(ui.."info",202,174,454,606)
     box(ui.."forces",1298,158,448,273)
     box(ui.."date",1298,741,348,45)
-    if report and t<16.8 then box(ui.."weather",1298,449,448,275) end
+    if report and t<(mission==3 and 31.7 or 16.8) then box(ui.."weather",1298,449,448,275) end
 end
 
 function B.draw(box,dt,level,free,suspended)
@@ -184,15 +200,16 @@ function B.draw(box,dt,level,free,suspended)
         box(false,0,0,1920,1080,background)
     end
     local ui=plan.dir..S.locale.."/"
-    if mission==2 then localizeRaid(box,ui,level,free) else localize(box,ui,level,free) end
+    if mission~=1 then localizeField(box,ui,level,free) else localize(box,ui,level,free) end
     if B.line>0 then
         -- Keep mission instructions readable even with optional dialogue off.
         local _,lang=S.dialogue()
         local steps=plan.reveal[B.line]
         local phase=min(steps,1+floor(max(0,B.time-B.since)*60+.00001))
-        local suffix=mission==2 and phase==steps and "" or "_"..phase
+        local suffix=mission~=1 and phase==steps and "" or "_"..phase
         local h=62
-        if mission==2 then
+        if plan.double then h=plan.double[B.line] and 110 or 62
+        elseif mission==2 then
             if B.line==3 or B.line==4 then h=110 elseif B.line==6 then h=158 end
         end
         box(plan.dir..(lang or S.locale).."/c"..B.line..suffix,207,836,1580,h)

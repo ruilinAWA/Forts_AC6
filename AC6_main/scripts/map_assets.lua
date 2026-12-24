@@ -14,7 +14,7 @@ end
 -- hangar, aircraft, weapons and radio in the main mod.
 function AC6Media(name)
     if name:find("^bay/") or name:find("^vapor/") or name=="menu/chart"
-        or name:find("^menu/m0[12]/[^/]+$") then
+        or name:find("^menu/m0[123]/[^/]+$") then
         return maps..name
     end
     return main..name

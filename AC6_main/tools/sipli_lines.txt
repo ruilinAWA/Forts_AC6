@@ -1,0 +1,196 @@
+spGhost 19.58 26.36
+19.58 awacs|Ghost Eye 呼叫所有单位。|Ghost Eye to all forces.|Ghost Eye вызывает все подразделения.
+22.02 awacs|我们即将从多个方向进攻河对岸的敌军。|We're about to engage enemy units on the other side/of the river from multiple angles.|Мы атакуем противника на другом берегу реки/с нескольких направлений.
+
+spCenter 26.61 31.16
+26.61 warlock|这里是 Warlock 营。|This is Warlock Battalion.|Говорит батальон Warlock.
+28.30 warlock|我们负责牵制敌军中央部队。|We'll be keeping the central unit occupied.|Мы свяжем боем противника в центре.
+
+spEast 31.35 35.65
+31.35 quox|这里是 Quox 营。/我们开始进攻东侧敌军。|This is Quox Battalion./We're attacking the enemy to the east.|Это батальон Quox./Начинаем наступление на востоке.
+
+spWest 35.88 38.30
+35.88 steel|这里是 Steel Gunners。我们掩护西侧。|Steel Gunners here. We'll cover the west.|Это Steel Gunners. Прикроем западный фланг.
+
+spProtect 38.90 44.22
+38.90 awacs|Garuda 队，保护我方地面部队，/歼灭所有 Estovakian 地面部队。|Garuda Team, protect our ground forces/and destroy all Estovakian ground units.|Группа Garuda, прикройте наши сухопутные войска/и уничтожьте наземные силы Эстовакии.
+
+spPick 44.43 50.47
+44.43 awacs|选择你们要掩护的区域。|Choose the area you want to cover.|Выберите сектор для прикрытия.
+46.35 awacs|需要补给时就穿过返航线。|Cross the return line if you need supplies.|Если нужно пополнить боезапас, пересеките линию возврата.
+48.43 awacs|返航线在南部空域的最南端。|It's at the southern edge of the airspace.|Она проходит по южной границе воздушного пространства.
+
+spOdds 50.67 56.35
+50.67 wing|他们的人比我们多。你有把握吗？|They outnumber us. Feeling confident?|У них численное превосходство. Уверен в себе?
+54.70 wing|我们上吧，Garuda 1。|Let's do it, Garuda 1.|За дело, Garuda 1.
+
+spForces 62.25 66.82
+62.25 av|你知道吗？我们能投入作战的部队/有九成都在这片战场上。|Did you know that 90% of our operational forces/are out on the battlefield?|Знаешь, что на этом поле боя сейчас/90% наших боеспособных сил?
+
+spSurround 74.23 80.87
+74.23 warlock|这里是 Warlock。/我们准备牵制河对岸的敌军主力。|This is Warlock. We're about to contain the main enemy forces/across the river.|Это Warlock. Мы готовы сдержать основные силы врага/за рекой.
+78.57 warlock|炸掉所有能动的东西！|Blow up anything that moves!|Уничтожайте всё, что движется!
+
+spWestCall 94.75 99.78
+94.75 steel|这里是 Steel Gunners。/我们要进攻过河的敌军，需要支援。|Steel Gunners here. We're moving against the enemy/across the river. Requesting support.|Это Steel Gunners. Атакуем противника у переправы./Нужна поддержка.
+
+spHowitzers 102.96 107.82
+102.96 yellow|这里是 Yellow Jacket 直升机部队。|This is the Yellow Jacket helicopter unit.|Это вертолётная группа Yellow Jacket.
+105.68 yellow|确认敌军自行火炮正在过河。|Enemy self-propelled artillery is crossing the river.|Самоходная артиллерия противника форсирует реку.
+
+spBridge 108.07 113.23
+108.07 awacs|别让敌军靠近 Warlock 营。/在他们过桥之前干掉他们。|Keep the enemy away from Warlock Battalion./Take them out before they cross the bridge.|Не подпускайте врага к батальону Warlock./Уничтожьте их до того, как они пересекут мост.
+
+spAntiAir 116.10 120.36
+116.10 wind|看来他们的队伍里混编了防空炮。/大家小心。|Looks like they've got some antiaircraft guns/mixed in there. Be on your guard.|Похоже, среди них есть зенитные орудия./Будьте начеку.
+
+spStop 123.55 127.14
+123.55 wind|在他们过桥之前消灭他们。|Take them out before they cross the bridge.|Уничтожьте их до переправы.
+
+spFlak 127.40 131.96
+127.40 ground|防空炮手在干什么！把那些飞机打下来！|Antiaircraft guns, get with the program!/Shoot those planes out of the sky!|Зенитчики, вы что там заснули?/Сбейте эти самолёты!
+
+spBird 135.16 140.83
+135.16 bird|发现敌军大量防空炮。/我们无法靠得更近了。|We've spotted heavy antiaircraft fire./We can't get any closer.|Обнаружено много зениток противника./Ближе мы подойти не можем.
+
+spHold 143.98 147.70
+143.98 ground|不要绝望！我们一定会把他们接回来。|Don't lose hope! We'll do all we can to get them back.|Не теряйте надежды! Сделаем всё, чтобы вернуть их.
+
+spHurry 147.91 152.94
+147.91 steel|我们的时间不多了。/所有坦克，迅速处理掉那些家伙。|We're running out of time./All tanks, make short work of those guys!|Времени мало. Всем танкам быстро расправиться с ними!
+
+spSteelWon 155.41 161.56
+155.41 steel|我们已经控制了炮击阵地。感谢空中支援。|We've taken control of the artillery positions./Thanks for the air support.|Артиллерийские позиции у нас. Спасибо за поддержку с воздуха.
+159.26 steel|这些家伙真可靠。|We can really count on those guys.|На этих ребят можно положиться.
+
+spSteelMove 162.20 165.95
+162.20 steel|这里是 Steel Gunners。/我们从西面进攻敌方主力。|This is Steel Gunners. We're moving in on the main/enemy force from the west.|Это Steel Gunners. Атакуем основные силы врага с запада.
+
+spRedirect 166.34 169.08
+166.34 awacs|收到。Garuda 队，前去支援其他部队。|Roger. Garuda Team, move on to the other units.|Принято. Группа Garuda, помогите другим подразделениям.
+
+spRequest 172.85 181.30
+172.85 awacs|Ghost Eye 呼叫 Garuda 队，听好了。|Ghost Eye to Garuda Team. Listen up.|Ghost Eye вызывает группу Garuda. Слушайте внимательно.
+175.70 awacs|完成任务的战机已派往你们那里。/需要支援就呼叫他们。|The planes that finished their missions are headed your way./Call them in if you need support.|Самолёты, выполнившие задания, направлены к вам./Если понадобится поддержка, вызовите их.
+
+spQuoxCall 185.40 192.91
+185.40 quox|这里是 Quox。我们正前往攻击过河的敌军。|This is Quox. We're moving in on the enemy across the river.|Это Quox. Выдвигаемся против врага у переправы.
+189.40 quox|帮个忙，收拾掉那些挡路的小朋友。|Give us a hand with the kids trying to get in our way.|Помогите нам разобраться с малышами, что встали на пути.
+
+spQuoxCover 199.38 205.83
+199.38 awacs|Quox 营兵力有限。别让敌军包围他们。|Quox Battalion is a small unit./Don't let the enemy surround them.|Батальон Quox малочислен. Не дайте врагу окружить их.
+203.35 awacs|他们需要你们全力支援。|They need good support from you.|Им нужна ваша поддержка.
+
+spCoverFire 206.08 210.12
+206.08 ground|保持火力压制！突破之后我们就跟上。|Keep up the covering fire! We'll follow once you break through.|Ведите огонь на подавление! После прорыва мы пойдём за вами.
+
+spQuoxEasy 210.25 216.70
+210.25 quox|Stovies 根本不会打仗！/这简直就像在公园里散步！|These Stovies don't know how to fight!/This is a walk in the park!|Эти эстоваки воевать не умеют!/Прямо прогулка в парке!
+
+spQuoxSlow 218.35 222.67
+218.35 quox|先盯着那些走得慢的。空军会管好天上。|Go after the slow ones first./The air force will take care of the skies.|Сначала займитесь медленными. Небо оставьте авиации.
+
+spTanks 222.84 227.28
+222.84 blizzard|我们快要突破了。/优先攻击那些紧跟我方坦克的敌人。|We're about to break through./Hit the ones following our tanks first.|Мы близки к прорыву./Сначала бейте по тем, кто преследует наши танки.
+
+spQuoxWon 230.93 235.72
+230.93 quox|杂兵都被干掉了。继续前进！|All pests are down. Get moving!|С помехами покончено. Вперёд!
+233.66 quox|多谢空军的帮助。|We owe you a lot, air force.|Спасибо за помощь, лётчики!
+
+spWarlockHalf 437.00 442.36
+437.00 warlock|半数敌军已被歼灭。|Half of the enemy force has been wiped out.|Половина сил противника уничтожена.
+439.00 warlock|我看他们已经构不成什么威胁了。|I don't think they pose much of a threat anymore.|Думаю, серьёзной угрозы они больше не представляют.
+
+spWarlockPush 460.30 464.65
+460.30 warlock|所有坦克，是时候把他们抹掉了。干掉他们！|All tanks, it's time to wipe them out. Get them!|Всем танкам, пора покончить с ними. В атаку!
+
+spWarlockWon 464.78 470.41
+464.78 warlock|敌军主力部队已经被歼灭。|The enemy's main force has been destroyed.|Основные силы противника уничтожены.
+468.26 warlock|感谢我们的飞行员。|Our thanks to the pilots.|Спасибо нашим лётчикам.
+
+spWarlockSplit 472.57 478.62
+472.57 warlock|这里是 Warlock。敌军主力已被歼灭。|This is Warlock. We've eliminated the main enemy force.|Это Warlock. Мы уничтожили основные силы противника.
+475.91 warlock|我们将分成两队，打扫战场。|We'll split into two teams to mop up.|Разделимся на две группы для зачистки.
+
+spEject 263.36 264.64
+263.36 enemy|我要弹射了！|I gotta eject!|Катапультируюсь!
+
+spEvade 265.21 266.63
+265.21 wing|我甩掉导弹了！|I shook off the missile!|Ушёл от ракеты!
+
+spFire 289.18 293.32
+289.18 ground|小心敌军火力！|Watch out for enemy fire!|Осторожно, вражеский огонь!
+
+spSaker 305.84 310.29
+305.84 saker|敌军想溜走。/我不会让他们在我眼皮底下逃掉的。|The enemy's trying to weasel his way out./Ain't gonna happen on my watch!|Враг пытается улизнуть./У меня под носом это не пройдёт!
+
+spEmpty 325.28 327.61
+325.28 awacs|Garuda 1，特殊武器已用尽。|Garuda 1, out of special weapons.|Garuda 1, спецвооружение израсходовано.
+
+spLost 332.56 333.88
+332.56 enemy|丢失锁定。|Lost my lock.|Потерял захват.
+
+spLocked 338.00 340.48
+338.00 wing|小心！敌人锁定你了！|Watch out! The enemy has a lock on you!|Осторожно! Враг захватил тебя!
+
+spWithdraw 349.37 354.51
+349.37 ground|坦克营继续拖延敌军。|I want the tank battalion to keep up its delaying tactics.|Танковому батальону продолжать сдерживать противника.
+352.29 ground|运输营先撤。|The transport battalion withdraws first.|Транспортный батальон отходит первым.
+
+spHQ 366.51 371.96
+366.51 ground|谁都好，快回答！总部！总部！|Please respond! Anyone! HQ! HQ!|Ответьте хоть кто-нибудь! Штаб! Штаб!
+370.74 ground|见鬼！|Damn it!|Проклятье!
+
+spAcquired 375.50 377.40
+375.50 forces|已捕获敌机。|Enemy plane acquired.|Самолёт противника захвачен.
+
+spRadar 388.08 390.84
+388.08 wing|当心，敌方雷达发现你了！|Careful now. The enemy has you on radar!|Осторожно! Ты на радаре противника!
+
+spFox 391.97 393.87
+391.97 awacs|Garuda 1，Fox 2。|Garuda 1, Fox 2.|Garuda 1, Fox 2.
+
+spHit 395.92 397.33
+395.92 awacs|导弹命中目标。|Missile struck target.|Ракета попала в цель.
+
+sipliQuox 236.41 239.85
+236.41 quox|这里是 Quox，准备从东面夹击中路敌军。|This is Quox. Preparing to engage the central enemy from the east.|Это Quox. Готовимся атаковать центральную группу с востока.
+
+sipliOrders 240.12 246.31
+240.12 awacs|敌军已经受到了重创。|Enemy forces have been dealt a heavy blow.|По силам противника нанесён мощный удар.
+242.76 awacs|所有战机，前去扫荡敌军残部。|All planes, move into action against any forces still remaining.|Всем самолётам уничтожить остатки сил противника.
+
+sipliPursue 246.64 249.81
+246.64 wing|他们哪也去不了。/我不会让他们溜掉的。|They're not going anywhere./I won't let them get away.|Они никуда не денутся./Я их не упущу.
+
+sipliSupport 254.42 262.93
+254.42 wing|Talisman，|Talisman,|Talisman,
+255.48 wing|别以为只靠我们就能赢得这场战争。|don't go thinking we can win this war all by ourselves.|не думай, что мы можем выиграть войну в одиночку.
+258.46 wing|如果敌人多到我们无法独自应对，|If the enemy becomes more than you can handle,|Если противников окажется слишком много,
+260.65 wing|就放心呼叫友军支援。|don't be afraid to request allied support.|не стесняйся запрашивать поддержку союзников.
+
+sipliGunners 299.48 305.56
+299.48 ground|不要过于冒进。/地面目标交给我们的坦克。|Don't get overzealous./Our tanks can deal with the ground.|Не увлекайтесь./С наземными целями справятся наши танки.
+302.69 ground|防空炮手！让那些战斗机离我们远点！|Antiaircraft gunners! Keep those fighters out of range!|Зенитчики! Не подпускайте эти истребители!
+
+sipliHalf 318.96 321.39
+318.96 awacs|半数敌军残余部队已被消灭。|Half of the remaining enemy forces are down.|Половина оставшихся сил противника уничтожена.
+
+sipliHalfReply 321.72 322.94
+321.72 wing|我们已经完成一半了。|We're halfway there!|Половина позади!
+
+sipliLast 360.72 366.22
+360.72 av|这儿没剩下多少 Stovies 了。|There aren't many Stovies left out here.|Здесь осталось совсем мало эстоваков.
+363.00 av|所有战机，我们快完成了。/别被打下来。|All planes, we're almost done./Don't get shot down.|Всем самолётам, мы почти закончили./Берегите себя!
+
+sipliClear 399.07 404.00
+399.07 awacs|本地区的敌军已经被扫荡一空。|This area has been cleared of enemy forces.|Район полностью очищен от сил противника.
+401.58 awacs|任务完成。/返回基地。|Mission complete./Get back to base.|Задание выполнено./Возвращайтесь на базу.
+
+sipliBet 404.78 406.43
+404.78 wind|看来我赌赢了。|Looks like I won the bet!|Похоже, я выиграл пари!
+
+sipliHome 408.14 416.90
+408.14 wing|迈出这一步，我们离 Gracemeria 更近了。|That's one step closer to Gracemeria.|Ещё на шаг ближе к Грейсмерии.
+410.82 wing|Garuda 1，有你在，/我有预感我们很快就可以回家了。|Garuda 1, I've got a hunch we'll be going home/a lot sooner with you on board.|Garuda 1, с тобой мы, по-моему,/сможем вернуться домой гораздо раньше.
+415.20 wing|靠你了，Talisman。|I'm counting on you, Talisman.|Рассчитываю на тебя, Talisman.

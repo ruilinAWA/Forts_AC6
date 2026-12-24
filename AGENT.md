@@ -3,7 +3,7 @@
 ## Where to work
 
 - [AC6_main](AC6_main/) contains the Lua 5.1 flight simulation, cooperative mission, rendering assets and offline tools. Start with [script.lua](AC6_main/script.lua) for lifecycle callbacks and [coop.lua](AC6_main/scripts/coop.lua) for multiplayer.
-- [AC6_map](AC6_map/) contains the terrain, clouds and briefing maps for both missions. Keep aircraft, audio and localized overlays in the main package. [map_assets.lua](AC6_main/scripts/map_assets.lua) resolves local and Workshop paths.
+- [AC6_map](AC6_map/) contains the terrain, clouds and briefing maps for all three missions. Keep aircraft, audio and localized overlays in the main package. [map_assets.lua](AC6_main/scripts/map_assets.lua) resolves local and Workshop paths.
 - [AC6_music](AC6_music/) is a passive resource pack. [catalog.lua](AC6_music/catalog.lua) maps playback keys to 43 numbered MP3s. [audio.lua](AC6_main/scripts/audio.lua) in the main package owns playback. Preserve the metadata archive in [the music README](AC6_music/README.md).
 - Keep the [English](README.md), [Chinese](README.zh-CN.md) and [Russian](README.ru.md) player guides in sync when controls, installation or mission behavior changes. The [flight manual](AC6_main/README.md) contains additional technical detail in Chinese.
 
@@ -25,7 +25,7 @@ Use Python 3.10 or newer with Pillow, NumPy and a build of lupa that provides `l
 ```powershell
 Set-Location AC6_main
 python -m pip install Pillow numpy lupa
-foreach ($suite in 'check', 'check_bay', 'check_combat', 'check_weapons', 'check_loadout', 'check_radar', 'check_mission', 'check_session', 'check_coop', 'check_console', 'check_finale', 'check_music', 'check_vitoze_raid', 'check_vitoze_radio') {
+foreach ($suite in 'check', 'check_bay', 'check_combat', 'check_weapons', 'check_loadout', 'check_radar', 'check_mission', 'check_session', 'check_coop', 'check_console', 'check_finale', 'check_music', 'check_vitoze_raid', 'check_vitoze_radio', 'check_sipli') {
     python "tools/$suite.py"
     if ($LASTEXITCODE -ne 0) { throw $suite }
 }
@@ -40,6 +40,7 @@ python tools/check_coop.py --release
 python tools/check_console.py --release
 python tools/check_finale.py --release
 python tools/check_vitoze_raid.py --release
+python tools/check_sipli.py --release
 python tools/audit_runtime.py --release
 ```
 

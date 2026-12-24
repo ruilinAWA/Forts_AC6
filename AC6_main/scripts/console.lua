@@ -118,7 +118,8 @@ function AC6CreateConsole()
     -- Validate against this mission before starting or restoring anything.
     local stages={
         [1]={count=6,default=2,help="skip 1 TGT / 2 film / 3 Nimbus / 4 Strigon / 5 escape / 6 line"},
-        [2]={count=1,default=1,help="skip or skip 1   /   Clear all bombers and finish Mission 02"}
+        [2]={count=1,default=1,help="skip or skip 1   /   Clear all bombers and finish Mission 02"},
+        [3]={count=5,help="skip 1 clear A / 2 clear B / 3 clear C / 4 sweep / 5 clear sweep"}
     }
     local aliases={tgt=1,film=2,nimbus=3,strigon=4,escape=5,retreat=5,line=6}
     local function hint(mission)
@@ -127,11 +128,17 @@ function AC6CreateConsole()
     local function jump(mission,phase,start)
         local spec=stages[mission]
         if not spec then error(hint(mission),0) end
-        local n=not phase and spec.default or tonumber(phase:match("^%d+$") or "")
+        local n=not phase and spec.default or tonumber((phase or ""):match("^%d+$") or "")
         if mission==1 then n=n or aliases[phase] end
         if not n or n<1 or n>spec.count then error(spec.help,0) end
         local p,view=start(mission)
         local s=p.weapons
+        if mission==3 then
+            if not AC6SipliOps.skip(s,p,n) then error("Operation unavailable in this phase",0) end
+            R.advance(p,view)
+            C.close()
+            return
+        end
         if mission==2 then
             -- W.damage omits kill credit for a skip. Cancel unspawned
             -- objectives too, then use the normal return call and report.

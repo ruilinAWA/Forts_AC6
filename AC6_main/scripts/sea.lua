@@ -20,14 +20,14 @@ local crest={}
 for k=0,71 do crest[k]=D.texture("bay/sea/crest"..floor(k/36).."_"..(k%36)) end
 local ramp={}
 for i=0,14 do ramp[i]=1.8/1.65^i end
-function D.horizon(p)
+function D.horizon(p,style)
     local a,b=-p.ry,p.uy
     local vertical=abs(b)>abs(a)
     if vertical then a,b=b,a end
     -- Fit the horizon without giant, almost edge-on controls. The outer
     -- part of the gradient is constant so a solid can cover any overhang.
     local unit=max(D.h,D.w/1.8)
-    local fill=p.fy<0 and deep or blue
+    local fill=p.fy<0 and (style and style.below or deep) or (style and style.zenith or blue)
     if abs(a)<.0001 then
         D.sprite(1,0,0,D.w,D.h,-34,fill)
         return
@@ -45,7 +45,7 @@ function D.horizon(p)
     if x>0 or y>0 or x+w<D.w or y+h<D.h then
         D.sprite(1,0,0,D.w,D.h,-34,fill)
     end
-    local kind=air[8*idx+(vertical and 4 or 0)+(a<0 and 1 or 0)+(b<0 and 2 or 0)]
+    local kind=(style and style.sky or air)[8*idx+(vertical and 4 or 0)+(a<0 and 1 or 0)+(b<0 and 2 or 0)]
     D.sprite(kind,x,y,w,h,-34,white)
 end
 

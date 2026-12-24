@@ -265,8 +265,8 @@ local function label(key,x,y,w,h,c)
     art(AC6Settings.locale.."/"..key,x,y,w,h,c)
 end
 local function pageLabel(key)
-    if AC6Menu.mission==2 then
-        H.box("m02/"..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),0,0,1920,1080)
+    if AC6Menu.mission==2 or AC6Menu.mission==3 then
+        H.box((AC6Menu.mission==3 and "m03/" or "m02/")..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),0,0,1920,1080)
     else label(key,0,0,1920,1080) end
 end
 local function digits(n,right,y,color,percent)

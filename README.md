@@ -2,7 +2,7 @@
 
 # Forts AC6
 
-Fly an F-16C in two missions in *Forts*. Defend Gracemeria alone or with friends, then take off from Vitoze to intercept a bomber raid in the single-player campaign. This is an unofficial fan project.
+Fly an F-16C in *Forts*. Defend Gracemeria alone or with friends. In the single-player campaign, intercept a bomber raid at Vitoze and cover the river crossing at Sipli Field. This is an unofficial fan project.
 
 ![Three F-16Cs flying over Gracemeria Bay](AC6_main/preview.jpg)
 
@@ -11,7 +11,7 @@ Fly an F-16C in two missions in *Forts*. Defend Gracemeria alone or with friends
 | Folder | Contents | Steam Workshop |
 | --- | --- | --- |
 | [AC6_main](AC6_main/) | Flight controls, aircraft, weapons, missions, HUD, radio and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
-| [AC6_map](AC6_map/) | Terrain, airfields, clouds and briefing maps for both missions | [Map pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3861990452) |
+| [AC6_map](AC6_map/) | Terrain, airfields, clouds and briefing maps for all three missions | [Map pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3861990452) |
 | [AC6_music](AC6_music/) | 43 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
 
 **Steam Workshop.** Subscribe to all three items. Enable **Ace Combat 6** under Misc, disable older test builds and start a new match. The main mod loads the map and audio packs.
@@ -34,6 +34,12 @@ Confirm the Mission 01 results in the campaign to start the next briefing, or se
 
 Destroy all ten B-52s marked **TGT** within 20 minutes. Each overlapping blue ESM zone adds one level, up to three. Each level shortens the initial straight flight of your missiles by 20% and improves their turning ability by 15%. The bonus is set at launch.
 
+## Mission 03 · Sipli Field
+
+Confirm the Mission 02 results to start the next campaign briefing. Choose an airborne starting point with **1 / 2 / 3**. In flight, press **← / →** to cycle through ALL and sectors A, B and C. When you select a sector, targets in other sectors dim and cannot be locked.
+
+Complete any two sectors to start the second phase. Each completed sector saves a checkpoint with the current state of both forces. After a crash, you can retry from the latest checkpoint. Only the two successful groups advance. Destroy the remaining **TGT** units and the debrief opens after the last radio call. Confirm the results to see the developer message and campaign progress (3/15). Progress lasts for the current Forts session.
+
 ## Sandbox debug commands
 
 **Single-player Sandbox only.** Open the console from the AC6 menu or in flight with **Ctrl + Shift + Alt + Insert**. Press Enter to run one command at a time. Esc or `exit` closes the console. Flight pauses while you type. The console is disabled in skirmishes, multiplayer, the editor and replays.
@@ -48,6 +54,8 @@ The stage number applies to the current mission. To test the ending of Mission 0
 | 01 · `skip 3` · `skip 4` | Jump to the first airburst warning or the Su-33 arrival |
 | 01 · `skip 5` · `skip 6` | Start the withdrawal timer or spawn 600 m east of the exit line |
 | 02 · `skip 1` / `skip` | Clear the bombers, cancel further waves and proceed to the debrief |
+| 03 · `skip 1` / `skip 2` / `skip 3` | Clear enemies in A, B or C respectively |
+| 03 · `skip 4` / `skip 5` | Start phase two / clear all remaining enemies in phase two and start the return calls |
 | `show mssl` · `show xma4` | Inspect the weapon settings |
 | `mssl ammo 999` · `xma4 ammo 40` | Set the ammunition count |
 | `xma4 lock 45000` · `xma4 lifetime 15` | Set lock distance in feet and flight time in seconds |

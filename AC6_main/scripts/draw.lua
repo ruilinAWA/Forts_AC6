@@ -448,7 +448,7 @@ function D.chartTerrain(map,paint)
     local x,z=round(map.ox*map.scale),round(map.oz*map.scale)
     local key=map.cacheKey or 1
     local f=chartFrames[key]
-    if f and f.frame==paintFrame-1 and f.first==count and f.last<=used and f.scale==map.scale and f.scene==map.vitoze
+    if f and f.frame==paintFrame-1 and f.first==count and f.last<=used and f.scale==map.scale and f.scene==map.inland
         and f.x==x and f.z==z and f.cx==map.cx and f.cy==map.cy and f.side==map.side then
         f.frame,count=paintFrame,f.last
         padding=padding+f.padding
@@ -456,7 +456,7 @@ function D.chartTerrain(map,paint)
     end
     local ox,oz=map.ox,map.oz
     map.ox,map.oz=x/map.scale,z/map.scale
-    local chartFrame={frame=paintFrame,first=count,x=x,z=z,cx=map.cx,cy=map.cy,side=map.side,scale=map.scale,scene=map.vitoze}
+    local chartFrame={frame=paintFrame,first=count,x=x,z=z,cx=map.cx,cy=map.cy,side=map.side,scale=map.scale,scene=map.inland}
     chartFrames[key]=chartFrame
     local initial=padding
     paint(map)

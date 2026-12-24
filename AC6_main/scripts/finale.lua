@@ -23,10 +23,17 @@ function F.kill(s,o,ally,kind,points,client)
     a.pilots[key]=pilot
     pilot.own=pilot.own+1
     pilot.points=pilot.points+points
-    if pilot.types[kind] then pilot.types[kind]=pilot.types[kind]+1 end
-    local row=pilot.tally[o.model] or {n=0,value=0}
+    if s.sipli and o.mixedHit then
+        pilot.types[3]=(pilot.types[3] or 0)+1
+    elseif pilot.types[kind] then pilot.types[kind]=pilot.types[kind]+1 end
+    if s.sipli then
+        local totals=s.sipli.points
+        totals[o.zone]=totals[o.zone]+points
+    end
+    local model=s.sipli and o.kind=="ground" and "grounds" or o.model
+    local row=pilot.tally[model] or {n=0,value=0}
     row.n,row.value=row.n+1,row.value+points
-    pilot.tally[o.model]=row
+    pilot.tally[model]=row
 end
 function F.results(s,client)
     local a=s.summary
@@ -223,6 +230,7 @@ function F.step(s,p,room)
         return
     end
     if not p or s.objectives==0 or F.frozen(s) then return end
+    if s.sipli then AC6SipliOps.progress(s,p) return end
     if s.raid then
         if s.remaining==0 then AC6VitozeRaid.finish(s,p) end
         return

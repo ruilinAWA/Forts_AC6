@@ -6,9 +6,9 @@ function AC6FlightSprites(emit)
     local index=0
     local function add(file)
         index=index+1
-        -- New valley-only sprites need just a Normal frame. Keep them out
-        -- of the shared state lookup used by both missions.
-        if file:find("^bay/vitoze/") then
+        -- Inland sprites need just a Normal frame. Keep them out
+        -- of the shared state lookup used by all three missions.
+        if file:find("^bay/vitoze/") or file:find("^bay/sipli/") then
             emit(nil,file,"AC6_Land_"..index)
             return
         end
@@ -60,14 +60,18 @@ function AC6FlightSprites(emit)
         end
         for _,name in ipairs({"scope","scope_wide","scope_near","mission","destroyed"}) do add(r..name) end
         series(r.."op",4,1)
+        series(r.."sipli",4)
         for _,name in ipairs({"mssl","xma4","ready","empty","level","high_g","hit","kill","gunsight","wpn1","wpn2"}) do
             add(w..name)
         end
     end
-    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv"}) do
+    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle"}) do
         add("hud_w_"..name)
         add("hud_r_"..name)
     end
+    series("hud_w_sipli",7,1)
+    add("hud_w_radar")
+    for _,name in ipairs({"warlock","quox","steel","yellow","avalanche"}) do add("hud_w_"..name) end
     series("hud_r_sheet",16)
     series("hud_r_digit",10)
     series("hud_r_missile",18)
@@ -105,4 +109,7 @@ function AC6FlightSprites(emit)
     add("bay/vitoze/overview")
     series("bay/vitoze/arc",100)
     for i=0,16 do series("bay/vitoze/b"..i.."_",36) end
+    series("bay/sipli/air",128)
+    add("bay/sipli/sun")
+    add("bay/sipli/overview")
 end

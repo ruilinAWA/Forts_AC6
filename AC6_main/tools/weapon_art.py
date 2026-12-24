@@ -23,6 +23,7 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if '--sipli' in sys.argv and name not in ('tank','launcher','aaa','howitzer','sam','tent','apc','tower','sub','container','storage','vehicle','radar','warlock','quox','steel','yellow','avalanche') and not name.startswith('sipli'):return
     if '--esm' in sys.argv:
         if name not in ('mssl','xma4'): return
         dest=('alert_' if alert else '')+'esm_'+name
@@ -133,11 +134,27 @@ for name,ink in (('ground',(0,255,0,255)),('ground_lock',red)):
         line([(25,9),(41,25),(25,41),(9,25),(25,9)],ink,2)
     save(name)
 for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
-                     ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73),('c17','C-17',60),('abn','ABN TANK',114),('ifv','IFV',48)]:
+                     ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73),('c17','C-17',60),('abn','ABN TANK',114),('ifv','IFV',48),
+                     ('tank','TANK',60),('launcher','LAUNCHER',114),('aaa','AA GUN',86),('howitzer','HOWITZER',114),('sam','SAM',48),('tent','TENT',60),
+                     ('apc','APC',48),('tower','ELEC. TOWER',156),('sub','SUB STATION',164),
+                     ('container','CONTAINER',128),('storage','STORAGE',100),('vehicle','VEHICLE',100)]:
     start(w,24)
     text(label,2+13.2*len(label),11,24)
     save(name)
-if "--airlift" in sys.argv:sys.exit(0)
+if not alert and not '--airlift' in sys.argv:
+    for key,label in [('warlock','WARLOCK'),('steel','STEEL GUNNERS'),('quox','QUOX'),('yellow','YELLOW JACKET'),('avalanche','AVALANCHE'),('radar','RADAR')]:
+        start(14*len(label)+8,26)
+        text(label,14*len(label)+4,12,24,(84,189,255,250))
+        save(key)
+    messages=['OPERATION '+c+' ACCOMPLISHED' for c in 'ABC']+['2 / 3 OPERATIONS COMPLETE']
+    for key,label in enumerate(messages+['OPERATION '+c+' START' for c in 'ABC'],1):
+        start(450,40)
+        fill=(104,202,255,234) if key<4 else green
+        w=round(len(label)*7.7+14)
+        d.rectangle(((225-w)*S,0,(225+w)*S-1,40*S-1),fill=fill)
+        text(label,225+len(label)*7.7,19,28,(10,51,59,255))
+        save('sipli'+str(key))
+if "--airlift" in sys.argv or "--sipli" in sys.argv:sys.exit(0)
 red=(255,121,113,250)
 start(44,22)
 for i,c in enumerate('TGT'):

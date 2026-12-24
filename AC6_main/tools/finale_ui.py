@@ -13,6 +13,7 @@ def canvas(w,h,color=None):
     im=Image.new('RGBA',(w,h),color or (0,0,0,0))
     d=ImageDraw.Draw(im)
 def save(key):
+    if "--sipli" in sys.argv and not (key.endswith("sipli") or "sreport" in key or key=="row_grounds" or key.startswith("track_")):return
     if "--airlift" in sys.argv and key not in ("row_c17","row_abn","row_ifv"):return
     if '--vitoze' in sys.argv and not (key.endswith('thanks') or 'vreport' in key):
         return
@@ -22,7 +23,7 @@ def save(key):
         return
     if '--results' in sys.argv:
         import re
-        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|v?report\d|alive|lost|proceed|advance)',key):
+        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|[vs]?report\d|alive|lost|proceed|advance)',key):
             return
     if '--text-only' in sys.argv and (key in ('grid','zone') or key.endswith('_surface')):
         return
@@ -122,10 +123,14 @@ for g in 'SABCD':
     canvas(32,36)
     txt(16,18,g,30,width=32,mid=True,mono=True)
     save('grade'+g)
-for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON',c17='C-17',abn='ABN TANK',ifv='IFV').items():
+for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON',c17='C-17',abn='ABN TANK',ifv='IFV',grounds='GROUNDS').items():
     canvas(240,36)
     txt(1,18,v,30,mono=True)
     save('row_'+k)
+for k,v in dict(garuda1='GARUDA 1',garuda2='GARUDA 2',windhover='WINDHOVER',avalanche='AVALANCHE',mir='MIR-2000-5',ah64='AH-64',f4e='F-4E').items():
+    canvas(160,22)
+    txt(80,11,v,19,'white',158,mid=True,mono=True)
+    save('track_'+k)
 if "--airlift" in sys.argv:sys.exit(0)
 report=[
 '由于你的英勇奋战，我军/摆脱了在战场上被歼灭的危险。|Our military has escaped destruction because of your valiant efforts on the battlefield.|Благодаря вашей отваге наши войска избежали разгрома на поле боя.',
@@ -143,8 +148,16 @@ vreport=[
     '我军通过这次迅捷的反攻，/已经获得了优势。|Our forces have taken advantage of this opportunity/to arrange a swift counterattack.|Наши войска воспользовались этой возможностью,/чтобы организовать стремительную контратаку.',
     '我们期待你们做得更好。|We expect the best from you.|Мы ждём от вас наилучших результатов.',
 ]
+# Full after-action narration from the 24 December recording.
+sreport=[
+    '正是由于你们的努力，我们才能顺利完成这次任务。|Thanks to your efforts, we have completed this mission successfully.|Благодаря вашим усилиям мы успешно выполнили задание.',
+    'Emmerian 军已经推进至 Khesed 岛中部，/并在这一地区继续扩大势力。|Emmerian forces were able to extend to the center of Khesed,/expanding their power in the region.|Войска Эммерии продвинулись в центр острова Хесед/и укрепили свои позиции в регионе.',
+    'Estovakian 军已被赶出前线，/撤退至位于本岛中心区域的 Bartolomeo 要塞。|Estovakian forces were driven off the front line and have retreated to/Bartolomeo Fortress, which is located in the center of the island.|Войска Эстовакии вытеснены с передовой./Они отступили к крепости Бартоломео в центре острова.',
+    '这次任务应该可以让他们充分领教到我军的实力。|This mission should have given them a good taste/of what our forces are capable of.|Теперь они должны хорошо представлять, на что способны наши войска.',
+    '很快我们就可以将 Estovakian 军全部赶出 Khesed 岛。|Soon we’ll be able to drive all Estovakian forces out of Khesed.|Скоро мы сможем полностью вытеснить войска Эстовакии с острова Хесед.',
+]
 for lang,code in enumerate(['zh','en','ru']):
-    for stem,lines in (('report',report),('vreport',vreport)):
+    for stem,lines in (('report',report),('vreport',vreport),('sreport',sreport)):
         for i,s in enumerate(lines):
             canvas(1540,104)
             for j,line in enumerate(s.split('|')[lang].split('/')):
@@ -224,20 +237,39 @@ for lang,code in enumerate(['zh','en','ru']):
         txt(right-74,y,':',24,mono=True)
     txt(249,689,':',29,mono=True)
     save(code+'panel')
+    # Mission 03 alone has operation grades in the open area under Overall.
+    canvas(1040,32,'#0a0d27')
+    txt(4,16,'任 务  03/Sipli 平 原 战|Mission 03/Sipli Field|Миссия 03/Битва на равнине Сипли',23)
+    save(code+'sipli')
+    canvas(480,140)
+    for j,op in enumerate('ABC'):
+        txt(10+212*(j%2),17+35*(j//2),'OBJ '+op,24,mono=True)
+    txt(14,122,'第二阶段|Phase 2|Этап 2',23,width=127)
+    save(code+'rank_sipli')
+    canvas(1320,52,(5,12,26,165))
+    txt(660,26,'任务超时     回车  重新出击     退格  退出|TIME EXPIRED     ENTER  Retry mission     BACKSPACE  Exit|ВРЕМЯ ИСТЕКЛО     ENTER  Повторить задание     BACKSPACE  Выход',28,'#e6eef6',1296,True)
+    save(code+'time_sipli')
+    canvas(1024,204)
+    for j,title in enumerate(['总评|Total|Итого','OBJ A','OBJ B','OBJ C','第二阶段|Phase 2|Этап 2']):
+        x,y=(502 if j==2 else 0),[22,67,67,107,178][j]
+        txt(x+3,y,title,25,'#93bddb',136,mono=True)
+        txt(x+300,y,'分|PTS|оч.',22,'#93bddb',65,mono=True)
+        txt(x+428,y,':',25,'#93bddb',mono=True)
+    save(code+'stats_sipli')
     # Campaign completion overlay. One lit segment per playable mission.
     canvas(1120,432,'#0b1030')
     d.rectangle((0,0,1119,431),outline='#98a5c6',width=2)
     d.rectangle((2,2,1117,77),fill='#161e46')
     d.line((2,78,1117,78),fill='#66749d')
     d.rectangle((39,26,43,53),fill='#80deff')
-    txt(63,40,'战役  /  任务 02 完成|Campaign  /  Mission 02 complete|Кампания  /  Миссия 02 пройдена',28,'#d4e6ff')
+    txt(63,40,'战役  /  任务 03「Sipli 平原战」完成|Campaign  /  Mission 03 complete  /  Sipli Field|Кампания  /  Миссия 03 пройдена  /  Равнина Сипли',28,'#d4e6ff',690)
     for j in range(15):
         x=784+20*j
-        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<2 else '#38456b')
+        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<3 else '#38456b')
     lines=[
-        '你已完成当前开放的全部战役任务（2/15）。|You’ve completed all available campaign missions (2/15).|Вы прошли все доступные задания кампании (2/15).',
+        '你已完成当前开放的全部战役任务（3/15）。|You’ve completed all available campaign missions (3/15).|Вы прошли все доступные задания кампании (3/15).',
         '进度仅在本次 Forts 对局中保留。|Progress is kept only for this Forts session.|Прогресс сохраняется только в текущей сессии Forts.',
-        '感谢游玩！后续任务将陆续开放。|Thanks for playing! More updates are on the way.|Спасибо за игру! Мы продолжаем работать над модом.']
+        '感谢你一路飞到这里，Garuda 1！后续任务将陆续开放。|Thanks for flying with us, Garuda 1! More missions are coming.|Спасибо за полёт, Garuda 1! Впереди новые задания.']
     for j,line in enumerate(lines):
         txt(560,145+j*63,line,35,'#e3e7f6',1040,True)
     d.line((40,331,1079,331),fill='#4a567c')

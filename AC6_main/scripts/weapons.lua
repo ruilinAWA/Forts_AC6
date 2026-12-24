@@ -36,9 +36,17 @@ local secondary,friend,allyAir=tex("secondary"),tex("friend"),tex("friendly_air"
 local shamrock,wingBox=tex("garuda2"),tex("wingman")
 local windhover,assigned=tex("windhover"),tex("assigned")
 local ground,groundLock,blocked=tex("ground"),tex("ground_lock"),tex("blocked")
+local callsigns={windhover={windhover,144}}
+for _,tag in ipairs({{"warlock",106},{"quox",64},{"steel",190},{"yellow",190},{"avalanche",134}}) do
+    callsigns[tag[1]]={tex(tag[1]),tag[2]}
+end
+W.callsigns=callsigns
+local radarLabel=tex("radar")
 local modelLabels,labelWidths={},{}
 for _,entry in ipairs({{"b52",60},{"mir",134},{"uh9",60},{"f18",100},{"rafale",112},
-    {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76},{"c17",60},{"abn",114},{"ifv",48}}) do
+    {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76},{"c17",60},{"abn",114},{"ifv",48},
+    {"tank",60},{"launcher",114},{"aaa",86},{"howitzer",114},{"sam",48},{"tent",60},
+    {"apc",48},{"tower",156},{"sub",164},{"container",128},{"storage",100},{"vehicle",100}}) do
     modelLabels[entry[1]],labelWidths[entry[1]]=tex(entry[1]),entry[2]
 end
 local noticeTicks=3*120
@@ -58,11 +66,14 @@ end
 local function gunSpeed(p) return p.speed*AC6Flight.speedScale+1080 end
 local gunDamage=2
 local normalRed=Colour(255,121,113,250)
-local shades={}
-for i=0,16 do shades[i]=Colour(255,80+round(158*i/16),61+round(174*i/16),255) end
-function W.targetColor(o)
+local shades,dimShades={},{}
+for i=0,16 do
+    local g,b=80+round(158*i/16),61+round(174*i/16)
+    shades[i],dimShades[i]=Colour(255,g,b,255),Colour(255,g,b,76)
+end
+function W.targetColor(o,dim)
     if not o.required then return normalRed end
-    return shades[round(16*(1-o.health/o.maxHealth))]
+    return (dim and dimShades or shades)[round(16*(1-o.health/o.maxHealth))]
 end
 local rollViews={[0]=drone}
 for i=1,35 do rollViews[i]=tex("drone"..i) end
@@ -150,6 +161,12 @@ local function setup(p,previous,room,shared)
         s.network=true
         s.launches={}
         s.tick=room.world.tick
+    elseif p.mission==3 then
+        s.solo=true
+        if not p.practice then
+            AC6SipliOps.deploy(s)
+            AC6CombatAI.addWingman(p,s)
+        end
     elseif p.mission==2 then
         -- No M01 allies, sectors or support orders on the valley map.
         s.solo=true
@@ -245,8 +262,30 @@ local function nextTarget(s,selected)
     pick.seen=true
     return pick
 end
-function W.eligible(o,mode)
-    return mode~=2 or o.kind=="air"
+function W.eligible(o,mode,s)
+    return (mode~=2 or o.kind=="air") and (not s or AC6Orders.inScope(s,o))
+end
+function W.filterOperation(s)
+    -- The pause map updates before the next simulation tick. Release
+    -- excluded locks now, including rounds waiting on a multi-shot rack.
+    -- Missiles already in flight keep their original guidance.
+    s.scan,s.cycles,s.designate=0,0,nil
+    if s.selected and not AC6Orders.inScope(s,s.selected) then
+        s.selected,s.manual=nil,false
+    end
+    for _,o in ipairs(s.targets) do
+        o.seen,o.screenDist=nil,nil
+        if not AC6Orders.inScope(s,o) then
+            o.locked,o.secondary,o.ahead,o.inRange=false,false,false,false
+            o.since,o.candidateTick,o.hx,o.hy=nil,nil,nil,nil
+        end
+    end
+    for _,list in ipairs({s.candidates,s.salvo,s.queue}) do
+        for i=#list,1,-1 do
+            local t=list==s.queue and list[i].target or list[i]
+            if not AC6Orders.inScope(s,t) then table.remove(list,i) end
+        end
+    end
 end
 local function acquire(s,p,scene,mode)
     local list=s.salvo
@@ -254,9 +293,9 @@ local function acquire(s,p,scene,mode)
     local r=s.racks[mode]
     local ammo,g=r.ammo,r.profile
     local range2=g.lock2 or rangeSquared[mode]
-    local visible2=max(s.stations and AC6Brillante.wide^2 or 32000^2,range2)
+    local visible2=max(s.raid and AC6Brillante.wide^2 or 32000^2,range2)
     local selected=s.selected
-    if selected and not W.eligible(selected,mode) then selected=nil end
+    if selected and not W.eligible(selected,mode,s) then selected=nil end
     local choose=s.cycles>0 or not selected or selected.health<=0 or s.rerank or selected.stealthBit
     local order=s.candidates
     for i=#order,1,-1 do order[i]=nil end
@@ -275,7 +314,7 @@ local function acquire(s,p,scene,mode)
             end
         end
         o.locked,o.secondary=false,false
-        o.inRange=o.visible and d2<=range2
+        o.inRange=o.visible and d2<=range2 and AC6Orders.inScope(s,o)
         o.ahead=ammo>0 and o.inRange and W.inCone(names[mode],forward,d2,o.kind=="air",g.cone)
         -- Cosine ranks the nose angle without mixing range or camera pose
         -- into the result. Keep at most four candidates, ties in mission order.
@@ -289,7 +328,7 @@ local function acquire(s,p,scene,mode)
             if i<=4 then order[i]=o end
         end
         if choose then o.screenDist=nil end
-        if choose and W.eligible(o,mode) then
+        if choose and W.eligible(o,mode,s) then
             if s.network and o.visible and forward>0 then
                 -- Automatic selection cannot depend on a client's resolution or camera.
                 local u=(x*p.rx+y*p.ry+z*p.rz)/forward
@@ -324,7 +363,7 @@ local function acquire(s,p,scene,mode)
     end
     if s.designate then
         local target=s.targets[s.designate]
-        if target and target.visible and W.eligible(target,mode) then selected=target s.manual=true end
+        if target and target.visible and W.eligible(target,mode,s) then selected=target s.manual=true end
         s.designate=nil
     end
     if selected~=s.selected then
@@ -543,8 +582,14 @@ end
 function W.damage(p,victim,amount,source,shared,kind)
     local s=p.weapons
     if not victim or s.targets[victim.id]~=victim or victim.health<=0 or amount<=0 then return false end
-    if s.raid and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
+    if (s.raid or s.sipli) and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
     local ally=source=="ally"
+    -- In Sipli, credit one COMBO when two player weapon classes hit the
+    -- same victim. Friendly fire and debug removals never add a class.
+    if s.sipli and source=="player" and kind~=nil then
+        if victim.hitBy and victim.hitBy~=kind then victim.mixedHit=true end
+        victim.hitBy=kind
+    end
     victim.health=max(0,victim.health-amount)
     if victim.health>0 then
         if s.raid and source=="player" and kind==0 then
@@ -565,15 +610,16 @@ function W.damage(p,victim,amount,source,shared,kind)
     s.scan=0
     if victim.required and not shared then
         s.remaining=s.remaining-1
-        if not s.raid and s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
+        if s.sipli then AC6SipliOps.destroyed(s,victim)
+        elseif not s.raid and s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
     end
     -- A sandbox jump only releases the lock and advances the objective.
     if source=="skip" then return true end
     if not ally and not shared and AC6Menu then AC6Menu.stats[3]=AC6Menu.stats[3]+1 end
-    local points=s.raid and (victim.required and 800 or victim.model=="f4e" and 240 or 400) or 200
+    local points=victim.points or s.raid and (victim.required and 800 or victim.model=="f4e" and 240 or 400) or 200
     if not shared then AC6Finale.kill(s,victim,ally,kind,points) end
     p.score=(p.score or 0)+points
-    if not shared and not s.solo then AC6Orders.credit(s,victim,ally) end
+    if not shared and (not s.solo or s.sipli) then AC6Orders.credit(s,victim,ally) end
     if #s.feed==4 then table.remove(s.feed) end
     table.insert(s.feed,1,{model=victim.model,ally=ally,weapon=kind,points=points,ttl=120*7})
     if not ally then s.notice,s.message=noticeTicks,kill end
@@ -656,7 +702,8 @@ end
 -- Combat runs once per world, never once per observing pilot.
 function W.advanceMission(s,scene,p,room)
     if s.solo then
-        if s.raid then AC6CombatAI.valley(s,scene,p) end
+        if s.sipli then AC6CombatAI.sipli(s,scene,p)
+        elseif s.raid then AC6CombatAI.valley(s,scene,p) end
         if s.stations then s.esm=AC6Brillante.level(s,p.x,p.z) end
         return
     end
@@ -685,7 +732,7 @@ function W.step(p,keys,scene,room)
     if s.switchTicks>0 then s.switchTicks=s.switchTicks-1 end
     if s.gun>0 then s.gun=s.gun-1 end
     s.tick=s.tick+1
-    if not s.solo then AC6Orders.step(p,keys,room) end
+    if not s.solo or s.sipli then AC6Orders.step(p,keys,room) end
     for i=#s.feed,1,-1 do
         local item=s.feed[i]
         item.ttl=item.ttl-1
@@ -711,7 +758,7 @@ function W.step(p,keys,scene,room)
     local q=s.queue[1]
     if q and q.due<=s.tick then
         table.remove(s.queue,1)
-        if W.eligible(q.target,2) then release(p,s,2,q.slot,q.target) end
+        if W.eligible(q.target,2,s) then release(p,s,2,q.slot,q.target) end
     end
     s.scan=s.scan-1
     if keys.launch and not ceaseFire then launch(p,s,scene,keys.launch) end
@@ -726,7 +773,7 @@ function W.step(p,keys,scene,room)
             if (o.x-p.x)^2+(o.y-p.y)^2+(o.z-p.z)^2>limit then s.scan=0 break end
         end
     end
-    if s.scan<=0 then acquire(s,p,scene,s.mode) end
+    if s.scan<=0 and not ceaseFire then acquire(s,p,scene,s.mode) end
     if not ceaseFire and (keys.tap or keys.mouseleft) and s.gun==0 and (s.unlimited or s.gunAmmo>0) then
         fire(s,p,0,nil,nil)
         s.gun=gunInterval
@@ -807,7 +854,7 @@ local function bomber(c,o,k)
 end
 local function aircraft(c,o,tick)
     local heli=o.model=="ah64" or o.model=="uh9"
-    local friendlyJet=o.client or o.role=="wing" or o.role=="windhover"
+    local friendlyJet=o.client or o.role=="wing" or o.role=="windhover" or (o.sipli and o.fx)
     local dx,dz=o.vx,o.vz
     if heli then dx,dz=o.ax-o.x,o.az-o.z end
     local inv=1/max(.00001,sqrt(dx*dx+dz*dz))
@@ -956,6 +1003,9 @@ local function vehicle(c,o,x,y,k)
     local load=o.model=="abn"
     local scale=load and max(1,min(5,D.h/(1850*k))) or 1
     local function point(a,b,h)
+        if o.headingX then
+            a,b=a*o.headingX+b*o.headingZ,a*o.headingZ-b*o.headingX
+        end
         return deckPoint(c,o.x+a*scale,o.y+h*scale,o.z+b*scale)
     end
     local function tri(color,x1,y1,x2,y2,x3,y3)
@@ -993,7 +1043,7 @@ local function vehicle(c,o,x,y,k)
         dome(5,-3,16)
         dome(0,5,18)
     end
-    if k<.8 then
+    if k<.8 and (k<.25 or o.model~="tower" and o.model~="sub" and o.model~="storage" and o.model~="container") then
         mark(1,x,y,max(2,k*7*scale),max(1,k*3*scale),olive)
         return
     end
@@ -1009,19 +1059,101 @@ local function vehicle(c,o,x,y,k)
     end
     local side=c.z>o.z and 1 or -1
     local face=c.x>o.x and 1 or -1
+    if o.headingX then
+        local dx,dz=c.x-o.x,c.z-o.z
+        face=dx*o.headingX+dz*o.headingZ>0 and 1 or -1
+        side=dx*o.headingZ-dz*o.headingX>0 and 1 or -1
+        if o.model=="storage" or o.model=="container" or o.model=="vehicle" then
+            -- A warehouse, a ribbed cargo crate, or a covered supply truck.
+            local store,truck=o.model=="storage",o.model=="vehicle"
+            local a,b,h=store and 14 or truck and 3.8 or 6,store and 7 or 1.5,store and 5 or 1.4
+            local f,g=a*face,b*side
+            local base=truck and -.85 or -1.5
+            panel(intake,-a,g,base,a,g,base,a,g,h,-a,g,h)
+            panel(hull,f,-b,base,f,b,base,f,b,h,f,-b,h)
+            panel(olive,-a,-b,h,a,-b,h,a,b,h,-a,b,h)
+            if store then
+                panel(web,-a,g,h,a,g,h,a,0,h+2,-a,0,h+2)
+                panel(deck,-a,-g,h,a,-g,h,a,0,h+2,-a,0,h+2)
+                panel(intake,f,-3,-1.5,f,3,-1.5,f,3,3,f,-3,3)
+            elseif truck then
+                panel(canopy,1.8,g,.1,a,g,.1,a,g,1,1.8,g,1)
+                for j=-2,2,4 do panel(hull,j-.65,g,-1.5,j+.65,g,-1.5,j+.65,g,-.55,j-.65,g,-.55) end
+            elseif k>1.2 then
+                for j=-5,5,2 do panel(hull,j,g,base,j+.25,g,base,j+.25,g,h,j,g,h) end
+            end
+            return
+        elseif o.model=="tower" then
+            -- Tapered steel frame with two crossarms, visible from either side.
+            for j=-1,1,2 do
+                panel(web,0,3.6*j,-1.5,0,2.9*j,-1.5,0,.2*j,24,0,.7*j,24)
+                panel(web,3.6*j,0,-1.5,2.9*j,0,-1.5,.2*j,0,24,.7*j,0,24)
+                panel(intake,0,3.1*j,0,0,2.5*j,0,0,-1.3*j,13,0,-1.7*j,13)
+            end
+            for h=15,21,6 do
+                panel(hull,0,-6,h,0,6,h,0,6,h+.7,0,-6,h+.7)
+                panel(web,-1,-6,h,1,-6,h,1,6,h,-1,6,h)
+            end
+            return
+        elseif o.model=="sub" then
+            panel(web,-10,-7,-1.2,10,-7,-1.2,10,7,-1.2,-10,7,-1.2)
+            for i=-1,1 do
+                local b=i*4.4
+                panel(hull,-6,b-1.5,3,6,b-1.5,3,6,b+1.5,3,-6,b+1.5,3)
+                local d=b+side*1.5
+                panel(intake,-6,d,-1.2,6,d,-1.2,6,d,3,-6,d,3)
+                panel(olive,6*face,b-1.5,-1.2,6*face,b+1.5,-1.2,6*face,b+1.5,3,6*face,b-1.5,3)
+                for j=-3,3,3 do
+                    panel(web,j-.3,b,3,j+.3,b,3,j+.3,b,6,j-.3,b,6)
+                end
+            end
+            return
+        elseif o.model=="tent" then
+            panel(olive,-5,side*3,-1.5,5,side*3,-1.5,5,side*3,.2,-5,side*3,.2)
+            panel(canopy,-5,side*3,.2,5,side*3,.2,5,0,2.2,-5,0,2.2)
+            panel(hull,face*5,-3,-1.5,face*5,3,-1.5,face*5,3,.2,face*5,-3,.2)
+            local l,m=point(face*5,0,2.2)
+            local a,b=point(face*5,-3,.2)
+            tri(hull,l,m,a,b,point(face*5,3,.2))
+            return
+        end
+    end
     panel(intake,-3,side*1.5,-1.4,3,side*1.5,-1.4,3.5,side*1.5,-.4,-3.5,side*1.5,-.4)
     panel(olive,-3.5,side*1.6,-.4,3.5,side*1.6,-.4,2.6,side*1.5,.8,-3.2,side*1.5,.8)
     panel(hull,face*3.5,-1.6,-.8,face*3.5,1.6,-.8,face*3,1.5,.8,face*3,-1.5,.8)
     panel(canopy,-3.2,-1.5,.8,2.6,-1.5,.8,2.6,1.5,.8,-3.2,1.5,.8)
+    if o.model=="esm" then
+        panel(web,-1,0,.8,-.5,0,.8,-.5,0,4,-1,0,4)
+        panel(olive,-.6,-3,3.3,-.6,3,3.3,-1,3,5.8,-1,-3,5.8)
+        panel(hull,-.6,-3,3.3,-.6,3,3.3,-1.6,3,3.3,-1.6,-3,3.3)
+        return
+    elseif o.model=="apc" then
+        panel(olive,-3,side*1.5,.8,1,side*1.5,.8,.7,side*1.3,1.55,-3,side*1.3,1.55)
+        panel(canopy,-3,-1.3,1.55,.7,-1.3,1.55,.7,1.3,1.55,-3,1.3,1.55)
+        return
+    elseif o.model=="sam" or o.model=="launcher" then
+        local h=o.model=="sam" and 4.8 or 2.8
+        panel(olive,1.2,side*1.3,.8,-3,side*1.3,h, -3,side*1.3,h+1,1.2,side*1.3,1.8)
+        panel(hull,1.2,1.3,1.8,-3,1.3,h+1,-3,-1.3,h+1,1.2,-1.3,1.8)
+        panel(intake,-3,-1.3,h,-3,1.3,h,-3,1.3,h+1,-3,-1.3,h+1)
+        return
+    elseif o.model=="aaa" then
+        for j=-1,1,2 do
+            panel(hull,-.7,j*.7,.8,1.6,j*.7,4.4,1.9,j*.7,4.4,-.4,j*.7,.8)
+        end
+        return
+    elseif o.model=="howitzer" then
+        panel(hull,0,0,1.4,6.7,0,4.1,6.7,0,4.5,0,0,1.8)
+    end
     panel(olive,-1.3,side,.8,1.2,side,.8,.8,side,1.8,-1,side,1.8)
-    panel(hull,.6,0,1.2,4.6,0,1.6,4.6,0,1.85,.6,0,1.6)
+    if o.model~="howitzer" then panel(hull,.6,0,1.2,4.6,0,1.6,4.6,0,1.85,.6,0,1.6) end
 end
 local function renderGroup(c,group,tick)
     for _,o in ipairs(group) do
         if not o.brillante and (o.physical or o.visible) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
             local x,y,k=project(c,o.x,o.y,o.z)
             if x and x>-.2*D.w and x<D.w*1.2 and y>-.2*D.h and y<D.h*1.2 then
-                if o.carrier or o.kind=="base" then
+                if o.carrier or o.kind=="base" or o.kind=="ground" then
                     vehicle(c,o,x,y,k)
                 elseif (o.model=="c17" or o.model=="b52" and o.raidPlane) and k>.14 then
                     if o.model=="b52" and k<.96 then bomber(c,o,k) else aircraft(c,o,tick) end
@@ -1051,10 +1183,16 @@ end
 function W.world(p,c)
     local s=p.weapons
     if s.finale then AC6Debrief.bursts(p,c,project,mark) end
-    if s.raid then D.beginTraffic() end
+    if s.raid or s.sipli then D.beginTraffic() end
     renderGroup(c,s.friends,s.tick)
     renderGroup(c,s.targets,s.tick)
-    if s.raid then D.endTraffic() end
+    if s.raid or s.sipli then D.endTraffic() end
+    if s.sipli then
+        for _,a in ipairs(s.sipli.shells) do
+            local x,y=project(c,a.px,a.py,a.pz)
+            if x then mark(spark,x,y,4,4,hot) end
+        end
+    end
     for _,a in ipairs(s.enemyMissiles) do
         if (s.targets[a.source.id] or a.source).physical then
             local x,y,k=project(c,a.x,a.y,a.z)
@@ -1064,10 +1202,10 @@ function W.world(p,c)
             end
         end
     end
-    local scene=s.solo and AC6Vitoze or AC6Bay
+    local scene=p.mission==3 and AC6Sipli or s.solo and AC6Vitoze or AC6Bay
     for _,a in ipairs(s.airMissiles) do
         local x,y,k=project(c,a.x,a.y,a.z)
-        if x and x>0 and x<D.w and y>0 and y<D.h and (k>.045 or s.stations and not a.player)
+        if x and x>0 and x<D.w and y>0 and y<D.h and (k>.045 or s.raid and not a.player)
             and scene.shot(c.x,c.y,c.z,a.x-c.x,a.y-c.y,a.z-c.z)>=1 then
             local size=min(17,max(3,k*5))
             mark(spark,x,y,size,size,hot)
@@ -1123,6 +1261,14 @@ end
 -- These tints never apply to the gunsight, flight HUD or radar contacts.
 local fadedWhite=Colour(255,255,255,128)
 local fadedRed=Colour(255,121,113,125)
+local dimWhite,dimRed=Colour(255,255,255,76),Colour(255,121,113,75)
+local dimPanelWhite,dimPanelRed=Colour(255,255,255,38),Colour(255,121,113,38)
+local function contactTint(s,o,panel)
+    if not AC6Orders.inScope(s,o) then
+        return panel and dimPanelWhite or dimWhite,panel and dimPanelRed or dimRed
+    end
+    return panel and fadedWhite or white,panel and fadedRed or normalRed
+end
 local function label(p,o,k,main,c)
     local tint=D.behindPanel(c,o.hx,o.hy) and fadedWhite or white
     local width=labelWidths[o.model]
@@ -1142,6 +1288,7 @@ local function frameTint(p,o,faded,locked,groundUnit)
     local dx,dy,dz=o.x-p.x,o.y-p.y,o.z-p.z
     local range=sqrt(dx*dx+dy*dy+dz*dz)
     local visibility=.2+.8/(1+max(0,range-1200)/4500)
+    if not AC6Orders.inScope(p.weapons,o) then visibility=visibility*.30 end
     local alpha=round((locked and 250 or 255)*visibility*(faded and .5 or 1))
     local cache=locked and frameRed or groundUnit and frameWhite or frameGreen
     if not cache[alpha] then
@@ -1166,8 +1313,7 @@ local function box(x,y,side,k,color)
 end
 local function track(p,o,x,y,k,primaryBox,c,mode)
     local faded=D.behindPanel(c,x,y)
-    local tint=faded and fadedWhite or white
-    local red=faded and fadedRed or normalRed
+    local tint,red=contactTint(p.weapons,o,faded)
     if not W.eligible(o,mode) then
         mark(blocked,x,y,36*k,36*k,tint)
         return
@@ -1228,11 +1374,11 @@ end
 
 local function orderArrow(c,s,id,k)
     local o=s.targets[id]
-    if not o or not o.visible or o.unmarked or o.health<=0 or o.kind~="air" then return end
+    if not o or not o.visible or o.unmarked or o.health<=0 or (o.kind~="air" and not o.sipli) then return end
     local x,y=project(c,o.x,o.y,o.z)
     if x and x>=0 and x<=D.w and y>=0 and y<D.h then
         local offset=(o==s.selected or o.secondary or o.required) and 49 or 32
-        mark(assigned,x,y+offset*k,14*k,25*k,D.behindPanel(c,x,y) and fadedWhite or white)
+        mark(assigned,x,y+offset*k,14*k,25*k,contactTint(s,o,D.behindPanel(c,x,y)))
     end
 end
 
@@ -1262,7 +1408,12 @@ function W.hud(p,c)
             if o.visible and o.health>0 and (not AC6Camera.external or o.role=="wing") then
                 local x,y=project(c,o.x,o.y,o.z)
                 if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
-                    local tint=D.behindPanel(c,x,y) and fadedWhite or white
+                    local tint=contactTint(s,o,D.behindPanel(c,x,y))
+                    local tag=s.sipli and callsigns[o.callsign]
+                    if tag and (o.kind=="air" or o.close) then
+                        local w=tag[2]*k
+                        mark(tag[1],x+(x>D.w-w-20*k and -1 or 1)*(16*k+w*.5),y,w,26*k,tint)
+                    end
                     if o.role=="wing" then
                         mark(wingBox,x,y,36*k,36*k,tint)
                         mark(shamrock,x+(x>D.w-147*k and -82 or 82)*k,y+8*k,128*k,26*k,tint)
@@ -1275,25 +1426,39 @@ function W.hud(p,c)
                     else
                         mark(friend,x,y,26*k,24*k,tint)
                         if o.model=="esm" then
-                            mark(esmText,x+(x<80*k and 44 or -44)*k,y,58*k,26*k,tint)
+                            if o.sipli then mark(radarLabel,x+(x<90*k and 58 or -58)*k,y,74*k,26*k,tint)
+                            else mark(esmText,x+(x<80*k and 44 or -44)*k,y,58*k,26*k,tint) end
                         end
                     end
                 end
             end
         end
     end
+    -- Keep distant batteries readable while preserving the independent
+    -- radar, seeker and hit tests. Selected and salvo targets always win.
+    local shown
+    if s.sipli then
+        shown={}
+        if s.selected and s.selected.formation then shown[s.selected.formation]=true end
+    end
     for _,o in ipairs(s.targets) do
         o.hx=nil
         if o.health>0 and o.visible and o~=s.selected and (o.secondary or not AC6Camera.external) then
             local x,y=project(c,o.x,o.y,o.z)
             if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
-                track(p,o,x,y,k,false,c,s.mode)
+                local group=shown and o.formation
+                if not group or o.secondary or (o.x-p.x)^2+(o.z-p.z)^2<3800^2 then
+                    track(p,o,x,y,k,false,c,s.mode)
+                elseif not shown[group] then
+                    shown[group]=true
+                    track(p,o,x,y,k,false,c,s.mode)
+                end
             end
         end
     end
     -- Draw the primary last so an overlapping contact cannot obscure its range.
     local current=s.selected
-    if current and current.health>0 and not current.unmarked and W.eligible(current,s.mode) then
+    if current and current.health>0 and not current.unmarked and W.eligible(current,s.mode,s) then
         local x,y=project(c,current.x,current.y,current.z)
         if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
             gunsight(p,c,current,k)

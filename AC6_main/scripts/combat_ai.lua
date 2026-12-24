@@ -55,7 +55,9 @@ function A.addWingman(p,s)
     local o=join(p,s,{callsign="Garuda2",name="SHAMROCK",role="wing",health=4,
         aircraft=AC6HangarCatalog[1].code,specialWeapon=sp.code,specialAmmo=sp.ammo})
     s.wingman,s.wing=o.id,"cover"
-    if s.raid then
+    if s.sipli then
+        o.sipli,o.maxHealth=true,o.health
+    elseif s.raid then
         -- Vitoze: the second aircraft is already lined up ahead of Garuda 1.
         o.x,o.y,o.z=0,AC6Flight.worldY(5,p),170
         o.vx,o.vy,o.vz=0,0,0
@@ -122,7 +124,12 @@ local function fly(o,dx,dy,dz,wanted,rate)
     local u,v=sin(turn),cos(turn)
     local scale=1+clamp(wanted-speed,48*dt)/max(.01,speed)
     o.vx,o.vz=(o.vx*v+o.vz*u)*scale,(o.vz*v-o.vx*u)*scale
-    local floor=o.z+max(0,o.vz)*4>=4600 and 1180 or 425
+    local floor
+    if o.sipli then
+        floor=AC6Sipli.height(o.x+o.vx*2,o.z+o.vz*2)+170
+    else
+        floor=o.z+max(0,o.vz)*4>=4600 and 1180 or 425
+    end
     local climb=clamp(max(floor-o.y,dy)*.7,130)
     o.vy=o.vy+clamp(climb-o.vy,70*dt)
     o.x,o.y,o.z=o.x+o.vx*dt,o.y+o.vy*dt,o.z+o.vz*dt
@@ -347,6 +354,9 @@ local function advance(a,s,p,room,scene)
     -- A missed shot coasts until timeout. Clear its warning and never
     -- reacquire the pilot on a respawn or a reused client ID.
     if not t then
+        if s.sipli and not a.ally and not a.player and a.target and a.target==s.wingman then
+            s.wingEvaded=s.tick
+        end
         a.target=nil
     elseif d>42 then
         local vx,vy,vz=velocity(t)
@@ -480,10 +490,10 @@ end
 -- Only a removed, hidden, landed or destroyed contact releases its attackers.
 -- Camera visibility, lock range and changes of heading do not break an order.
 local function attackable(t)
-    return available(t) and t.kind=="air"
+    return available(t) and (t.kind=="air" or t.sipli)
 end
 local function participating(o,order)
-    return o and o.kind=="air" and o.health>0 and (o.role=="guard" or o.role=="windhover"
+    return o and not o.hold and o.kind=="air" and o.health>0 and (o.role=="guard" or o.role=="windhover"
         or (o.role=="wing" and not order.wingOverride))
 end
 
@@ -704,6 +714,32 @@ end
 
 -- Reuse missile guidance, terrain checks, fire control and evasion without
 -- assigning capital defence sectors to escorts over the Brillante heights.
+function A.sipli(s,scene,p)
+    if s.finale then
+        -- Keep the flight moving through the return call, without firing.
+        for _,o in ipairs(s.friends) do
+            if o.health>0 and o.role=="wing" then
+                observe(o,p,s.tick)
+                follow(o,scene,s.tick)
+                orient(o)
+            elseif not o.hold and o.health>0 and o.role then
+                fly(o,-450,o.homeY-o.y,-1000,225)
+                if o.model=="f16" then orient(o) end
+            end
+        end
+        for _,o in ipairs(s.targets) do
+            if o.health>0 and o.role then fly(o,280,1350-o.y,1000,240) end
+        end
+        return
+    end
+    if s.support and s.support.expires<=s.tick then s.support=nil end
+    if s.support and s.support.mode=="attack" then A.attackPlan(s,p,s.support) end
+    AC6SipliOps.step(s,p,fly,intercept,evade,fire,assist,orient)
+    for i=#s.airMissiles,1,-1 do
+        if advance(s.airMissiles[i],s,p,nil,scene) then table.remove(s.airMissiles,i) end
+    end
+end
+
 function A.valley(s,scene,p)
     local wing=s.wingman and s.friends[s.wingman]
     if wing and wing.health>0 then departure(wing,s,p,scene) end
