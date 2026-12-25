@@ -61,7 +61,7 @@ local p,keys={},{}
 local enabled,open,mode=false,false,1
 local elapsed,sample,frames,slow,good,low=0,0,0,0,0,false
 local tick=1/120
-local MAX_RATE=60
+local BASE_RATE=60
 local credit=0
 local lookTime,overruns,headroom,limitOrbit=0,0,0,false
 local previousTime,painted=nil,0
@@ -71,6 +71,34 @@ local lastPaint,paintPeak,worldPeak,late=nil,0,0,0
 local radarPeak,radarMode,radarNew=0,0,0
 local airPeak,airBinds=0,0
 local projectAtPeak,submitAtPeak,bindsAtPeak,lastReport=0,0,0,0
+local cost
+-- Spend spare time on fresh inland flight frames, without changing the
+-- 120 Hz integrator. Measure engine overhead separately from each paint.
+local rate=BASE_RATE
+local budget={}
+local function resetBudget()
+    budget.age,budget.n,budget.draws,budget.busy,budget.sim=0,0,0,0,0
+end
+local function pace(dt,sim)
+    local b=budget
+    b.age,b.n,b.sim=b.age+dt,b.n+1,b.sim+sim
+end
+local function chargePaint(duration)
+    local b=budget
+    b.draws,b.busy=b.draws+1,b.busy+duration
+    if b.age<.5 then return end
+    local overhead=math.max(0,(b.age-b.sim-b.busy)/b.n)
+    local available=1-b.sim/b.age-overhead*180
+    local capacity=available*b.draws/math.max(.001,b.busy)
+    -- Require spare time to move up. Fall back promptly during sustained
+    -- rolling, dense combat or an engine with a low display rate.
+    local hz=b.n/b.age
+    if hz<155 or capacity<112 then rate=BASE_RATE
+    elseif capacity>=192 or rate==180 and capacity>=170 then rate=180
+    elseif capacity>=132 or rate>=120 then rate=120
+    else rate=BASE_RATE end
+    resetBudget()
+end
 local uiPage,uiElapsed=nil,0
 local samplePage,sampleAge,callbacks,redraws,peak,reported=nil,0,0,0,0,0
 -- An engine display callback can reuse the last scene. Keep the callback
@@ -135,6 +163,8 @@ local function selectScene(mission)
     radarPeak,radarMode,radarNew=0,0,0
     airPeak,airBinds=0,0
     projectAtPeak,submitAtPeak,bindsAtPeak,lastReport=0,0,0,0
+    cost,rate=nil,BASE_RATE
+    resetBudget()
     scene=terrainFor(mission)
     camera.scene=scene
 end
@@ -151,7 +181,7 @@ local function resetPilot()
     p.remainingTicks,p.score=(scene.minutes or 30)*60*120,0
     keys={}
     elapsed,sample,frames,slow,good,low=0,0,0,0,0,false
-    credit=1/MAX_RATE
+    credit=1/BASE_RATE
     lookTime,overruns,headroom,limitOrbit=0,0,0,false
     previousTime,painted=nil,0
 end
@@ -219,7 +249,7 @@ local function action(command)
             p,mode=saved,view
             selectScene(p.mission)
             camera.reset()
-            elapsed,lookTime,credit=0,0,1/MAX_RATE
+            elapsed,lookTime,credit=0,0,1/BASE_RATE
             AC6Music.startMatch(p.mission)
             return
         end
@@ -359,6 +389,11 @@ local function update(callbackTime)
         end
         if crash.active then crash.draw(dt) return end
     end
+    local inland=scene==AC6Vitoze or scene==AC6Sipli
+    if inland and not overlay and not suspended then
+        if not cost then cost={age=0,n=0,slow=0,frames=0,land=0,air=0,hud=0,rad=0,sim=0,binds=0,submit=0,build=0} end
+        cost.age,cost.n=cost.age+delta,cost.n+1
+    end
     sample=sample+dt
     if overlay then elapsed=0
     elseif coop.active then coop.send(keys)
@@ -366,6 +401,7 @@ local function update(callbackTime)
     while not coop.active and elapsed>=tick do
         -- The collision solver resets the pilot before returning true.
         local x,y,z,fx,fz=p.x,p.y,p.z,p.fx,p.fz
+        if inland then camera.beforeStep(p) end
         local crashed=scene.step(p,keys,tick)
         if not crashed then weapons.step(p,keys,scene) end
         if not crashed and p.damage<100 then AC6Finale.step(p.weapons,p) end
@@ -394,11 +430,20 @@ local function update(callbackTime)
         if AC6Finale.frozen(p.weapons) then keys,elapsed={},0 return end
         elapsed=elapsed-tick
     end
+    local adaptive=inland and not suspended and not overlay and not coop.active
+    if adaptive then
+        local sim=GetRealTime()-now
+        cost.sim=cost.sim+sim
+        pace(delta,sim)
+    elseif inland then
+        resetBudget()
+        rate=BASE_RATE
+    end
     credit=credit+dt
     lookTime=lookTime+dt
-    local interval=limitOrbit and not scene.nearBridge and 1/30 or 1/MAX_RATE
+    local interval=limitOrbit and not scene.nearBridge and 1/30 or 1/rate
     if not overlay and credit+1e-7<interval then
-        if not suspended and scene==AC6Vitoze and not p.practice then draw.prepareVitoze(false) end
+        if not suspended and inland and not p.practice then draw.prepareVitoze(false) end
         return
     end
     credit=math.max(0,math.min(interval,credit-interval))
@@ -420,19 +465,28 @@ local function update(callbackTime)
     if not overlay then camera.look(keys,lookTime) end
     lookTime=0
     local view=camera.external and 1 or mode
+    local pilot=p
+    local p=adaptive and rate>BASE_RATE and camera.presentation(pilot,elapsed/tick) or pilot
     local cam=camera.view(p,view)
     if coop.active then coop.camera(cam) end
-    local startWorld=scene==AC6Vitoze and GetRealTime()
+    local startWorld=inland and GetRealTime()
     scene.draw(cam,low or limitOrbit,p)
     if startWorld then
         local spent=GetRealTime()-startWorld
+        if cost then
+            cost.land=cost.land+spent
+            cost.build,cost.submit=cost.build+draw.groundTime,cost.submit+draw.submitTime
+        end
         if spent>worldPeak then
             worldPeak=spent
             projectAtPeak,submitAtPeak,bindsAtPeak=draw.groundTime,draw.submitTime,draw.binds
         end
         if lastPaint and not suspended and not overlay then
             local gap=now-lastPaint
-            if gap>.025 then late=late+1 end
+            if gap>.025 then
+                late=late+1
+                if cost then cost.slow=cost.slow+1 end
+            end
             paintPeak=math.max(0,gap,paintPeak)
         end
         lastPaint=not suspended and not overlay and now or nil
@@ -442,8 +496,10 @@ local function update(callbackTime)
     weapons.world(p,cam)
     if airStart then
         local spent=GetRealTime()-airStart
+        if cost then cost.air=cost.air+spent end
         if spent>airPeak then airPeak,airBinds=spent,draw.binds-priorBinds end
     end
+    local startHud=startWorld and GetRealTime()
     local base=draw.worldCount()
     local mapCost=scene==AC6Bay and (GetRealTime()-now) or 0
     if view==1 then
@@ -452,12 +508,16 @@ local function update(callbackTime)
         draw.airspace() -- keep cockpit and fixed gauges in stable slots too
     end
     camera.hud(p,cam,view,view==2 and draw.cockpit)
+    if pilot~=p and pilot.fx*pilot.fx+pilot.fz*pilot.fz>.00001 then
+        pilot.heading=(math.atan2(pilot.fx,pilot.fz)*180/math.pi)%360
+    end
     weapons.hud(p,cam)
     local priorCapacity=startWorld and draw.capacity()
     local startRadar=startWorld and GetRealTime()
     AC6Radar.hud(p,cam.alert,cam.scopeLevel,hudTime)
     if startRadar then
         local spent=GetRealTime()-startRadar
+        if cost then cost.rad,cost.hud=cost.rad+spent,cost.hud+startRadar-startHud end
         if spent>radarPeak then
             radarPeak,radarMode,radarNew=spent,p.weapons.radar,draw.capacity()-priorCapacity
         end
@@ -472,6 +532,17 @@ local function update(callbackTime)
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
     if overlay then menu.overlay(p,dt) end
     local total=draw.finish()
+    if adaptive then chargePaint(GetRealTime()-startWorld) end
+    if cost and not suspended and not overlay then
+        local t=cost
+        t.frames,t.binds=t.frames+1,t.binds+draw.binds
+        if t.age>=5 then
+            local ms=1000/t.frames
+            Log(string.format("[AC6] M0%d reuse draw=%.1f/s callbacks=%.1f/s avg ms sim=%.2f world=%.2f build=%.2f submit=%.2f air=%.2f hud=%.2f radar=%.2f binds=%.1f over25ms=%d",
+                p.mission,t.frames/t.age,t.n/t.age,t.sim*ms,t.land*ms,t.build*ms,t.submit*ms,t.air*ms,t.hud*ms,t.rad*ms,t.binds/t.frames,t.slow))
+            cost=nil
+        end
+    end
     -- Only restrict a sustained expensive orbit. Keep the simulation at 120 Hz.
     -- Some Forts builds advance the clock once per callback, so also check delta.
     if camera.external then

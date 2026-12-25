@@ -65,19 +65,36 @@ for i=1,#sections do
     cols[i]=col
 end
 -- A tile is split on b-c for rendering and all collision/height queries.
-local function tile(x,z)
-    local lo,hi=1,#cols
-    while hi-lo>1 do
-        local m=floor((hi+lo)*.5)
-        if x<sections[m][1] then hi=m else lo=m end
+-- Neighbouring samples on a sight line usually occupy the same quad.
+-- Resolve x through a coarse table (bins are narrower than any section);
+-- verify the sloping bank limits exactly, including on shared edges.
+local columnFor={}
+local lastBand=1
+local rightmost,topmost=#cols-1,#bands-1
+do
+    local col=1
+    for n=floor(sections[1][1]/512),floor(sections[#cols][1]/512) do
+        if col<rightmost and n*512>=sections[col+1][1] then col=col+1 end
+        columnFor[n]=col
     end
-    local l,r=cols[lo],cols[hi]
+end
+local function tile(x,z)
+    local lo=columnFor[floor(x/512)] or (x<0 and 1 or rightmost)
+    if lo<rightmost and x>=sections[lo+1][1] then lo=lo+1 end
+    local l,r=cols[lo],cols[lo+1]
     local u=(x-l[1].x)/(r[1].x-l[1].x)
-    local i,j=1,#bands
+    local i=lastBand
+    local a,b,c,d=l[i],r[i],l[i+1],r[i+1]
+    if (i==1 or z>=a.z+(b.z-a.z)*u) and (i==topmost or z<c.z+(d.z-c.z)*u) then
+        return a,b,c,d,u,i
+    end
+    local j
+    i,j=1,#bands
     while j-i>1 do
         local m=floor((j+i)*.5)
         if z<l[m].z+(r[m].z-l[m].z)*u then j=m else i=m end
     end
+    lastBand=i
     return l[i],r[i],l[j],r[j],u,i
 end
 function P.height(x,z)

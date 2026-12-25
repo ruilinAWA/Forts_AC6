@@ -10,7 +10,39 @@ local function dot(x,y,z,a,b,f) return x*a+y*b+z*f end
 -- previous view, including when the pilot started in the cockpit.
 local yaw,elev,goalYaw,goalElev,mix,lastX,lastY=0,0,0,0,0,nil,nil
 local edgeX,edgeY=0,0
+
+-- At high redraw rates the same 120 Hz tick may be presented twice.
+-- Blend the last two completed poses; never write an intermediate pose
+-- back into the pilot, weapon simulation, checkpoints or replay.
+local previous,display={},{}
+local axes={"x","y","z","fx","fy","fz","rx","ry","rz","ux","uy","uz"}
+function C.beforeStep(p)
+    previous.owner=p
+    for _,k in ipairs(axes) do previous[k]=p[k] end
+end
+function C.presentation(p,t)
+    if previous.owner~=p or t>=1 then return p end
+    for k in pairs(display) do display[k]=nil end
+    for k,v in pairs(p) do display[k]=v end
+    for _,k in ipairs(axes) do display[k]=previous[k]+(p[k]-previous[k])*t end
+    -- Maintain an orthonormal basis for the HUD and terrain projection.
+    local x,y,z=display.fx,display.fy,display.fz
+    local length=sqrt(x*x+y*y+z*z)
+    if length<.99 then return p end
+    x,y,z=x/length,y/length,z/length
+    local r,s,u=display.rx,display.ry,display.rz
+    local a,b,c=y*u-z*s,z*r-x*u,x*s-y*r
+    length=sqrt(a*a+b*b+c*c)
+    if length<.99 then return p end
+    a,b,c=a/length,b/length,c/length
+    display.fx,display.fy,display.fz=x,y,z
+    display.ux,display.uy,display.uz=a,b,c
+    display.rx,display.ry,display.rz=b*z-c*y,c*x-a*z,a*y-b*x
+    return display
+end
 function C.reset()
+    previous.owner=nil
+    for k in pairs(display) do display[k]=nil end
     yaw,elev,goalYaw,goalElev,mix,lastX,lastY=0,0,0,0,0,nil,nil
     C.external=false
     edgeX,edgeY=0,0
@@ -171,6 +203,7 @@ local retreatPanel={[218]=D.texture("hud_simple_retreat"),[219]=D.texture("hud_f
 for _,id in pairs(retreatPanel) do D.warningSkin(id) end
 local gearDown,gearUp=D.texture("f16/gear_down"),D.texture("f16/gear_up")
 local function instruments(p,mode,x,y,orbit)
+    D.hudBand("gauges")
     local k=min(D.h/1000,D.w/(orbit and 1370 or 1100))
     local offset=orbit and 590 or 365
     if orbit then y=D.h*.025+274*k end

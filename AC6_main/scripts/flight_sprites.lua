@@ -16,7 +16,9 @@ function AC6FlightSprites(emit)
         local ground=file=="solid" or file:find("^corner%d+$") or file:find("^w%d+$")
             or file:find("^bay/rail%d+$") or file:find("^hud_%d$")
             or file:find("^vapor/p") or file:find("^bay/sea/air")
-            or file:find("^hud_r_")
+            or file:find("^hud_") or file:find("^f16/") or file:find("^deg%d")
+            or file:find("^bar%d") or file:find("^dash%d") or file=="bay/smoke"
+            or file=="cockpit" or file=="vee" or file=="pole" or file=="nose" or file=="flame"
         emit("K"..index,file,ground and ("AC6_Land_"..index) or nil)
     end
     local function series(prefix,count,first)

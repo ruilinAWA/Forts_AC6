@@ -4,7 +4,52 @@ local bounds=AC6Region.bounds
 local F={west=bounds.west-500,extension=4800,exitTicks=1800,
     filmTicks=6656,escapeTicks=36000,strigonTick=60*120}
 local max,min,floor=math.max,math.min,math.floor
--- Retain totals only. Checkpoint copies need no camera samples or event history.
+-- M01/M02 record the actual pilot, never camera coordinates. The history
+-- belongs to this pilot's weapons state so checkpoint copies also rewind it.
+function F.positionSample(p,cut)
+    local s=p.weapons
+    local r=s.replay
+    if not r then return end
+    local a=r.frames
+    local frame={s.tick,p.x,p.y,p.z}
+    if cut then frame.cut=true end
+    if #a>0 and a[#a][1]==s.tick then
+        frame.cut=frame.cut or a[#a].cut
+        a[#a]=frame
+    else a[#a+1]=frame end
+    r.next=s.tick+120
+end
+
+-- A cannon round travels straight. One tracer per burst interval is
+-- sufficient; keep each missile's own curved path, including unguided shots.
+function F.shotStart(s,a)
+    a.path=nil
+    local r=s.replay
+    if not r or (a.kind==0 and r.gun and s.tick<r.gun) then return end
+    if a.kind==0 then r.gun=s.tick+60 end
+    local shot={s.tick,a.x,a.y,a.z,kind=a.kind}
+    r.shots[#r.shots+1]=shot
+    a.path=shot
+end
+function F.shotSample(s,a,hit)
+    local shot=a.path
+    local n=#shot
+    shot[n+1],shot[n+2],shot[n+3],shot[n+4]=s.tick,a.x,a.y,a.z
+    if hit then shot.hit=true end
+end
+
+-- The return line and the last bomber both clear live weapons immediately.
+-- Preserve the last partial interval without inventing a future impact.
+function F.finishReplay(p)
+    local s=p.weapons
+    if not s.replay then return end
+    F.positionSample(p)
+    for _,a in ipairs(s.shots) do
+        if a.path and a.path[#a.path-3]<s.tick then F.shotSample(s,a,false) end
+    end
+end
+
+-- Kill totals are independent of the visual replay.
 local function pilotStats()
     return {own=0,points=0,tally={},types={[0]=0,0,0}}
 end
@@ -59,6 +104,7 @@ local function clearSurface(s)
     s.friends=air
 end
 local function ceaseFire(p)
+    F.finishReplay(p)
     local s=p.weapons
     p.incoming=nil
     s.notice,s.shots,s.queue,s.feed=0,{},{},{}

@@ -180,6 +180,10 @@ local function setup(p,previous,room,shared)
     end
     s.awaitingRetreat=not s.solo and s.remaining==0
     p.weapons=s
+    if not shared and not p.practice and not s.sipli then
+        s.replay={frames={},shots={}}
+        AC6Finale.positionSample(p)
+    end
     local level=room and 2 or previous and previous.level
     if level then W.configureDifficulty(p,level) else syncMounts(s) end
 end
@@ -461,6 +465,7 @@ local function fire(s,p,kind,slot,target)
     a.travel=0
     a.kind,a.target,a.age,a.born=kind,target,0,s.tick
     a.impact,a.prediction=nil,nil
+    AC6Finale.shotStart(s,a)
     s.shots[#s.shots+1]=a
 end
 local function release(p,s,mode,slot,target)
@@ -673,6 +678,9 @@ local function updateShot(a,s,p,scene,room)
     end
     a.travel=a.travel+t*step
     a.x,a.y,a.z=a.x+t*dx,a.y+t*dy,a.z+t*dz
+    if a.path and (t<1 or a.age>=a.lifetime or (not gun and a.age%60==0)) then
+        AC6Finale.shotSample(s,a,victim~=nil)
+    end
     if t<1 then
         local size=gun and (victim and radius*2 or 7) or 39
         if victim then
@@ -755,6 +763,7 @@ function W.step(p,keys,scene,room)
     end
     trackContacts(s,p)
     local ceaseFire=s.finale and s.finale.phase=="egress"
+    if s.replay and not ceaseFire and s.tick>=s.replay.next then AC6Finale.positionSample(p) end
     local q=s.queue[1]
     if q and q.due<=s.tick then
         table.remove(s.queue,1)
@@ -775,6 +784,7 @@ function W.step(p,keys,scene,room)
     end
     if s.scan<=0 and not ceaseFire then acquire(s,p,scene,s.mode) end
     if not ceaseFire and (keys.tap or keys.mouseleft) and s.gun==0 and (s.unlimited or s.gunAmmo>0) then
+        if keys.tap and s.replay then s.replay.gun=nil end
         fire(s,p,0,nil,nil)
         s.gun=gunInterval
         if not s.unlimited then s.gunAmmo=s.gunAmmo-1 end
@@ -1383,6 +1393,7 @@ local function orderArrow(c,s,id,k)
 end
 
 function W.hud(p,c)
+    D.hudBand("contacts")
     local s=p.weapons
     if not s.network then s.camera=c end
     local k=min(D.h/1080,D.w/1580)
@@ -1456,6 +1467,7 @@ function W.hud(p,c)
             end
         end
     end
+    D.hudBand("primary")
     -- Draw the primary last so an overlapping contact cannot obscure its range.
     local current=s.selected
     if current and current.health>0 and not current.unmarked and W.eligible(current,s.mode,s) then
@@ -1489,6 +1501,7 @@ function W.hud(p,c)
     if s.switchTicks>0 then
         mark(red and red[banner[s.mode]] or banner[s.mode],D.cx,D.h*.771,300*k,40*k)
     end
+    D.hudBand("ammo")
     local x,y=D.w-590*k,D.h-255*k
     local lv=esmLevels[s.esm]
     local plate=(lv and esmPanel or panel)[s.mode]

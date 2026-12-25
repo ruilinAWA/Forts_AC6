@@ -72,6 +72,11 @@ local function spawn(room,id,prior)
     W.reset(p,room)
     if prior then
         p.rejoin=room.world.tick+480
+        if prior.weapons.replay then
+            p.weapons.replay=prior.weapons.replay
+            -- Do not draw a straight flight across the map after a crash.
+            AC6Finale.positionSample(p,true)
+        end
         p.impact=prior.impact
         p.weapons.mode=prior.weapons.mode
         p.heard=prior.heard

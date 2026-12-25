@@ -191,6 +191,7 @@ end
 
 function R.finish(s,p)
     if s.finale then return end
+    AC6Finale.finishReplay(p)
     s.raid=#raids+1
     local ticks=math.ceil((AC6RadioClips.vhome.length+1.5)*120)
     s.finale={phase="egress",vitoze=true,time=0,zones={},exitLeft=ticks,exitTicks=ticks,

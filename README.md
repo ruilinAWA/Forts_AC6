@@ -40,6 +40,10 @@ Confirm the Mission 02 results to start the next campaign briefing. Choose an ai
 
 Complete any two sectors to start the second phase. Each completed sector saves a checkpoint with the current state of both forces. After a crash, you can retry from the latest checkpoint. Only the two successful groups advance. Destroy the remaining **TGT** units and the debrief opens after the last radio call. Confirm the results to see the developer message and campaign progress (3/15). Progress lasts for the current Forts session.
 
+## Mission results
+
+In Missions 01 and 02, the results screen replays your flight path in light blue and your missile and cannon fire in orange. Red dots mark hits. In all three missions, press **X** to hide or show the results panel while the replay continues.
+
 ## Sandbox debug commands
 
 **Single-player Sandbox only.** Open the console from the AC6 menu or in flight with **Ctrl + Shift + Alt + Insert**. Press Enter to run one command at a time. Esc or `exit` closes the console. Flight pauses while you type. The console is disabled in skirmishes, multiplayer, the editor and replays.

@@ -291,6 +291,7 @@ function E.reset()
     if E.phase or E.battle then stage(nil) end
     E.order,E.blast,E.cleared=nil,nil,nil
     E.mission,E.narration=nil,nil
+    E.replay,E.attackIndex=nil,nil
     E.battle,E.scoreStarted,E.skip,E.f,E.stats,E.rows=nil,nil,nil,nil,nil,nil
 end
 function E.gradeFor(ticks)
@@ -347,28 +348,74 @@ end
 -- grid. The overlay can be hidden with X without losing the replay clock.
 local flightNames={"garuda1","garuda2","windhover","avalanche","mir","ah64","mir","mir","f4e"}
 local trackInk={Colour(183,216,255,160),Colour(43,128,248,156),Colour(255,76,63,155)}
+-- Keep long missile segments inside the same 16:9 canvas as the grid.
+local tracer=Colour(255,196,97,206)
+local function traceLine(x,y,u,v,k,ink)
+    local dx,dy=u-x,v-y
+    local a,b=0,1
+    if dx>0 then a,b=max(a,-x/dx),min(b,(1920-x)/dx)
+    elseif dx<0 then a,b=max(a,(1920-x)/dx),min(b,-x/dx)
+    elseif x<0 or x>1920 then return end
+    if dy>0 then a,b=max(a,-y/dy),min(b,(1080-y)/dy)
+    elseif dy<0 then a,b=max(a,(1080-y)/dy),min(b,-y/dy)
+    elseif y<0 or y>1080 then return end
+    if b<=a then return end
+    local kind,l,top,w,h=D.lineBounds((x+a*dx)*k,(y+a*dy)*k,(x+b*dx)*k,(y+b*dy)*k,max(1,2*k))
+    D.sprite(kind,(D.w-1920*k)/2+l,(D.h-1080*k)/2+top,w,h,-70,ink)
+end
+
+local function attacks(shots,now,project,k)
+    local first=E.attackIndex or 1
+    local since=now-18*120
+    while first<=#shots and shots[first][#shots[first]-3]<since do first=first+1 end
+    E.attackIndex=first
+    for j=first,#shots do
+        local row=shots[j]
+        if row[1]>now then break end
+        if row[#row-3]>=since then
+            local x,y=project(row[2],row[3],row[4])
+            for n=5,#row,4 do
+                local u=min(1,(now-row[n-4])/max(1,row[n]-row[n-4]))
+                local sx,sy=project(row[n-3]+(row[n+1]-row[n-3])*u,
+                    row[n-2]+(row[n+2]-row[n-2])*u,row[n-1]+(row[n+3]-row[n-1])*u)
+                traceLine(x,y,sx,sy,k,tracer)
+                x,y=sx,sy
+                if u<1 then break end
+            end
+            if row.hit and row[#row-3]<=now and x>3 and x<1917 and y>3 and y<1077 then
+                box(nil,x-3,y-3,6,6,trackInk[3])
+            end
+        end
+    end
+end
+
 local function replay(f,t)
-    local frames=f.track
+    local frames=f.track or E.replay and E.replay.frames
     if not frames or #frames<2 then return end
     local now=frames[1][1]+(f.endTick-frames[1][1])*min(1,t/E.narration.finish)
     local i=E.sample or 1
+    if now<frames[i][1] then i,E.attackIndex=1,nil end
     while i<#frames-1 and frames[i+1][1]<=now do i=i+1 end
     E.sample=i
     local a,b=frames[i],frames[i+1]
     local u=min(1,(now-a[1])/max(1,b[1]-a[1]))
+    if b.cut and u<1 then u=0 end
+    local oy=E.replay and max(0,a[3]+(b[3]-a[3])*u-3200) or 0
     local ox,oz=a[2]+(b[2]-a[2])*u,a[4]+(b[4]-a[4])*u
     local k=min(D.w/1920,D.h/1080)
     local function project(x,y,z)
         local dx,dz=x-ox,z-oz
         local depth=dz+.28*dx
         local s=11000/max(5000,11000+depth)
-        return 960+(dx-.31*dz)*.137*s,632-(depth*.066+y*.111)*s
+        return 960+(dx-.31*dz)*.137*s,632-(depth*.066+(y-oy)*.111)*s
     end
-    for lead,label in ipairs(flightNames) do
+    if E.replay then attacks(E.replay.shots,now,project,k) end
+    for lead=1,(f.sipli and #flightNames or 1) do
+        local label=flightNames[lead]
         local col=3*lead-1
         local ink=trackInk[lead==1 and 1 or lead<=4 and 2 or 3]
         local px,py
-        for j=max(1,i-6),i+1 do
+        for j=max(1,i-(f.sipli and 6 or 18)),i+1 do
             local r=frames[j]
             if r[col] then
                 local x,y,z=r[col],r[col+1],r[col+2]
@@ -378,7 +425,10 @@ local function replay(f,t)
                     z=a[col+2]+(z-a[col+2])*u
                 end
                 local sx,sy=project(x,y,z)
-                if px and sx>0 and sx<1920 and sy>0 and sy<1080 then
+                if r.cut and (j<=i or u==1) then px=nil end
+                if px and E.replay then
+                    traceLine(px,py,sx,sy,k,ink)
+                elseif px and sx>0 and sx<1920 and sy>0 and sy<1080 then
                     local kind,l,top,w,h=D.lineBounds(px*k,py*k,sx*k,sy*k,max(1,2*k))
                     D.sprite(kind,(D.w-1920*k)/2+l,(D.h-1080*k)/2+top,w,h,-70,ink)
                 end
@@ -386,7 +436,7 @@ local function replay(f,t)
                     box(nil,sx-2,sy-2,4,4,ink)
                     box("track_"..label,sx-80,sy-25,160,22,ink)
                 end
-                if sx>=0 and sx<=1920 and sy>=0 and sy<=1080 then px,py=sx,sy
+                if E.replay or (sx>=0 and sx<=1920 and sy>=0 and sy<=1080) then px,py=sx,sy
                 else px=nil end
             else px=nil end
         end
@@ -405,7 +455,7 @@ local function report(t)
     D.begin()
     shade()
     box("grid",0,0,1920,1080)
-    if f.sipli then replay(f,t) end
+    replay(f,t)
     if not E.hidden then
         box(S.locale.."panel",0,0,1920,1080)
         box(S.locale..(AC6Menu.free and "free" or "campaign"),322,52,700,36)
@@ -460,7 +510,8 @@ end
 local function victory(p,world)
     local f=world.finale
     E.grade=E.gradeFor(f.endTick)
-    E.ranks,E.sample=nil,nil
+    E.ranks,E.sample,E.attackIndex=nil,nil,nil
+    E.replay=not f.sipli and p.weapons.replay or nil
     if f.sipli then
         -- Scale the campaign time bands to the two-front battle. Each
         -- operation is timed independently, from first entry to last TGT.

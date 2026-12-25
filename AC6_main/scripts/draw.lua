@@ -6,6 +6,7 @@ local root,probe = "ac6_flight","ac6_corner"
 local base = path.."/media/"
 local states,registry={}
 local groundNames,groundPass,radarPass={},false,false
+local inland=false
 -- A registered Normal frame avoids the engine's large AC6_All state scan.
 function D.radarPass(active) radarPass=active end
 local images = {"solid","corner0","corner1","corner2","corner3","sun","jet","flame"}
@@ -134,7 +135,7 @@ function D.begin()
     paintFrame=paintFrame+1
     count,padding,building,groundPass,radarPass=0,0,nil,false,false
     D.groundTime,D.submitTime,D.binds=0,0,0
-    airspaceUsed=false
+    airspaceUsed,inland=false,false
 end
 function D.count() return count end
 -- Performance tiers count the same visible scene as the compact list.
@@ -160,7 +161,7 @@ end
 -- Allocate the usual M02 high water mark in small batches while staging.
 -- A skipped paint may finish the pool if the briefing was skipped too.
 function D.prepareVitoze(staging)
-    local limit=AC6Settings.instruments==2 and 2560 or 2080
+    local limit=AC6Settings.instruments==2 and 2752 or 2160
     if #slots>=limit then return end
     local deadline=GetRealTime()+(staging and .002 or .001)
     local n=min(limit,#slots+(staging and 12 or 2))
@@ -184,7 +185,7 @@ function D.airspace(reuse)
     -- turning back does not allocate hundreds of controls mid-flight or
     -- move the aircraft and instruments every time the valley leaves view.
     local mountainFlight=land.frame==paintFrame
-    if mountainFlight then start=max(1344,start,retainedStart) end
+    if mountainFlight then start=max(1536,start,retainedStart) end
     -- A roll can cross several allocation thresholds twice a second.
     -- Grow immediately, shrink only after sustained spare capacity.
     if retainedStart>start and gapEnd>0 then
@@ -249,7 +250,7 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
         -- them avoids thousands of transient userdata objects during a roll.
         local size,pos=Vec3(width,height),Vec3(x,y,-44)
         local state=states[kind]
-        local name=(groundPass or radarPass) and groundNames[state or images[kind]]
+        local name=(inland or groundPass or radarPass) and groundNames[state or images[kind]]
         local file=name or (state and AC6FlightSpriteName or images[kind])
         AddSpriteControl(root,id,file,ANCHOR_TOP_LEFT,size,pos,false)
         if state and not name then SetSpriteState(root,id,state) end
@@ -270,7 +271,7 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
         end
         if o.kind~=kind or (wasHidden and not o.single and states[kind]) then
             local state=states[kind]
-            local name=(groundPass or radarPass) and groundNames[state or images[kind]]
+            local name=(inland or groundPass or radarPass) and groundNames[state or images[kind]]
             if name or o.single or not state or not states[o.kind] then
                 if name then D.binds=D.binds+1 end
                 SetControlSpriteByParent(root,o.id,name or (state and AC6FlightSpriteName or images[kind]))
@@ -350,6 +351,60 @@ function D.endTraffic()
     groundPass=false
 end
 
+-- Leave an existing slot idle when the next masks already occupy the
+-- following slots. A clipped triangle then moves at most a short run of
+-- siblings. Only disjoint rectangles or identically tinted masks commute.
+local function submit(first,last)
+    -- Short airport passes are mostly thin rails, strips and buildings.
+    -- Prefer a wider search to leaving many gaps around those details.
+    local n=last-first
+    local reach,depth,slack=28,9,.9
+    if land.stations==AC6Sipli then
+        -- Rolling across the river exposes many different wedge slopes.
+        -- Reuse more of the existing reserve before rebinding them.
+        if land.turning then reach,depth,slack=24,19,1.65 end
+    elseif n<520 then reach,depth=46,2 end
+    local limit=min(n>=820 and 1472 or 1280,last+floor(n*slack))
+    local room=max(0,limit-last)
+    local i=first
+    while i<=last do
+        local q=batch[i]
+        local slot=slots[count+1]
+        local skip=false
+        if slot and slot.kind~=q.kind and not q.hidden then
+            local kind=slot.kind
+            local matched=false
+            for j=i+1,min(last,i+reach) do
+                local b=batch[j]
+                if b.kind==kind and not b.hidden and canAdvance(b,i,j-1) then
+                    for k=j,i+1,-1 do batch[k]=batch[k-1] end
+                    batch[i],q=b,b
+                    matched=true
+                    break
+                end
+            end
+            if not matched and room>0 then
+                local look=min(depth,room)
+                for j=count+2,count+1+look do
+                    local next=slots[j]
+                    if not next then break end
+                    if next.kind==q.kind then
+                        skip=true
+                        break
+                    end
+                end
+            end
+        end
+        if skip then
+            if slot.hidden then count=count+1 else sprite(1,0,0,1,1,-45,white,true) end
+            padding=padding+1
+            room=room-1
+        else
+            sprite(q.kind,q.x,q.y,q.w,q.h,-45,q.col,q.hidden)
+            i=i+1
+        end
+    end
+end
 function D.beginGround()
     D.groundTime=GetRealTime()
     building=count
@@ -357,12 +412,16 @@ end
 function D.endGround()
     local first,last=building+1,count
     count,building=building,nil
-    arrange(first,last,land.y and land.y>2400)
+    if not land.flexible then arrange(first,last,land.y and land.y>2400) end
     local ready=GetRealTime()
     D.groundTime=ready-D.groundTime
-    for i=first,last do
-        local q=batch[i]
-        sprite(q.kind,q.x,q.y,q.w,q.h,-45,q.col,q.hidden)
+    if land.flexible then
+        submit(first,last)
+    else
+        for i=first,last do
+            local q=batch[i]
+            sprite(q.kind,q.x,q.y,q.w,q.h,-45,q.col,q.hidden)
+        end
     end
     D.submitTime=GetRealTime()-ready
 end
@@ -371,19 +430,23 @@ end
 -- consume a little slack *before* shifting the next batch. Only fill a hole
 -- when it opens. Bound both the gap and the lifetime of unused headroom.
 function D.landBand(key,fine)
+    if building and land.flexible then return end
     local band=bands[key]
     if not band then
         band={stop=0,age=0}
         bands[key]=band
     end
+    if key=="traffic" and (count>band.stop or band.stop-count>168) then
+        band.stop=math.min(1472,64*floor((count+103)/64))
+    end
     local gap=band.stop-count
-    if gap>(fine and 4 or 11) then band.age=band.age+1 else band.age=0 end
+    if key~="traffic" and gap>(fine and 4 or 11) then band.age=band.age+1 else band.age=0 end
     if gap<0 then
         -- Small growth borrows space from the next batch. Allocating fresh
         -- slack at every overflow would shift the entire rest of the scene.
         local extra=gap< -12 and (fine and 2 or 5) or 0
         band.stop,band.age=count+extra,0
-    elseif gap>(fine and 9 or 32) or band.age>=45 then
+    elseif key~="traffic" and (gap>(fine and 9 or 32) or band.age>=45) then
         band.stop,band.age=count+(fine and 2 or 5),0
     end
     padding=padding+(band.stop-count)
@@ -394,9 +457,16 @@ function D.landBand(key,fine)
     end
 end
 
+-- Keep changing pitch ticks and contact counts from rebinding the fixed
+-- instruments. These gaps contain no visible controls.
+function D.hudBand(key)
+    if inland and airspaceUsed then D.landBand(key) end
+end
+
 -- Only the leading, static scenery pass may be replayed. Camera fields are
 -- copied because C.view mutates the same table even while looking around.
 function D.landCached(cam,low,shadowZ,stations)
+    inland=true
     local a=land
     local reuse=count==0 and a.frame==paintFrame-1 and a.last<=used
         and a.w==w and a.h==h and a.low==low and a.shadow==shadowZ and a.stations==stations
@@ -409,11 +479,17 @@ function D.landCached(cam,low,shadowZ,stations)
         count,padding,a.frame=a.last,a.padding,paintFrame
         return true
     end
+    local turning=not a.rx or abs(a.rx-cam.rx)+abs(a.ry-cam.ry)+abs(a.rz-cam.rz)>.003
+        or abs(a.fy-cam.fy)>.003
     a.w,a.h,a.low,a.shadow,a.stations=w,h,low,shadowZ,stations
     a.x,a.y,a.z=cam.x,cam.y,cam.z
     a.fx,a.fy,a.fz=cam.fx,cam.fy,cam.fz
     a.rx,a.ry,a.rz=cam.rx,cam.ry,cam.rz
     a.ux,a.uy,a.uz=cam.ux,cam.uy,cam.uz
+    -- A fixed runway has persistent field and building boundaries.
+    -- In open flight clipping changes too quickly for those fixed bands.
+    a.turning=turning
+    a.flexible=stations==AC6Sipli or (turning and not shadowZ and cam.y>160)
     a.first=count
     groundPass=true
     return false

@@ -203,7 +203,7 @@ def setup(folder, plain=False):
                 end
             end)
             assert(buildings==17*36 and arcs==100 and overview==1 and charts>0)
-            assert(sipli==130 and groups==519+charts+buildings+arcs+overview+sipli,groups)
+            assert(sipli==130 and groups==1234+charts+buildings+arcs+overview+sipli,groups)
         """)
     engine.execute(track)
     return engine.globals()
