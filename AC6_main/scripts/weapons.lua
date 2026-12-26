@@ -79,10 +79,11 @@ local rollViews={[0]=drone}
 for i=1,35 do rollViews[i]=tex("drone"..i) end
 -- Each station group owns a profile. Replace it on edit so rounds already
 -- in flight, other pilots, AI and checkpoint copies retain their own data.
-local function rack(mode)
+local function rack(mode,slot)
     local standard=mode==1
     local count=standard and 2 or 4
-    local ammo=standard and 99 or 40
+    local sp=not standard and AC6HangarCatalog[1].weapons[slot or 1]
+    local ammo=standard and 99 or sp.ammo
     local delay=W.reloadTicks[mode]
     local distance=W.rangeFeet[mode]
     local profile={
@@ -93,7 +94,17 @@ local function rack(mode)
         lateral=standard and 420 or 360,lead=W.lifeTicks[mode]/120,drop=standard and 0 or 7.2,
         speed=W.playerTop,boost=640,multiplier=1.35,salvo=standard and 1 or 4,interval=12,unlimited=0,
     }
-    local r={ammo=ammo,capacity=ammo,delay=delay,baseDelay=delay,next=1,profile=profile}
+    local code=standard and "MSSL" or sp.code
+    if code=="UGB" then
+        delay=360
+        profile.damage,profile.radius,profile.lifetime=6,247.5,120*120
+        profile.drop,profile.salvo,profile.interval=3,1,0
+    elseif code=="RCL" then
+        count,delay=1,600
+        profile.damage,profile.radius,profile.lifetime=4,127.5,120*8
+        profile.speed,profile.salvo,profile.interval=1200,12,24
+    end
+    local r={code=code,ammo=ammo,capacity=ammo,delay=delay,baseDelay=delay,next=1,profile=profile}
     for i=1,count do r[i]=0 end
     return r
 end
@@ -114,12 +125,17 @@ local function syncMounts(s)
         local left=r.ammo
         for j=0,#r-1 do
             local i=(r.next+j-1)%#r+1
-            local slot=(mode-1)*2+i
+            local slot=r.code=="UGB" and AC6Strike.bombMount[i] or (mode-1)*2+i
             if left==0 then r[i]=-1 end
             if r[i]>=0 then left=left-1 end
             s.loaded[slot]=r[i]==0
             if s.loaded[slot] then mask=mask+2^(slot-1) end
         end
+    end
+    if s.racks[2].code=="RCL" then
+        -- Both pods stay installed even during reload. One HUD gauge per salvo.
+        for i=3,6 do s.loaded[i]=i>=5 end
+        mask=mask%4+48
     end
     s.mountMask=mask
 end
@@ -147,12 +163,28 @@ function W.configureDifficulty(p,level)
     for _,r in ipairs(s.racks) do scaleRack(r,rule) end
     syncMounts(s)
 end
-function W.stockRack(mode,level)
-    return scaleRack(rack(mode),difficulty[level or 2])
+function W.stockRack(mode,level,slot)
+    return scaleRack(rack(mode,slot),difficulty[level or 2])
+end
+-- A cockpit weapon mode (MSSL/SP) is independent of the hangar slot.
+-- Keep spent stores when revisiting a suspended sortie with another loadout.
+function W.equip(s,slot)
+    if s.network or not slot or slot==s.slot then return end
+    local sp=AC6HangarCatalog[1].weapons[slot]
+    if not sp or (sp.code~="XMA4" and sp.code~="UGB" and sp.code~="RCL") then return end
+    s.reserve=s.reserve or {}
+    s.reserve[s.slot]=s.racks[2]
+    s.racks[2]=s.reserve[slot] or W.stockRack(2,s.level,slot)
+    s.reserve[slot]=nil
+    s.slot,s.scan,s.salvo,s.queue=slot,0,{},{}
+    s.burst,s.solution=nil,nil
+    for _,o in ipairs(s.targets) do o.since,o.locked,o.secondary=nil,false,false end
+    syncMounts(s)
 end
 local function setup(p,previous,room,shared)
     p.damage,p.incoming=0,nil
-    local s={mode=previous and previous.mode or 1,racks={rack(1),rack(2)},
+    local slot=previous and previous.slot or 1
+    local s={mode=previous and previous.mode or 1,slot=slot,racks={rack(1),rack(2,slot)},
         loaded={},switchTicks=0,targets={},salvo={},candidates={},shots={},enemyMissiles={},spares={},effects={},gun=0,gunAmmo=W.gunCapacity,notice=0,
         radar=previous and previous.radar or 1,charge=previous and previous.charge or 0,
         feed=previous and previous.feed or {},friends={},airMissiles={},wing="standby",operation=0,
@@ -266,8 +298,14 @@ local function nextTarget(s,selected)
     pick.seen=true
     return pick
 end
+local function compatible(o,mode,s)
+    if mode~=2 then return true end
+    local code=s and s.racks and s.racks[2].code
+    if code=="UGB" then return o.kind~="air" end
+    return code=="RCL" or o.kind=="air"
+end
 function W.eligible(o,mode,s)
-    return (mode~=2 or o.kind=="air") and (not s or AC6Orders.inScope(s,o))
+    return compatible(o,mode,s) and (not s or AC6Orders.inScope(s,o))
 end
 function W.filterOperation(s)
     -- The pause map updates before the next simulation tick. Release
@@ -296,6 +334,7 @@ local function acquire(s,p,scene,mode)
     for i=#list,1,-1 do list[i]=nil end
     local r=s.racks[mode]
     local ammo,g=r.ammo,r.profile
+    local unguided=r.code=="UGB" or r.code=="RCL"
     local range2=g.lock2 or rangeSquared[mode]
     local visible2=max(s.raid and AC6Brillante.wide^2 or 32000^2,range2)
     local selected=s.selected
@@ -319,7 +358,7 @@ local function acquire(s,p,scene,mode)
         end
         o.locked,o.secondary=false,false
         o.inRange=o.visible and d2<=range2 and AC6Orders.inScope(s,o)
-        o.ahead=ammo>0 and o.inRange and W.inCone(names[mode],forward,d2,o.kind=="air",g.cone)
+        o.ahead=not unguided and ammo>0 and o.inRange and W.inCone(names[mode],forward,d2,o.kind=="air",g.cone)
         -- Cosine ranks the nose angle without mixing range or camera pose
         -- into the result. Keep at most four candidates, ties in mission order.
         if mode==2 and o.ahead then
@@ -437,7 +476,7 @@ end
 local function fire(s,p,kind,slot,target)
     local a=table.remove(s.spares) or {}
     local g=kind~=0 and s.racks[kind].profile or nil
-    a.profile=g
+    a.profile,a.store=g,nil
     -- Sample at each rail release, including staggered XMA4 salvos.
     -- Recycled rounds, the shared rack profile and AI never share bonuses.
     a.esm=g and s.esm or 0
@@ -468,12 +507,16 @@ local function fire(s,p,kind,slot,target)
     AC6Finale.shotStart(s,a)
     s.shots[#s.shots+1]=a
 end
-local function release(p,s,mode,slot,target)
+local function release(p,s,mode,slot,target,scene)
     local r=s.racks[mode]
-    fire(s,p,mode,(mode-1)*2+slot,target)
+    if r.code=="UGB" or r.code=="RCL" then
+        AC6Strike.release(p,s,scene,r,slot)
+    else
+        fire(s,p,mode,(mode-1)*2+slot,target)
+    end
     s.lastLaunch,s.lastRack=s.tick,mode
     if s.network then s.launches[(mode-1)*2+slot]=s.tick
-    else AC6Music.launch(mode,slot) end
+    elseif r.code~="RCL" then AC6Music.launch(mode,slot,r.code) end
     r.ammo,r.next=r.ammo-(r.profile.unlimited==1 and 0 or 1),slot%#r+1
     -- If the other stations have already claimed all stock, leave this one empty.
     r[slot]=(r.ammo>=#r or r.profile.unlimited==1) and r.delay or -1
@@ -482,7 +525,7 @@ local function release(p,s,mode,slot,target)
 end
 local function launch(p,s,scene,mode)
     local r=s.racks[mode]
-    if r.ammo==0 or (mode==2 and #s.queue>0) then return end
+    if r.ammo==0 or (mode==2 and (#s.queue>0 or s.burst)) then return end
     acquire(s,p,scene,mode)
     local limit=mode==1 and 1 or min(r.ammo,max(1,#s.salvo))
     local start,n=r.next,0
@@ -491,7 +534,7 @@ local function launch(p,s,scene,mode)
         if r[slot]==0 then
             n=n+1
             if n==1 or r.profile.interval==0 then
-                release(p,s,mode,slot,s.salvo[n])
+                release(p,s,mode,slot,s.salvo[n],scene)
             else
                 -- Commit target and station now, take pose and consume ammo at separation.
                 s.queue[n-1]={due=s.tick+r.profile.interval*(n-1),slot=slot,target=s.salvo[n]}
@@ -584,10 +627,10 @@ local function guide(a)
 end
 -- Shared by player impacts and friendly hit events. An already eliminated
 -- target (including one from an earlier sortie) can never pay out again.
-function W.damage(p,victim,amount,source,shared,kind)
+function W.damage(p,victim,amount,source,shared,kind,unguided)
     local s=p.weapons
     if not victim or s.targets[victim.id]~=victim or victim.health<=0 or amount<=0 then return false end
-    if (s.raid or s.sipli) and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
+    if not unguided and (s.raid or s.sipli) and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
     local ally=source=="ally"
     -- In Sipli, credit one COMBO when two player weapon classes hit the
     -- same victim. Friendly fire and debug removals never add a class.
@@ -632,6 +675,7 @@ function W.damage(p,victim,amount,source,shared,kind)
 end
 local function updateShot(a,s,p,scene,room)
     a.age=a.age+1
+    if a.store then return AC6Strike.advance(a,s,p,scene) end
     if a.kind~=0 then guide(a) end
     local step=a.speed/120
     local fx,fy,fz=a.fx,a.fy,a.fz
@@ -711,7 +755,8 @@ end
 function W.advanceMission(s,scene,p,room)
     if s.solo then
         if s.sipli then AC6CombatAI.sipli(s,scene,p)
-        elseif s.raid then AC6CombatAI.valley(s,scene,p) end
+        elseif s.raid then AC6CombatAI.valley(s,scene,p)
+        elseif s.wingman then AC6CombatAI.practice(s,scene,p) end
         if s.stations then s.esm=AC6Brillante.level(s,p.x,p.z) end
         return
     end
@@ -764,6 +809,7 @@ function W.step(p,keys,scene,room)
     trackContacts(s,p)
     local ceaseFire=s.finale and s.finale.phase=="egress"
     if s.replay and not ceaseFire and s.tick>=s.replay.next then AC6Finale.positionSample(p) end
+    if s.burst then AC6Strike.ripple(p,s,ceaseFire) end
     local q=s.queue[1]
     if q and q.due<=s.tick then
         table.remove(s.queue,1)
@@ -789,6 +835,7 @@ function W.step(p,keys,scene,room)
         s.gun=gunInterval
         if not s.unlimited then s.gunAmmo=s.gunAmmo-1 end
     end
+    AC6Strike.sight(p,s,scene,ceaseFire)
     keys.tap,keys.launch=nil,nil
     ageEffects(s)
     for i=#s.shots,1,-1 do
@@ -1324,7 +1371,7 @@ end
 local function track(p,o,x,y,k,primaryBox,c,mode)
     local faded=D.behindPanel(c,x,y)
     local tint,red=contactTint(p.weapons,o,faded)
-    if not W.eligible(o,mode) then
+    if not compatible(o,mode,p.weapons) then
         mark(blocked,x,y,36*k,36*k,tint)
         return
     end
@@ -1494,17 +1541,20 @@ function W.hud(p,c)
         if current then current.hx,current.hy=nil,nil end
         for _,o in ipairs(s.salvo) do o.hx,o.hy=nil,nil end
     end
+    local art=AC6Strike.art[s.racks[2].code]
+    if art then AC6Strike.reticle(p,c,k,project,mark) end
     local red=c.alert and D.red
     if s.notice>0 and not (s.finale and s.finale.phase=="escape" and s.finale.left>35640) then
         mark(red and red[s.message] or s.message,D.cx,D.cy-73*k,(s.message==hit and 86 or 188)*k,40*k)
     end
     if s.switchTicks>0 then
-        mark(red and red[banner[s.mode]] or banner[s.mode],D.cx,D.h*.771,300*k,40*k)
+        local title=art and s.mode==2 and art.banner or banner[s.mode]
+        mark(red and red[title] or title,D.cx,D.h*.771,300*k,40*k)
     end
     D.hudBand("ammo")
     local x,y=D.w-590*k,D.h-255*k
     local lv=esmLevels[s.esm]
-    local plate=(lv and esmPanel or panel)[s.mode]
+    local plate=(art and (lv and art.esm or art.panel) or (lv and esmPanel or panel))[s.mode]
     mark(red and red[plate] or plate,x+235*k,y+92*k,470*k,184*k)
     if lv then mark(lv,x+409*k,y+15*k,102*k,34*k) end
     local dmg=p.damage or 0
@@ -1525,6 +1575,10 @@ function W.hud(p,c)
     end
     if s.gun>gunInterval-9 then mark(1,x+414*k,y+68*k,70*k,2*k,red and D.warningInk or amber) end
     local r=s.racks[s.mode]
+    if art and s.mode==2 then
+        AC6Strike.indicator(r,art,x,y,k,red,mint,mark)
+        return
+    end
     for j=0,#r-1 do
         local i=(r.next+j-1)%#r+1
         local u=x+(112+((i%2==1 and -1 or 1)*(i<=2 and 81 or 54)))*k

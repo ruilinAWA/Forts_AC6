@@ -1,0 +1,121 @@
+spBet 81.89 84.64
+81.89 wind|我喜欢这样。这可是拿命去赌。|I love it. It's the bet of a lifetime!|Обожаю такое. Ставка всей жизни!
+
+spID 88.50 95.02
+88.50 awacs|战况激烈时，记得切换行动 ID。|Use the operation ID device when the battle gets too heavy.|В разгар боя пользуйтесь переключением операций.
+91.90 awacs|可以切换雷达显示，查看各项行动。|Your radar display can be toggled for each operation.|Радар можно переключать между операциями.
+
+spStubborn 94.36 96.56
+94.36 enemy|那些 Emmerian 真不知道什么时候该认输。|Those Emmerians don't know when to give up.|Эти эммерийцы не знают, когда сдаваться.
+
+spQuoxESM 107.10 110.10
+107.10 quoxGround|进入 ESM 范围后，我们就能提供地面支援。|We can provide ground assistance once you're in range for ESM.|В зоне ESM мы сможем оказать вам наземную поддержку.
+
+spResist 154.54 157.39
+154.54 ground|没想到 Emmerian 还有力气抵抗！|The Emmerians still have the strength to resist!|У эммерийцев ещё есть силы сопротивляться!
+
+spQuoxCharge 157.11 161.89
+157.11 quox|他们挡不住我们！/是时候给那些家伙点颜色看看了！|They can't handle us!/Time to flame-broil those bastards!|Им нас не остановить!/Пора поджарить этих мерзавцев!
+
+spSerac 120.14 124.19
+120.14 serac|Serac 呼叫 Avalanche。/雷达探测到来袭敌机。|Serac to Avalanche./Incoming enemy fighters detected on radar.|Serac вызывает Avalanche./Радар обнаружил приближающиеся истребители.
+
+spNoAA 124.57 129.28
+124.57 av|Quox 营没有装备任何对空武器。|Quox Battalion isn't equipped with any anti-air defences.|У батальона Quox нет средств ПВО.
+128.22 av|这糟透了。|This is bad.|Дело плохо.
+
+spBravo 162.29 165.68
+162.29 av|我就喜欢听这个！|That's what I like to hear!|Вот это я люблю!
+
+spQuoxRedirect 187.67 190.88
+187.67 awacs|收到，Quox。/Garuda 队，转去支援其他部队。|Roger, Quox. Garuda Team, move on to a different unit.|Понял, Quox. Группа Garuda, помогите другому отряду.
+
+spGround 239.45 240.98
+239.45 awacs|摧毁地面目标。|Ground target destroyed.|Наземная цель уничтожена.
+
+spStop 255.13 258.55
+255.13 wind|在他们过桥之前消灭他们。|Finish them off before they cross the bridge.|Уничтожьте их до переправы.
+257.16 wind|最好马上就干掉他们！|Better take them all out at once!|Лучше покончить со всеми сразу!
+
+spWarlockHalf 266.85 270.85
+266.85 warlock|半数敌军已被歼灭。|About half the enemy forces are down.|Уничтожена примерно половина сил противника.
+268.60 warlock|我看他们已经构不成什么威胁了。|I don't think they'll be getting any further.|Дальше они вряд ли пройдут.
+
+spOutgunned 271.24 275.82
+271.24 ground|他们的火力远超我们。/这使我们的国家蒙羞！|Their firepower far exceeds ours./This is a disgrace to our country!|Они превосходят нас в огневой мощи./Какой позор для нашей страны!
+
+spWarlockPush 279.18 282.68
+279.18 warlock|所有坦克，是时候收尾了。干掉他们！|All tanks, it's time to wrap this up. Take them all out!|Всем танкам, пора заканчивать. Уничтожить всех!
+
+spEngine 283.39 285.23
+283.39 forces|见鬼，我的发动机被击中了。|Damn, my engine's been hit!|Чёрт, мне подбили двигатель!
+
+spArmour 287.23 288.85
+287.23 awacs|击毁装甲车。|Armored vehicle destroyed.|Бронемашина уничтожена.
+
+spTankFinish 307.33 310.55
+307.33 tanks|干掉剩下的敌军。/他们死定了！|Mop up the remaining enemy. They're as good as dead!|Добейте оставшихся врагов. Им конец!
+
+spQuoxReady 319.14 324.90
+319.14 quox|这里是 Quox 营。我们已经进入攻击位置。|This is Quox Battalion. We're now in position to attack.|Говорит батальон Quox. Мы на позиции для атаки.
+322.30 quox|是时候开始行动了！|It's time to rock and roll, baby!|Пора начинать!
+
+spWarlockAttack 325.18 329.68
+325.18 warlock|Quox 进入攻击位置。/Warlock 营，转为攻击态势！|Quox is in attack position./Warlock Battalion, change to offensive!|Quox на позиции для атаки./Батальон Warlock, перейти в наступление!
+
+spGuns 332.43 333.60
+332.43 awacs|敌机在航炮射程内。|In gun range.|Враг в зоне огня пушки.
+
+spDown 334.99 336.12
+334.99 awacs|击落敌机。|Enemy downed.|Самолёт противника сбит.
+
+spWarlockWon 336.98 344.06
+336.98 warlock|敌军主力部队已被歼灭。|The main enemy battalion has been destroyed.|Основные силы противника уничтожены.
+339.72 warlock|感谢我们的飞行员。|Thanks for that sweet air cover, boys.|Лётчики, спасибо за прикрытие!
+341.88 warlock|漂亮的团队合作，不是吗？|Teamwork's a beautiful thing, isn't it?|Отличная командная работа, правда?
+
+spWarlockSplit 344.91 351.52
+344.91 warlock|这里是 Warlock。敌军主力已被歼灭。|This is Warlock. The main enemy forces are down.|Это Warlock. Основные силы врага уничтожены.
+348.04 warlock|我们将分成两队，打扫战场。|We're splitting into two groups to clean up what's left.|Разделимся на две группы для зачистки.
+
+spAllyFox 380.43 381.52
+380.43 forces|Fox 2！|Fox 2!|Fox 2!
+
+spSupply 395.48 399.00
+395.48 awacs|如果需要补给，穿过安全线返回基地就行了。|Cross the safety line and head back to base for supplies.|Если нужны боеприпасы, пересеките рубеж/и возвращайтесь на базу.
+
+spCease 408.07 410.14
+408.07 ground|停止射击！撤退！|Stop firing! Retreat!|Прекратить огонь! Отступаем!
+
+spHurryBack 428.10 430.43
+428.10 ground|快点！敌军死死咬在我们后面。|Hurry! The enemy's breathing down our backs!|Быстрее! Враг наступает нам на пятки!
+
+spFacility 431.08 432.99
+431.08 awacs|敌方设施被摧毁。|Enemy facility was destroyed.|Объект противника уничтожен.
+
+spLock 468.17 469.06
+468.17 awacs|锁定。|Lock on.|Захват.
+
+spReform 493.13 495.23
+493.13 ground|撤退并重组防线。|Fall back and reform the line.|Отступить и восстановить линию обороны.
+
+spESM 495.70 497.80
+495.70 awacs|Garuda 1，ESM 开启。|Garuda 1, ESM is active.|Garuda 1, ESM включена.
+
+spMiss 498.87 500.22
+498.87 forces|我没打中。|I missed.|Промахнулся.
+
+spWarlockAck 511.43 514.16
+511.43 warlock|这里是 Warlock 队，明白。|Warlock here. Roger that.|Это Warlock. Принято.
+
+spAvAck 515.97 518.23
+515.97 av|好的，前去支援攻击。|Wilco. Heading over to support the attack.|Понял. Иду поддержать атаку.
+
+spEvadeOne 520.55 521.94
+520.55 wind|规避，Garuda 1！|Evade, Garuda 1!|Уходи, Garuda 1!
+
+spSix 523.73 525.77
+523.73 awacs|注意后方敌机。|Keep an eye on your six o'clock.|Следи за противником на шести часах.
+
+spSeracAck 526.08 529.54
+526.08 serac|目标确认。切换到攻击支援任务。|Target confirmed. Shifting to attack support role.|Цель подтверждена. Перехожу к поддержке атаки.

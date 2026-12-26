@@ -30,6 +30,11 @@ local shade=Colour(124,143,156,255)
 local fin=Colour(78,96,111,255)
 local nozzle=Colour(55,61,69,255)
 local fire=Colour(255,182,82,249)
+local olive=Colour(119,129,87,255)
+local drab=Colour(72,79,53,255)
+local flame=Colour(255,134,62,245)
+local flameCore=Colour(255,233,154,246)
+local smoke=Colour(202,194,181,127)
 local puff=D.texture("hud_w_exhaust")
 local trails={}
 for i=0,47 do trails[i]=D.texture("hud_w_trail"..i) end
@@ -83,7 +88,8 @@ local function slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
     if not u then return end
     local dx,dy=u-x,v-y
     local length=sqrt(dx*dx+dy*dy)
-    local r=max(.65,s*.078)
+    local bomb=a.store=="UGB"
+    local r=max(.65,s*(bomb and .17 or .078))
     if r>=1 then
         -- The projected fins also rotate when the missile flies along
         -- the line of sight, where a screen-space roll is undefined.
@@ -109,10 +115,10 @@ local function slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
         local t=max(.6,k*.082)
         local x0,y0,x1,y1=round(x+nx*r),round(y+ny*r),round(x-nx*r),round(y-ny*r)
         local u0,v0,u1,v1=round(u+nx*t),round(v+ny*t),round(u-nx*t),round(v-ny*t)
-        D.tri(x0,y0,x1,y1,u1,v1,-61,shade)
-        D.tri(x0,y0,u1,v1,u0,v0,-61,metal)
+        D.tri(x0,y0,x1,y1,u1,v1,-61,bomb and drab or shade)
+        D.tri(x0,y0,u1,v1,u0,v0,-61,bomb and olive or metal)
         local h,g=project(p,c,bx+.47*fx,by+.47*fy,bz+.47*fz)
-        if h then D.tri(u0,v0,u1,v1,round(h),round(g),-61,white) end
+        if h then D.tri(u0,v0,u1,v1,round(h),round(g),-61,bomb and olive or white) end
     end
     if not a.lit or length<r then
         local rear=s>=k
@@ -128,7 +134,7 @@ local function body(p,c,a,x,y,s,k)
     if len<.001 then rx,ry,rz=a.rx,a.ry,a.rz
     else rx,ry,rz=rx/len,ry/len,rz/len end
     local ux,uy,uz=fy*rz-fz*ry,fz*rx-fx*rz,fx*ry-fy*rx
-    if max(k,s)<80 then
+    if max(k,s)<80 or a.store then
         slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
         return
     end
@@ -185,6 +191,33 @@ local function trail(p,c,a,x,y,k,budget)
     end
     return budget
 end
+-- Project the back of the plume only as far as the camera plane. Draw
+-- the hot core near the nozzle, a diffused flame and the cooling exhaust
+-- on the same projected axis. No trail history or per-shot mesh required.
+local function rocketTrail(p,c,a,x,y,budget)
+    local depth=(a.x-c.x)*c.fx+(a.y-c.y)*c.fy+(a.z-c.z)*c.fz
+    local cosine=a.fx*c.fx+a.fy*c.fy+a.fz*c.fz
+    local span=min(410,a.travel)
+    if cosine>0 then span=min(span,(depth-8)/cosine) end
+    if span<=2 then return budget end
+    local u,v=project(p,c,a.x-a.fx*span,a.y-a.fy*span,a.z-a.fz*span)
+    if not u then return budget end
+    local dx,dy=u-x,v-y
+    local length=sqrt(dx*dx+dy*dy)
+    if length<2 then return budget end
+    local id=trails[round(math.atan2(dy,dx)*48/math.pi)%48]
+    local tail=min(length,D.h*.46)
+    local hot=min(tail,260,tail*min(1,160/span))
+    dx,dy=dx/length,dy/length
+    if tail-hot>5 and budget>=3 then
+        local mid=(tail+hot)*.5
+        stamp(id,x+dx*mid,y+dy*mid,(tail-hot)*1.28,smoke)
+        budget=budget-1
+    end
+    stamp(id,x+dx*hot*.5,y+dy*hot*.5,hot*1.28,flame)
+    stamp(id,x+dx*hot*.23,y+dy*hot*.23,hot*.61,flameCore)
+    return budget-2
+end
 function R.draw(p,c,shots,rays,spark,budget)
     budget=budget or 52
     for i=#shots,1,-1 do
@@ -194,12 +227,17 @@ function R.draw(p,c,shots,rays,spark,budget)
             if x and x>-k*2 and x<D.w+k*2 and y>-k*2 and y<D.h+k*2 then
                 local u,v,s=project(p,c,a.x-a.fx*1.47,a.y-a.fy*1.47,a.z-a.fz*1.47)
                 if u then
-                    if a.lit and budget>0 then budget=trail(p,c,a,u,v,s,budget) end
+                    if a.lit and budget>0 then
+                        if a.store=="RCL" then
+                            budget=rocketTrail(p,c,a,u,v,budget)
+                        else budget=trail(p,c,a,u,v,s,budget) end
+                    end
                     if k>=11 then body(p,c,a,u,v,s,k)
                     elseif k>=1 then
                         local l,m=project(p,c,a.x+a.fx*1.5,a.y+a.fy*1.5,a.z+a.fz*1.5)
-                        if l then streak(rays,u,v,l,m,metal) end
-                        stamp(1,x,y,max(1,.17*k),metal)
+                        local bodyInk=a.store=="UGB" and olive or metal
+                        if l then streak(rays,u,v,l,m,bodyInk) end
+                        stamp(1,x,y,max(1,(a.store=="UGB" and .34 or .17)*k),bodyInk)
                     end
                     if a.lit then
                         stamp(spark,u,v,min(44,max(3,s*.91)),fire)

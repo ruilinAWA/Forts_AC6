@@ -3,7 +3,7 @@ from pathlib import Path
 
 exec(Path('tools/check.py').read_text().split("tex={}")[0])
 assert {f.stem for f in Path("media/weapons").glob("*.mp3")} == {
-    "mssl","xma4","gun","lock","tracked","inbound1","inbound2","inbound3"}
+    "mssl","xma4","ugb","rcl","gun","lock","tracked","inbound1","inbound2","inbound3"}
 lua.execute("""
 local humans,actions,teams,pending={true,false},{},{}
 function EnableKey(name,value) actions[name]=value end

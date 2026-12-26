@@ -7,6 +7,7 @@ dofile(path.."/scripts/draw.lua")
 dofile(path.."/scripts/sea.lua")
 dofile(path.."/scripts/f16.lua")
 dofile(path.."/scripts/layers.lua")
+dofile(path.."/scripts/store_layers.lua")
 dofile(path.."/scripts/orbit.lua")
 dofile(path.."/scripts/gear.lua")
 dofile(path.."/scripts/airframe.lua")
@@ -27,6 +28,7 @@ dofile(path.."/scripts/mission01.lua")
 dofile(path.."/scripts/camera.lua")
 dofile(path.."/scripts/audio.lua")
 dofile(path.."/scripts/missile.lua")
+dofile(path.."/scripts/strike.lua")
 dofile(path.."/scripts/weapons.lua")
 dofile(path.."/scripts/radar.lua")
 dofile(path.."/scripts/cockpit.lua")
@@ -404,7 +406,9 @@ local function update(callbackTime)
         if inland then camera.beforeStep(p) end
         local crashed=scene.step(p,keys,tick)
         if not crashed then weapons.step(p,keys,scene) end
-        if not crashed and p.damage<100 then AC6Finale.step(p.weapons,p) end
+        if not crashed and p.damage<100 and not AC6Radio.waitForTail(p.weapons) then
+            AC6Finale.step(p.weapons,p)
+        end
         if crashed and p.weapons.finale and p.weapons.finale.phase=="egress" and (p.weapons.finale.vitoze or p.weapons.finale.sipli) then
             -- A ground impact during the return call ends the fly-out,
             -- without converting the completed intercept into a failure.
@@ -526,7 +530,9 @@ local function update(callbackTime)
         ending.hud(p)
         if not paused then
             AC6Music.weaponState(p.weapons,cam.missileLevel,p.incoming)
-            AC6Radio.hud(p,cam)
+            -- Interpolated poses are temporary. Changing the paint rate
+            -- must never look like changing aircraft to the radio.
+            AC6Radio.hud(pilot,cam)
         end
     end
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
@@ -774,7 +780,9 @@ function OnKey(key,down)
     if not controls[name] then return true end
     local pressed=down and not keys[name]
     if pad[name] and not coop.active and (pressed or not down) then
-        if not p.weapons.solo or p.weapons.sipli then AC6Orders.input(p,keys,name,down) end
+        if not p.weapons.solo or p.weapons.sipli or (p.weapons.raid and (name=="up" or name=="down")) then
+            AC6Orders.input(p,keys,name,down)
+        end
     end
     if pressed then
         if not coop.active then weapons.press(p,keys,name) end

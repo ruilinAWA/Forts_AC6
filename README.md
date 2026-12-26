@@ -78,11 +78,15 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 | Hold Ctrl + Shift | High G. Accelerate in straight flight and trade speed for tighter turns. |
 | V · hold C and move the mouse | Change camera · look around |
 | X · R | Cycle visible targets · switch radar and map scales |
-| Tab · 1 / 2 | Toggle weapons · select MSSL / XMA4 |
-| Left mouse · right mouse or Space | Fire the cannon · launch the selected missile |
+| Tab · 1 / 2 | Toggle weapons · select MSSL / SP |
+| Left mouse · right mouse or Space | Fire the cannon · use the selected weapon |
 | Tap ↑ / ↓ | Order the wingman to attack / cover |
 | Hold ↑ / ↓ for 0.6 s | Spend one support segment on allied attack (20 s) / cover (30 s) |
 | ← / → | Cycle sectors or select ALL |
+
+In campaign missions 02 and 03 and every Free Mission, choose your aircraft and special weapon first, then do the same for SHAMROCK. Both pilots can use the same purchased equipment. Each has separate ammunition. In campaign mission 01, SHAMROCK flies an F-16C with XMA4.
+
+The F-16C carries one special weapon. XMA4 engages air targets. UGB bombs have a 247.5 m blast radius. RCL fires 12 rockets per salvo, each with a blast radius of 127.5 m. Aim unguided weapons with the central dot in the sight. SHAMROCK can use both against ground targets on attack orders.
 
 Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,700 ft, up to 24,000 ft.
 
@@ -90,7 +94,7 @@ Player missiles reach 1,500 m/s. MSSL lasts 10 seconds, XMA4 lasts 15 seconds an
 
 Each new sortie starts with **MSSL** selected. Radio calls include animated portraits and subtitles. The radar smoothly zooms from level 3 to level 2 as soon as a threat approaches. It zooms back out after two seconds clear. A steady tone warns of an enemy lock. Incoming missiles trigger three pulse rates that get faster as the nearest missile closes. The HUD turns red at any altitude over a Nimbus warning circle.
 
-On radar, blue marks allies, green marks regular enemies and red marks objectives. Missile rectangles are white for your shots, blue for squadmates and green for hostile launches. Cannon rounds are omitted.
+On radar, blue marks allies, green marks regular enemies and red marks objectives. Radar rectangles show your missiles, bombs and individual rockets in white, allied rounds in blue and enemy missiles in green. Cannon fire is omitted.
 
 ## Development and rights
 

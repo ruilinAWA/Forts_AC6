@@ -188,9 +188,14 @@ def setup(folder, plain=False):
                 assert(not db[sprite.Name],sprite.Name)
                 db[sprite.Name]=sprite.States
             end
-            local groups,charts,buildings,arcs,overview,sipli=0,0,0,0,0,0
+            local groups,charts,buildings,arcs,overview,sipli,stores=0,0,0,0,0,0,0
             AC6FlightSprites(function(key,file,name)
                 if file:find("^bay/sipli/") then assert(name and not key) sipli=sipli+1 end
+                if file:find("^f16/ugb") or file:find("^f16/rcl") or
+                   file:find("^hud_w_.*ugb_") or file:find("^hud_w_.*rcl_") or file:find("^hud_w_.*ccip$") then
+                    assert(name and key,file)
+                    stores=stores+1
+                end
                 if file=="bay/vitoze/overview" then assert(name and not key) overview=overview+1 end
                 if file:find("^hud_r_") then assert(name,file) charts=charts+1 end
                 if file:find("^bay/vitoze/b") then assert(name,file) buildings=buildings+1 end
@@ -203,7 +208,7 @@ def setup(folder, plain=False):
                 end
             end)
             assert(buildings==17*36 and arcs==100 and overview==1 and charts>0)
-            assert(sipli==130 and groups==1234+charts+buildings+arcs+overview+sipli,groups)
+            assert(sipli==130 and stores==36 and groups==1234+charts+buildings+arcs+overview+sipli+stores,groups)
         """)
     engine.execute(track)
     return engine.globals()

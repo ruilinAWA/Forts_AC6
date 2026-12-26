@@ -9,8 +9,15 @@ lua.execute("""
 local M,C=AC6Menu,AC6Crash
 local current,id,impactAt=nil,0,nil
 local ui,events=nil,{}
+local prompt,question,prompts=nil,nil,0
 function StartStream(file,gain)
     local name=file:match("/media/menu/(%a+)%.mp3$")
+    if name and name:match("^wing") then
+        assert(not prompt and gain>0 and gain<=1)
+        prompts=prompts+1
+        prompt,question=20000+prompts,name
+        return prompt
+    end
     if name then
         events[#events+1]={name=name,gain=gain,overlap=ui~=nil}
         ui=10000+#events
@@ -26,7 +33,8 @@ function StartStream(file,gain)
     current=file id=id+1 return id
 end
 function StopStream(n)
-    if n==ui then ui=nil OnStreamComplete(n,false)
+    if n==prompt then prompt,question=nil,nil OnStreamComplete(n,false)
+    elseif n==ui then ui=nil OnStreamComplete(n,false)
     elseif n==9001 then impactAt=nil OnStreamComplete(n,false)
     elseif n==id then current=nil OnStreamComplete(n,false) end
 end
@@ -130,15 +138,21 @@ tap('down','down','down') assert(M.row==5)
 tap('up') assert(M.row==3)
 tap('up','up','enter','enter','enter')
 assert(M.page=='wingplane' and AC6Hangar.wing and active('menu/hangar_ui/zh/wing'))
+assert(question=="wingplane" and prompts==1)
 -- Future campaign inventory can provide an alternative to the starter pair.
 assert(AC6Hangar.unlockAircraft('F/A-18F'))
 AC6Hangar.inventory[5]={}
 tap('down') assert(M.row==5)
 tap('s') assert(M.row==1)
-tap('w','enter','enter')
+assert(question=="wingplane" and prompts==1)
+tap('w','enter')
+assert(question=="wingweapon" and prompts==2)
+tap('enter')
+assert(question=="wingready" and prompts==3)
 assert(M.standby and M.wingPlane==5 and active('menu/hangar_ui/shortSAAM'))
 local hangarTrack=id
 tap('enter') run(82)
+assert(not prompt)
 assert(events[#events].name=="garuda" and ui and current:find('music/31.mp3') and id==hangarTrack)
 assert(M.page=="departure" and not pilot and active("menu/hangar_f16/formation"))
 assert(active("menu/hangar_ui/zh/standby") and not active("menu/hangar_ui/zh/deploy_buttons"))

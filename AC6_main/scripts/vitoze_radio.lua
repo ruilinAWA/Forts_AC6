@@ -63,7 +63,6 @@ function R.step(q,p,t,play)
         q.wave,q.remaining,q.gear=s.wave,s.remaining,gear
         q.check,q.combat,q.advice=t,t,t+12
         q.launch,q.hit,q.locked,q.incoming=s.lastLaunch,s.lastMissileHit,locked,incoming
-        q.esm=s.esm>0
         while story[q.index] and story[q.index][1]<t-.6 do q.index=q.index+1 end
     end
     if q.gear and not gear and not p.runway then q.departed=t end
@@ -75,17 +74,16 @@ function R.step(q,p,t,play)
         q.remaining=s.remaining
         q.number,q.scored=reports[s.objectives-s.remaining],t
     end
-    if not q.esm and s.esm>0 and not q.connected then q.support=t end
-    q.esm=s.esm>0
-    if not q.esm then q.support=nil end
     if not incoming then q.tracked=nil elseif not q.incoming then q.tracked=true end
-    if locked and locked~=q.locked then q.acquired=t end
+    if locked and locked~=q.locked then q.acquired=q.ready and t or nil end
     q.locked,q.incoming=locked,incoming
     if s.lastLaunch and q.launch~=s.lastLaunch then
-        q.launch,q.shot=s.lastLaunch,s.lastRack==2 and "vfox" or "vlaunch"
+        q.launch,q.shot=s.lastLaunch,nil
+        if s.lastRack==1 then q.shot="vlaunch"
+        elseif s.racks[2].code=="XMA4" then q.shot="vfox" end
     end
     if s.lastMissileHit and q.hit~=s.lastMissileHit then q.hit=s.lastMissileHit end
-    if t<q.busy then return end
+    if q.name then return end
 
     -- Keep the most recent count when several bombers fall in one volley.
     -- A timed line can wait for a short event, but never cut off its audio.
@@ -103,8 +101,7 @@ function R.step(q,p,t,play)
         q.departed=nil
         return play(q,"vlift",t)
     end
-    if q.support and t>=q.quietUntil and t-q.support<10 then
-        q.support,q.connected=nil,true
+    if q.ready and q.channel.entry and t>=q.quietUntil then
         return play(q,"vsupport",t)
     end
     local cue=story[q.index]
@@ -115,7 +112,7 @@ function R.step(q,p,t,play)
     end
     if t<18 or t<q.quietUntil or cue and cue[1]-t<4.1 then return end
     if t>=q.check then contacts(q,p,s,t) end
-    if t>=q.warning then
+    if q.ready and t>=q.warning then
         if q.tracked then
             q.tracked,q.warning=nil,t+18
             return play(q,"vtracked",t)
@@ -133,11 +130,11 @@ function R.step(q,p,t,play)
     end
     if t>=q.combat then
         local line
-        if q.hit and s.tick-q.hit<144 then line="vhit"
+        if q.ready and q.hit and q.hit>=q.channel.next and s.tick-q.hit<144 then line="vhit"
         elseif s.lastCannonHit and s.tick-s.lastCannonHit<144 and s.cannonVictim.health>0
             and not q.fire then q.fire,line=true,"vunderfire"
-        elseif q.shot and s.tick-q.launch<144 then line=q.shot
-        elseif locked and q.acquired and t-q.acquired<.65 then line="vlock"
+        elseif q.ready and q.shot and q.launch>=q.channel.next and s.tick-q.launch<144 then line=q.shot
+        elseif q.ready and locked and q.acquired and t-q.acquired<.65 then line="vlock"
         elseif q.breaking and not q.dodge then q.dodge,line=true,"vbreak"
         elseif q.tail and q.tail.health>0 and not q.pursuit then
             q.pursuit,q.chaser,line=true,q.tail,"vright"

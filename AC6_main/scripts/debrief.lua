@@ -206,7 +206,7 @@ function E.hud(p)
     if f.phase=="egress" then
         if E.cleared~=f then
             E.cleared=f
-            A.stop()
+            A.stopCombat()
             A.missionEffect("mission_clear")
         end
         if (f.exitTicks or F.exitTicks)-f.exitLeft<360 then box("clear",732,441,456,44) end
@@ -216,7 +216,7 @@ function E.hud(p)
     if f.phase=="nimbus" or f.phase=="escape" then
         if E.battle~=f then
             E.battle,E.blast=f,nil
-            A.stop()
+            A.stopCombat()
         end
         if not E.scoreStarted then A.play("01B") E.scoreStarted=true end
         if f.phase=="nimbus" then
@@ -275,13 +275,15 @@ local function movie(dt,paused)
             break
         end
     end
+    if E.tail and not E.tail(t) then E.tail=nil end
     D.finish()
     E.time=t
     return t>=duration-.018
 end
 local function stage(k)
     V.close()
-    A.stop()
+    E.tail=AC6Radio.handoff(k)
+    if E.tail then A.stopCombat() else A.stop() end
     E.phase,E.time,E.open,E.fallback,E.sounding,E.hidden=k,0,nil,nil,nil,false
     E.paused,E.nextDraw=false,0
     E.line,E.done=0,false
@@ -505,6 +507,7 @@ local function report(t)
         shade(.68)
         box(S.locale.."thanks",400,324,1120,432)
     elseif E.line>0 then caption(E.narration.prefix..(E.line-1),205,833,1540,104) end
+    if E.tail and not E.tail(t) then E.tail=nil end
     D.finish()
 end
 local function victory(p,world)

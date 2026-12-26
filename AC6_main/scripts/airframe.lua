@@ -62,26 +62,35 @@ local function lamp(v,c,r)
 end
 -- Draw the projected store axis with a tapered width, avoiding a pair
 -- of intersecting planes and their flicker at grazing angles.
-local function storeStrip(a,b)
+local bombDark=Colour(66,75,54,255)
+local bombLight=Colour(124,133,92,255)
+local function storeStrip(a,b,code)
     local dx,dy=b.sx-a.sx,b.sy-a.sy
     local len=math.sqrt(dx*dx+dy*dy)
-    local r=max(1,.083*a.scale)
+    local r=max(1,(code=="RCL" and .27 or code=="UGB" and .18 or .083)*a.scale)
     if len<=r then
-        lamp(a,palette[3][26],.16)
+        lamp(a,code=="UGB" and bombDark or palette[3][26],code=="RCL" and .5 or code=="UGB" and .32 or .16)
         return
     end
     local x,y=-dy*r/len,dx*r/len
     local ax,ay=floor(a.sx+x+.5),floor(a.sy+y+.5)
     local bx,by=floor(a.sx-x+.5),floor(a.sy-y+.5)
-    local cx,cy=floor(b.sx-.52*x+.5),floor(b.sy-.52*y+.5)
-    local ex,ey=floor(b.sx+.52*x+.5),floor(b.sy+.52*y+.5)
-    D.tri(ax,ay,bx,by,cx,cy,-61,palette[12][23])
-    D.tri(ax,ay,cx,cy,ex,ey,-61,palette[12][37])
+    local taper=code=="RCL" and 1 or code=="UGB" and .68 or .52
+    local cx,cy=floor(b.sx-taper*x+.5),floor(b.sy-taper*y+.5)
+    local ex,ey=floor(b.sx+taper*x+.5),floor(b.sy+taper*y+.5)
+    D.tri(ax,ay,bx,by,cx,cy,-61,code=="UGB" and bombDark or palette[12][23])
+    D.tri(ax,ay,cx,cy,ex,ey,-61,code=="UGB" and bombLight or palette[12][37])
 end
 -- Each strip of deflections shares a fixed rectangle. No remapping of
 -- subsequent control IDs when a surface changes its angle or disappears.
 local layers=AC6Layers
 if layers then
+    for _,code in ipairs({"UGB","RCL"}) do
+        local alt=AC6StoreLayers and AC6StoreLayers[code]
+        for i=3,6 do
+            if alt and alt[i] then alt[i].ids={[0]=D.texture("f16/"..alt[i][1])} end
+        end
+    end
     for _,layer in ipairs(layers) do
         local name,steps=layer[1],layer[4]
         local ids={}
@@ -126,8 +135,10 @@ local function chase(p)
         D.sprite(gearRear[floor(p.gear*32+.5)],floor(cx-200*k+.5),floor(cy+24*k+.5),
             floor(400*k+.5),floor(220*k+.5),-61,neutral)
     end
+    local alt=p.weapons and p.weapons.racks and AC6StoreLayers and AC6StoreLayers[p.weapons.racks[2].code]
     for i=1,#layers do
         local a=layers[i]
+        if a.mount and alt then a=alt[a.mount] or a end
         local j=0
         if a[4]>0 then
             j=floor((a.joint.angle-a[2])*a[4]/(a[3]-a[2])+.5)
@@ -180,6 +191,7 @@ function D.jet(p,cam)
     reuse=same(12,D.h) and reuse
     reuse=same(13,p.weapons and p.weapons.mountMask or 63) and reuse
     reuse=same(14,p.gear or 0) and reuse
+    reuse=same(15,p.weapons and p.weapons.slot or 1) and reuse
     if D.airspace(reuse) then return end
     local zoom=min(D.h,D.w*.71)
     local focus=(1.44-(.025+.121*abs(sb))*t)*zoom
@@ -260,7 +272,7 @@ function D.jet(p,cam)
         local f=list[i]
         local a,b,c=f[1],f[2],f[3]
         if c then tri(a.u,a.v,b.u,b.v,c.u,c.v,-61,f.color)
-        else storeStrip(a,b) end
+        else storeStrip(a,b,f.mount>2 and p.weapons and p.weapons.racks and p.weapons.racks[2].code) end
     end
     M.visible=n
     lamp(M.beacon,white,.048)

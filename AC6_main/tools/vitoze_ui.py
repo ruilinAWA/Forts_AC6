@@ -119,6 +119,7 @@ for lang,code in enumerate(('zh','en','ru')):
     hangar_ui.page(True,mission=2)
     hangar_ui.page(False,unknown=True,mission=2)
     hangar_ui.page(False,standby='solo',mission=2)
+    hangar_ui.page(False,standby='formation',mission=2)
     begin(1100,42)
     label(4,20,'拦截 10 架轰炸机    Shift 加速起飞    Ctrl 刹车|Intercept 10 bombers    Shift  Accelerate    Ctrl  Brake|Перехватите 10 бомбардировщиков    Shift  Разгон    Ctrl  Тормоз',24,blue)
     save('hint')

@@ -57,7 +57,7 @@ function A.addWingman(p,s)
     s.wingman,s.wing=o.id,"cover"
     if s.sipli then
         o.sipli,o.maxHealth=true,o.health
-    elseif s.raid then
+    elseif s.raid or (p.practice and p.mission==2) then
         -- Vitoze: the second aircraft is already lined up ahead of Garuda 1.
         o.x,o.y,o.z=0,AC6Flight.worldY(5,p),170
         o.vx,o.vy,o.vz=0,0,0
@@ -296,6 +296,7 @@ local function fire(o,t,s,scene,ally,player,call,attack)
     local len=max(1,sqrt(x*x+y*y+z*z))
     a.dx,a.dy,a.dz=x/len,y/len,z/len
     s.airMissiles[#s.airMissiles+1]=a
+    if s.sipli and ally and o.kind=="air" and not sp then s.allyLaunch=tick end
     local interval=(player and 2460 or o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
     if rack then
         if sp then
@@ -322,6 +323,7 @@ local function impact(s,p,room,t,a)
         else AC6Weapons.damage(p,t,1,"ally") end
     else
         t.health=max(0,t.health-1)
+        if s.sipli and t.kind=="air" and t.health>0 then s.allyDamaged=s.tick end
         if t.brillante and t.health==0 then t.visible=false end
     end
     if #s.effects<10 then
@@ -329,6 +331,10 @@ local function impact(s,p,room,t,a)
     end
 end
 local function advance(a,s,p,room,scene)
+    if a.store then
+        a.age=a.age+1
+        return AC6Strike.advance(a,s,p,scene)
+    end
     local t
     if a.target then
         if a.player then
@@ -349,7 +355,12 @@ local function advance(a,s,p,room,scene)
     if t then
         x,y,z=t.x-a.x,t.y-a.y,t.z-a.z
         d=sqrt(x*x+y*y+z*z)
-        if d>42 and x*a.dx+y*a.dy+z*a.dz<0 then t=nil end
+        if d>42 and x*a.dx+y*a.dy+z*a.dz<0 then
+            if s.sipli and a.ally and s.friends[a.source] and s.friends[a.source].kind=="air" then
+                s.allyMissed=s.tick
+            end
+            t=nil
+        end
     end
     -- A missed shot coasts until timeout. Clear its warning and never
     -- reacquire the pilot on a respawn or a reused client ID.
@@ -598,7 +609,12 @@ local function assist(o,s,p,scene,order)
         o.directive,o.issued=phase,issued
         o.search=s.tick+24+o.id%5
     end
-    if t and attack then
+    local strike=wing and attack and t and t.kind~="air" and o.strikeRack
+        and (o.specialAmmo>0 or o.burst)
+    if strike then
+        o.tactic="attack"
+        AC6Strike.wingRun(o,t,fly)
+    elseif t and attack then
         -- Leave the wing, close on the assigned enemy and make a pass.
         o.tactic="attack"
         local d=sqrt(separation(t,o))
@@ -627,8 +643,13 @@ local function assist(o,s,p,scene,order)
         end
     end
     if wing or escort then orient(o) end
+    if wing and o.burst then
+        AC6Strike.ripple(o,s,not attack)
+        if attack then return end
+    end
     if t then
         local call=order==s.support and order
+        if strike and AC6Strike.wingFire(o,t,s,scene,call or o) then return end
         if fire(o,t,s,scene,true,false,call,attack) then return end
         -- During a solo attack, keep steering toward the designated target,
         -- but take a clear shot in the same sector while turning to engage.
@@ -740,9 +761,23 @@ function A.sipli(s,scene,p)
     end
 end
 
+function A.practice(s,scene,p)
+    local wing=s.friends[s.wingman]
+    if p.mission==2 then departure(wing,s,p,scene)
+    else
+        observe(wing,p,s.tick)
+        follow(wing,scene,s.tick)
+        orient(wing)
+    end
+end
+
 function A.valley(s,scene,p)
     local wing=s.wingman and s.friends[s.wingman]
-    if wing and wing.health>0 then departure(wing,s,p,scene) end
+    if wing and wing.health>0 then
+        if not s.finale and s.wingOrder and (wing.tactic=="formation" or wing.tactic=="attack") then
+            assist(wing,s,p,scene,s.wingOrder)
+        else departure(wing,s,p,scene) end
+    end
     if s.finale then return end
     AC6VitozeRaid.step(s,p,scene,fly,intercept,evade,fire)
     for i=#s.airMissiles,1,-1 do

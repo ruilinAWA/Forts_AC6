@@ -45,9 +45,6 @@ AC6RadioClips.spBridge={length=5.16,
 AC6RadioClips.spAntiAir={length=4.26,
         {0.0,"spAntiAir1","wind"},
 }
-AC6RadioClips.spStop={length=3.59,
-        {0.0,"spStop1","wind"},
-}
 AC6RadioClips.spFlak={length=4.56,
         {0.0,"spFlak1","ground"},
 }
@@ -97,25 +94,6 @@ AC6RadioClips.spTanks={length=4.44,
 AC6RadioClips.spQuoxWon={length=4.79,
         {0.0,"spQuoxWon1","quox"},
         {2.73,"spQuoxWon2","quox"},
-}
-AC6RadioClips.spWarlockHalf={length=5.36,
-        textOnly=true,
-        {0.0,"spWarlockHalf1","warlock"},
-        {2.0,"spWarlockHalf2","warlock"},
-}
-AC6RadioClips.spWarlockPush={length=4.35,
-        textOnly=true,
-        {0.0,"spWarlockPush1","warlock"},
-}
-AC6RadioClips.spWarlockWon={length=5.63,
-        textOnly=true,
-        {0.0,"spWarlockWon1","warlock"},
-        {3.48,"spWarlockWon2","warlock"},
-}
-AC6RadioClips.spWarlockSplit={length=6.05,
-        textOnly=true,
-        {0.0,"spWarlockSplit1","warlock"},
-        {3.34,"spWarlockSplit2","warlock"},
 }
 AC6RadioClips.spEject={length=1.28,
         {0.0,"spEject1","enemy"},
@@ -200,13 +178,6 @@ AC6RadioClips.sipliHome={length=8.76,
         {2.68,"sipliHome2","wing"},
         {7.06,"sipliHome3","wing"},
 }
-AC6RadioClips.spBet={length=3.24,
-        {0.0,"spBet1","wind"},
-}
-AC6RadioClips.spID={length=6.63,
-        {0.0,"spID1","awacs"},
-        {3.5,"spID2","awacs"},
-}
 AC6RadioClips.spSteelHalf={length=3.1,
         {0.0,"spSteelHalf1","steel"},
 }
@@ -216,12 +187,128 @@ AC6RadioClips.spYellow={length=4.68,
 AC6RadioClips.spStrike={length=4.22,
         {0.0,"spStrike1","steel"},
 }
-AC6RadioClips.spQuoxESM={length=3.16,
-        {0.0,"spQuoxESM1","quox"},
-}
 AC6RadioClips.spSteelAck={length=2.09,
         {0.0,"spSteelAck1","steel"},
 }
-AC6RadioClips.spQuoxCharge={length=5.03,
+AC6RadioClips.spBet={length=2.75,
+        {0.0,"spBet1","wind"},
+}
+AC6RadioClips.spID={length=6.52,
+        {0.0,"spID1","awacs"},
+        {3.4,"spID2","awacs"},
+}
+AC6RadioClips.spStubborn={length=2.2,
+        {0.0,"spStubborn1","enemy"},
+}
+AC6RadioClips.spQuoxESM={length=3.0,
+        {0.0,"spQuoxESM1","quoxGround"},
+}
+AC6RadioClips.spResist={length=2.85,
+        {0.0,"spResist1","ground"},
+}
+AC6RadioClips.spQuoxCharge={length=4.78,
         {0.0,"spQuoxCharge1","quox"},
+}
+AC6RadioClips.spSerac={length=4.05,
+        {0.0,"spSerac1","serac"},
+}
+AC6RadioClips.spNoAA={length=4.71,
+        {0.0,"spNoAA1","av"},
+        {3.65,"spNoAA2","av"},
+}
+AC6RadioClips.spBravo={length=3.39,
+        {0.0,"spBravo1","av"},
+}
+AC6RadioClips.spQuoxRedirect={length=3.21,
+        {0.0,"spQuoxRedirect1","awacs"},
+}
+AC6RadioClips.spGround={length=1.53,
+        {0.0,"spGround1","awacs"},
+}
+AC6RadioClips.spStop={length=3.42,
+        {0.0,"spStop1","wind"},
+        {2.03,"spStop2","wind"},
+}
+AC6RadioClips.spWarlockHalf={length=4.0,
+        {0.0,"spWarlockHalf1","warlock"},
+        {1.75,"spWarlockHalf2","warlock"},
+}
+AC6RadioClips.spOutgunned={length=4.58,
+        {0.0,"spOutgunned1","ground"},
+}
+AC6RadioClips.spWarlockPush={length=3.5,
+        {0.0,"spWarlockPush1","warlock"},
+}
+AC6RadioClips.spEngine={length=1.84,
+        {0.0,"spEngine1","forces"},
+}
+AC6RadioClips.spArmour={length=1.62,
+        {0.0,"spArmour1","awacs"},
+}
+AC6RadioClips.spTankFinish={length=3.22,
+        {0.0,"spTankFinish1","tanks"},
+}
+AC6RadioClips.spQuoxReady={length=5.76,
+        {0.0,"spQuoxReady1","quox"},
+        {3.16,"spQuoxReady2","quox"},
+}
+AC6RadioClips.spWarlockAttack={length=4.5,
+        {0.0,"spWarlockAttack1","warlock"},
+}
+AC6RadioClips.spGuns={length=1.17,
+        {0.0,"spGuns1","awacs"},
+}
+AC6RadioClips.spDown={length=1.13,
+        {0.0,"spDown1","awacs"},
+}
+AC6RadioClips.spWarlockWon={length=6.556,
+        {0.0,"spWarlockWon1","warlock"},
+        {2.537,"spWarlockWon2","warlock"},
+        {4.537,"spWarlockWon3","warlock"},
+}
+AC6RadioClips.spWarlockSplit={length=6.12,
+        {0.0,"spWarlockSplit1","warlock"},
+        {2.898,"spWarlockSplit2","warlock"},
+}
+AC6RadioClips.spAllyFox={length=1.09,
+        {0.0,"spAllyFox1","forces"},
+}
+AC6RadioClips.spSupply={length=3.52,
+        {0.0,"spSupply1","awacs"},
+}
+AC6RadioClips.spCease={length=2.07,
+        {0.0,"spCease1","ground"},
+}
+AC6RadioClips.spHurryBack={length=2.33,
+        {0.0,"spHurryBack1","ground"},
+}
+AC6RadioClips.spFacility={length=1.91,
+        {0.0,"spFacility1","awacs"},
+}
+AC6RadioClips.spLock={length=0.89,
+        {0.0,"spLock1","awacs"},
+}
+AC6RadioClips.spReform={length=2.1,
+        {0.0,"spReform1","ground"},
+}
+AC6RadioClips.spESM={length=2.1,
+        {0.0,"spESM1","awacs"},
+}
+AC6RadioClips.spMiss={length=1.35,
+        {0.0,"spMiss1","forces"},
+}
+AC6RadioClips.spWarlockAck={length=2.73,
+        {0.0,"spWarlockAck1","warlock"},
+}
+AC6RadioClips.spAvAck={length=2.26,
+        {0.0,"spAvAck1","av"},
+}
+AC6RadioClips.spEvadeOne={length=1.39,
+        {0.0,"spEvadeOne1","wind"},
+}
+AC6RadioClips.spSix={length=2.04,
+        {0.0,"spSix1","awacs"},
+}
+AC6RadioClips.spSeracAck={length=3.46,
+        {0.0,"spSeracAck1","serac"},
 }

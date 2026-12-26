@@ -23,6 +23,14 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
+    if '--strike' in sys.argv:
+        if not name.startswith(('ugb_', 'rcl_', 'ccip')): return
+        if '--esm' in sys.argv:
+            if not name.endswith(('_mssl','_sp')): return
+            name='esm_'+name
+        if alert: name='alert_'+name
+        img.save(out/('hud_w_'+name+'.png'),optimize=True)
+        return
     if '--sipli' in sys.argv and name not in ('tank','launcher','aaa','howitzer','sam','tent','apc','tower','sub','container','storage','vehicle','radar','warlock','quox','steel','yellow','avalanche') and not name.startswith('sipli'):return
     if '--esm' in sys.argv:
         if name not in ('mssl','xma4'): return
@@ -39,7 +47,7 @@ for mode,label in enumerate(('WPN1 :MISSILE','WPN2 :XMA4'),1):
     start(300,40)
     text(label,150+len(label)*8.8,19,32)
     save('wpn'+str(mode))
-for mode in (1,2):
+def panel(mode,weapon):
     start(470,184)
     # Wing planform, centre spine, canopy, tailplanes and inlet.
     for sign in (-1,1):
@@ -53,13 +61,43 @@ for mode in (1,2):
         shape([(13,110),(38,110)])
         shape([(0,98),(2,108),(0,151)])
         shape([(12,116),(18,116)])
-    for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),('XMA4',''),('DMG','%')]):
+    for i,(title,value) in enumerate([('ESM','LV.00'),('GUN',''),('MSSL',''),(weapon,''),('DMG','%')]):
         y=15+37*i
         text(title+':',359,y)
         if value and not (title=='ESM' and '--esm' in sys.argv): text(value,455,y)
     y=15+37*(mode+1)
     line([(363,y-16),(464,y-16),(464,y+16),(363,y+16),(363,y-16)],width=2)
-    save('mssl' if mode==1 else 'xma4')
+    if weapon=='XMA4': save('mssl' if mode==1 else 'xma4')
+    else: save(weapon.lower()+('_mssl' if mode==1 else '_sp'))
+if '--strike' in sys.argv:
+    # Match the existing plate, including its ESM overlay and warning colours.
+    for weapon in ('UGB','RCL'):
+        for mode in (1,2): panel(mode,weapon)
+        start(300,40)
+        text('WPN2 :'+weapon,150+9*8.8,19,32)
+        save(weapon.lower()+'_switch')
+        for full in (False,True):
+            start(24,100)
+            if weapon=='UGB':
+                right=[(12,2),(16,7),(19,18),(20,33),(20,65),(17,80),(21,96),(21,98)]
+                poly=right+[(24-x,y) for x,y in right[::-1]]
+            else:
+                poly=[(2,2),(22,2),(22,98),(2,98)]
+            fill=(255,113,95,210) if alert else (93,243,152,199)
+            d.polygon([(x*S,y*S) for x,y in poly],fill=fill if full else (10,30,22,60))
+            line(poly+[poly[0]],green,1.4)
+            save(weapon.lower()+('_ready' if full else '_dry'))
+    start(84,84)
+    d.ellipse((2*S,2*S,82*S,82*S),outline=dark,width=3*S)
+    d.ellipse((3*S,3*S,81*S,81*S),outline=green,width=4)
+    # Both sights use this same impact ring. A four-pixel pip with a
+    # fine outline stays visible on snow without another HUD control.
+    for radius,ink in ((3,dark),(2,green)):
+        lo,hi=(42-radius)*S,(42+radius)*S-1
+        d.ellipse((lo,lo,hi,hi),fill=ink)
+    save('ccip')
+    sys.exit(0)
+for mode in (1,2): panel(mode,'XMA4')
 if '--esm' in sys.argv:
     if not alert:
         for level in range(1,4):

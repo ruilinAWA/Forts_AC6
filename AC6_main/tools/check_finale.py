@@ -323,7 +323,11 @@ assert(active('menu/m02/zh/campaign2') and not active('menu/m02/zh/prep2'))
 snap('campaign02-prep')
 lua.execute("""
 local M=AC6Menu
-tap("enter","enter","enter","enter")
+tap("enter","enter","enter")
+assert(M.page=="wingplane" and AC6Hangar.wing)
+tap("enter","enter")
+assert(M.standby and active("menu/m02/zh/standby"))
+tap("enter")
 run(180)
 assert(AC6Departure.ready and active("menu/m02/zh/campaignHead"))
 """)
@@ -386,7 +390,11 @@ end
 snap('campaign03-prep')
 lua.execute("""
 local M=AC6Menu
-tap("enter","enter","enter","enter") run(180)
+tap("enter","enter","enter")
+assert(M.page=="wingplane" and AC6Hangar.wing)
+tap("enter","enter")
+assert(M.standby and active("menu/m03/zh/standby"))
+tap("enter") run(180)
 assert(AC6Departure.ready and active("menu/m03/zh/campaignHead") and active("menu/m03/start1"))
 for i,locale in ipairs({"en","ru","zh"}) do
     AC6Settings.locale=locale

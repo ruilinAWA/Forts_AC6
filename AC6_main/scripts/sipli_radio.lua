@@ -8,13 +8,13 @@ local opening={
     {45.5,"spForces"},{50.35,"spBet"},{57.4,"spSurround"},{67.8,"spID"},
 }
 local cleared={
-    {{.35,"spWarlockWon"},{6.35,"spWarlockSplit"}},
+    {{.35,"spWarlockWon"},{7.1,"spWarlockSplit"}},
     {{.35,"spQuoxWon"},{9.7,"sipliQuox"}},
     {{.35,"spSteelWon"},{7.1,"spSteelMove"}},
 }
 local calls={
-    {"spBridge","spStop","spAntiAir","spFlak"},
-    {"spQuoxCall","spQuoxESM","spQuoxCover","spCoverFire","spQuoxEasy","spQuoxSlow","spTanks"},
+    {"spBridge","spStop","spAntiAir","spFlak","spStubborn"},
+    {"spQuoxCall","spQuoxESM","spQuoxCover","spSerac","spNoAA","spCoverFire","spQuoxEasy","spQuoxSlow","spTanks","spResist"},
     {"spWestCall","spHowitzers","spAntiAir","spFlak","spBird","spHold","spHurry"},
 }
 function R.regroup(ops)
@@ -48,69 +48,176 @@ local function axis(s)
     end
     return best
 end
+local function active(list,key)
+    for _,o in ipairs(list) do
+        if o.health>0 and not o.hold and (o.callsign==key or o.model==key) then return true end
+    end
+    return false
+end
 local function sector(q,s,t,room,play)
     local id=axis(s)
     if not id then return end
     local a=s.sipli.zones[id]
     if a.cleared or not a.started then return end
     local name
+    local east=s.sipli.zones[2]
     if id==3 and a.left<=a.total/2 and not q.sent.spSteelHalf then name="spSteelHalf"
     elseif id==3 and q.sent.spSteelHalf and not q.sent.spYellow then name="spYellow"
     elseif id==3 and a.left<=6 and not q.sent.spStrike then name="spStrike"
     elseif id==2 and a.left<=5 and not q.sent.spQuoxCharge then name="spQuoxCharge"
+    elseif id==2 and q.sent.spQuoxCharge and not q.sent.spBravo and active(s.friends,"avalanche") then
+        name="spBravo"
     elseif id==1 and a.left<=4 and not q.sent.spWarlockPush then
         q.sent.spWarlockHalf=true
         name="spWarlockPush"
     elseif id==1 and a.left<=a.total/2 and not q.sent.spWarlockHalf then
         name="spWarlockHalf"
+    elseif id==1 and q.sent.spWarlockPush and not q.sent.spTankFinish then
+        name="spTankFinish"
+    elseif id==1 and q.sent.spWarlockHalf and not q.sent.spWarlockPush and not q.sent.spOutgunned then
+        name="spOutgunned"
+    elseif id==1 and not q.sent.spWarlockAttack and east.success and s.tick-east.cleared>=36*120
+        and active(s.friends,"quox") then
+        name=q.sent.spQuoxReady and "spWarlockAttack" or "spQuoxReady"
     else
         for _,line in ipairs(calls[id]) do
             if not q.sent[line] then name=line break end
         end
     end
     if not name or room<clips[name].length+.3 then return end
-    if name=="spQuoxESM" then
-        local active=false
+    if name=="spSerac" and not active(s.targets,"ah64") then
+        q.sent.spSerac,q.sent.spNoAA=true,true
+        return
+    elseif name=="spNoAA" and not active(s.friends,"avalanche") then
+        q.sent[name]=true
+        return
+    elseif name=="spQuoxESM" then
+        local available=false
         for _,o in ipairs(s.stations) do
-            if o.zone==2 and o.health>0 then active=true break end
+            if o.zone==2 and o.health>0 then available=true break end
         end
-        if not active then q.sent[name]=true return end
+        if not available then q.sent[name]=true return end
     end
     q.sent[name]=true
     play(q,name,t)
     return true
 end
 
--- Combat calls expire quickly and respect the three-second silence.
+local armour={apc=true,tank=true,ifv=true}
+local facility={container=true,tent=true,storage=true,tower=true,sub=true}
+local function report(model)
+    if armour[model] then return "spArmour" end
+    if facility[model] then return "spFacility" end
+    if model=="mir" or model=="f4e" then return "spDown" end
+    if model=="ah64" then return "chopper" end
+    return "spGround"
+end
+-- Sample contact geometry only while the channel is free. The angular
+-- check distinguishes a real pursuer from an aircraft off either wing.
+local function behind(q,p)
+    local s=p.weapons
+    if s.tick<(q.lookAgain or 0) then return end
+    q.lookAgain=s.tick+60
+    for _,o in ipairs(s.targets) do
+        if o.kind=="air" and not o.rotor and o.health>0 then
+            local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+            local d=x*x+y*y+z*z
+            local dot=x*p.fx+y*p.fy+z*p.fz
+            if d<3500^2 and dot<0 and dot*dot>d*.72 then return true end
+        end
+    end
+end
+local function watch(q,p)
+    local s=p.weapons
+    local locked=s.selected and s.selected.locked and s.selected
+    if locked and locked~=q.locked then q.acquired=s.tick end
+    q.locked=locked
+    local tracked=p.incoming and p.incoming>=s.tick
+    if tracked then q.trackedAt=s.tick end
+    q.tracked=tracked
+end
+local function recent(now,at,after)
+    return at and at>=(after or 0) and now>=at and now-at<180
+end
+local function personal(q,p,t,alive)
+    local s=p.weapons
+    local tick,after=s.tick,q.channel.next
+    if t>=q.warning then
+        if q.missileAlert and active(s.friends,"windhover") then return "spEvadeOne" end
+        if alive and q.tracked then return q.short and "spRadar" or "spLocked" end
+    end
+    if q.channel.entry then return "spESM" end
+    local fresh=recent(tick,s.lastLaunch,after)
+    if fresh and s.lastRack==2 and s.racks[2].ammo==0 and not q.empty then return "spEmpty" end
+    local killed=s.feed[1]
+    if killed and not killed.ally and killed.ttl>710 and tick-(840-killed.ttl)>=after then
+        return report(killed.model)
+    end
+    if recent(tick,s.lastMissileHit,after) then return "spHit" end
+    if fresh then
+        if s.lastRack==1 then return "spFox" end
+        if s.racks[2].code=="XMA4" then return "vfox" end
+    end
+    if q.locked and recent(tick,q.acquired,after) then return "spLock" end
+    local o=s.selected
+    if t>=q.nextGuns and o and o.health>0 and o.kind=="air" and o.visible and s.gunAmmo>0 then
+        local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+        if x*x+y*y+z*z<=1000^2 and x*p.fx+y*p.fy+z*p.fz>0 then return "spGuns" end
+    end
+    if t>=q.warning and behind(q,p) then return "spSix" end
+end
+
+-- A paid attack can receive several replies. Only formations still
+-- active on this route can acknowledge the order.
+local function acknowledge(q,s)
+    local order=s.support
+    if not order or order.mode~="attack" or s.tick-order.started>=20*120 then return end
+    if order.started~=q.request then
+        local zones=s.sipli.zones
+        q.request,q.replies=order.started,{}
+        if zones[1].success and active(s.friends,"warlock") then
+            q.replies[#q.replies+1]="spWarlockAck"
+        end
+        if (zones[3].supporting or zones[3].success) and active(s.friends,"steel") then
+            q.replies[#q.replies+1]="spSteelAck"
+        end
+        if active(s.friends,"avalanche") then q.replies[#q.replies+1]="spAvAck" end
+        q.replies[#q.replies+1]=zones[2].success and "spSeracAck" or "spAcquired"
+    end
+    return q.replies[1]
+end
+-- Friendly launches, enemy chatter and support acknowledgements do not
+-- use Garuda 1's combat timer. They still respect dialogue and silence.
 function R.combat(q,p,t,room,play)
     local s=p.weapons
     local wing=s.friends[s.wingman]
     local alive=wing and wing.health>0
-    local tracked=p.incoming and p.incoming>=s.tick
-    if tracked then q.trackedAt=s.tick end
-    local function recent(at) return at and s.tick-at<180 end
-    local name
-    if alive and tracked and t>=q.warning then
-        name=q.short and "spRadar" or "spLocked"
-    elseif recent(q.trackedAt) and not tracked and t>=q.warning then name="spLost"
-    elseif s.lastRack==2 and s.racks[2].ammo==0 and not q.empty and recent(s.lastLaunch) then name="spEmpty"
-    elseif alive and recent(s.wingEvaded) then name="spEvade"
-    elseif recent(s.lastMissileHit) then name="spHit"
-    elseif s.lastRack==1 and recent(s.lastLaunch) then name="spFox"
-    elseif s.support and s.support.mode=="attack" and recent(s.support.started) then
-        local steel=s.sipli.zones[3]
-        name=(steel.supporting or (s.sipli.sweepTick and steel.success)) and "spSteelAck" or "spAcquired"
-    elseif s.feed[1] and s.feed[1].ttl>710 and (s.feed[1].model=="mir" or s.feed[1].model=="f4e") then name="spEject"
+    local reply=acknowledge(q,s)
+    local name=q.ready and personal(q,p,t,alive)
+    if not name then
+        if reply then name=reply
+        elseif recent(s.tick,q.trackedAt) and not q.tracked and t>=q.warning then name="spLost"
+        elseif alive and recent(s.tick,s.wingEvaded) then name="spEvade"
+        elseif recent(s.tick,s.allyDamaged) and not q.engine then name="spEngine"
+        elseif recent(s.tick,s.allyMissed) and t>=(q.nextMiss or 0) then name="spMiss"
+        elseif recent(s.tick,s.allyLaunch) and t>=(q.nextAlly or 0) then name="spAllyFox"
+        elseif s.feed[1] and s.feed[1].ttl>710 and (s.feed[1].model=="mir" or s.feed[1].model=="f4e") then name="spEject" end
     end
     if name and clips[name].length+.3<room then
-        if name=="spLocked" or name=="spRadar" or name=="spLost" then
+        if not play(q,name,t) then return end
+        if name==reply then table.remove(q.replies,1)
+        elseif name=="spLocked" or name=="spRadar" or name=="spLost" or name=="spSix" or name=="spEvadeOne" then
             q.short,q.warning=not q.short,t+18
+        elseif name=="spGuns" then q.nextGuns=t+26
+        elseif name=="spEngine" then q.engine=true
+        elseif name=="spAllyFox" then q.nextAlly=t+35
+        elseif name=="spMiss" then q.nextMiss=t+45
         elseif name=="spEmpty" then q.empty=true end
-        play(q,name,t)
         return true
     end
 end
 function R.front(q,p,t,play,allowed)
+    watch(q,p)
     local s=p.weapons
     local ops=s.sipli
     local id=ops.winners[1]
@@ -121,12 +228,11 @@ function R.front(q,p,t,play,allowed)
         local list=cleared[id]
         local i=q.winIndex or 1
         local cue=list[i]
-        if i==3 then cue={13,"spRedirect"}
+        if i==3 then cue={13.5,id==2 and "spQuoxRedirect" or "spRedirect"}
         elseif i==4 then cue={19.5,"spRequest"} end
         if cue then
-            if age>=cue[1] then
+            if age>=cue[1] and (t-age+cue[1]<q.earliest or play(q,cue[2],t)) then
                 q.winIndex=i+1
-                if age-cue[1]<.65 then play(q,cue[2],t) end
             end
             return
         end
@@ -134,8 +240,8 @@ function R.front(q,p,t,play,allowed)
         local cue=opening[q.index]
         while cue and t>=cue[1] do
             local name=cue[2]
+            if cue[1]>=q.earliest and allowed(name,p) and not play(q,name,t) then return end
             q.index=q.index+1
-            if t-cue[1]<.65 and allowed(name,p) then play(q,name,t) end
             cue=opening[q.index]
         end
         if cue then room=cue[1]-t end
@@ -146,19 +252,28 @@ function R.front(q,p,t,play,allowed)
 end
 
 function R.sweep(q,p,t,room,play)
+    watch(q,p)
     local s=p.weapons
     if t<24 or t<q.quietUntil or s.remaining==0 then return end
     if R.combat(q,p,t,room,play) then return end
     local name
     if s.sipli.halfAt then
         if not q.reply then return end
-        if s.remaining<=4 then
-            if q.last and not q.hq then name="spHQ" end
+        if s.remaining<=4 and q.last then
+            if not q.hq then name="spHQ"
+            elseif not q.reform then name="spReform" end
+        elseif not q.hurry then name="spHurryBack"
         elseif not q.retreat then name="spWithdraw" end
-    elseif t>=66.5 and not q.chase then name="spSaker"
-    elseif t>=50 and not q.fire then name="spFire" end
+    elseif t>=35 and not q.chase then name="spSaker"
+    elseif t>=41 and not q.supply and (s.racks[1].ammo<50 or s.racks[2].ammo<s.racks[2].capacity) then name="spSupply"
+    elseif t>=50 and not q.fire then name="spFire"
+    elseif t>=55 and not q.cease then name="spCease" end
     if not name or clips[name].length+.25>room then return end
     if name=="spHQ" then q.hq=true
+    elseif name=="spHurryBack" then q.hurry=true
+    elseif name=="spReform" then q.reform=true
+    elseif name=="spSupply" then q.supply=true
+    elseif name=="spCease" then q.cease=true
     elseif name=="spWithdraw" then q.retreat=true
     elseif name=="spSaker" then q.chase=true
     else q.fire=true end

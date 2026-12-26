@@ -34,7 +34,7 @@ local timeline={
     },
     egress={{.1,"clear"},{4.7,"promise"}},
     front={},
-    sweep={{1,"sipliOrders"},{7.55,"sipliPursue"},{15.4,"sipliSupport"},{60,"sipliGunners"}},
+    sweep={{1,"sipliOrders"},{7.55,"sipliPursue"},{15.4,"sipliSupport"},{28,"sipliGunners"}},
     vitoze={},vhome={{.1,"vhome"}},
 }
 local function phaseTime(s)
@@ -71,19 +71,55 @@ local function allowed(name,p)
     return true
 end
 
-local state
-function R.reset()
+-- Combat reports for the player's aircraft share one start-to-start
+-- interval. Mission dialogue, controllers talking to other units and
+-- the allies' own Fox calls do not consume it. The mission tick remains
+-- monotonic when a phase restarts its dialogue clock at zero.
+local interval=8*120
+local personal={
+    foxtwo=true,foxthree=true,lowxma=true,gunsrange=true,lock=true,talislock=true,
+    down=true,garudakill=true,chopper=true,warning=true,checktail=true,tracked=true,radar=true,
+    vlaunch=true,vfox=true,vhit=true,vlock=true,vsupport=true,vtracked=true,vtail=true,
+    spFox=true,spHit=true,spEmpty=true,spRadar=true,spLocked=true,spESM=true,
+    spLock=true,spGround=true,spFacility=true,spArmour=true,spDown=true,spGuns=true,
+    spEvadeOne=true,spSix=true,
+}
+local state,channel
+local function silence()
     state=nil
     A.radio(nil)
 end
+function R.reset()
+    channel=nil
+    silence()
+end
 local function play(q,name,t)
-    q.name,q.start=name,t
+    -- All mission timelines and event-driven speech share one channel.
+    -- A due story cue keeps its position until the current speaker finishes.
+    if q.name then return false end
     local finish=t+clips[name].length
+    if q.deadline and finish>q.deadline then return false end
+    if personal[name] then
+        if not q.ready then return false end
+        q.channel.next=q.channel.tick+interval
+        q.ready=false
+        if name=="vsupport" or name=="spESM" then q.channel.entry=nil end
+    end
+    q.name,q.start=name,t
     q.busy=finish+.12
     -- Keep dialogue cues in sync. Spontaneous radio calls wait for three
     -- seconds of silence, measured from the end of the entire recording.
     q.quietUntil=finish+3
-    if clips[name].textOnly then A.radio(nil) else A.radio(name) end
+    if not clips[name].textOnly then A.radio(name) end
+    return true
+end
+local function finish(q,t)
+    if not q.name or t<q.busy then return end
+    -- Allow a delayed native completion callback. The duration remains
+    -- authoritative when silent or when Forts omits the callback entirely.
+    if A.radioActive() and t<q.busy+.2 then return end
+    q.name=nil
+    A.releaseRadio()
 end
 local progress={"progress","push","tired"}
 local function dropsCleared(s)
@@ -117,19 +153,21 @@ local function tactical(q,p,cam,t,room)
         q.launch=s.lastLaunch
         local rack=s.racks[s.lastRack]
         if s.lastRack==2 and rack.ammo<=4 and not q.low then q.lowPending=true end
-        if t>=q.nextLaunch then
+        if t>=q.nextLaunch and (s.lastRack==1 or rack.code=="XMA4") then
             local missile=s.shots[#s.shots]
             if missile and missile.target and missile.target.kind=="air" and not q.enemyCall then
                 q.launchLine="breakaway"
-            else
+            elseif s.lastLaunch>=q.channel.next then
                 q.launchLine=s.lastRack==2 and "foxthree" or "foxtwo"
+            else
+                q.launchLine=nil
             end
             q.launchEnd=t+1.6
         end
     end
     if t<q.quietUntil or room<1 then return end
     local name
-    if t>=q.warning then
+    if q.ready and t>=q.warning then
         if danger then name=q.tailCall and "checktail" or "warning"
         elseif tracked and wingAlive(p) then name=q.short and "radar" or "tracked" end
         if name and clips[name].length<=room then
@@ -140,7 +178,7 @@ local function tactical(q,p,cam,t,room)
             return play(q,name,t)
         end
     end
-    if q.lowPending and room>=clips.lowxma.length then
+    if q.ready and q.lowPending and room>=clips.lowxma.length then
         q.low,q.lowPending=true,nil
         return play(q,"lowxma",t)
     end
@@ -177,20 +215,20 @@ local function tactical(q,p,cam,t,room)
             elseif s.remaining>0 and s.remaining<=3 and wingAlive(p) then name="finishfast"
             else name=q.otherKill and "garudakill" or "down" end
         else name=q.otherLock and "talislock" or "lock" end
-        if clips[name].length<=room then
+        if (q.ready or not personal[name]) and clips[name].length<=room then
             if scored then q.otherKill=not q.otherKill else q.otherLock=not q.otherLock end
-            q.call=t+14
+            q.call=t+8
             return play(q,name,t)
         end
     end
-    if q.launchLine and t<=q.launchEnd and room>=clips[q.launchLine].length then
+    if q.launchLine and (q.ready or not personal[q.launchLine]) and t<=q.launchEnd and room>=clips[q.launchLine].length then
         name=q.launchLine
         q.enemyCall=name=="breakaway"
-        q.launchLine,q.nextLaunch=nil,t+11
+        q.launchLine,q.nextLaunch=nil,t+8
         return play(q,name,t)
     end
     local o=s.selected
-    if t>=q.nextGuns and o and o.visible and o.kind=="air" and p.weapons.gunAmmo>0
+    if q.ready and t>=q.nextGuns and o and o.visible and o.kind=="air" and p.weapons.gunAmmo>0
         and room>=clips.gunsrange.length then
         local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
         if x*x+y*y+z*z<=1000^2 and x*p.fx+y*p.fy+z*p.fz>0 then
@@ -245,33 +283,79 @@ local function draw(q,t,cam)
     end
     transmission(q.name,clip,index,age,k)
 end
+-- A co-op cut is synchronized. Carry only an already speaking voice
+-- through the quiet opening of the movie/report, never a new cue.
+function R.handoff(stage)
+    local q=state
+    if not q or not q.deadline or not q.name then return end
+    if stage~=(q.phase=="hold" and "film" or "report") then return end
+    state=nil
+    local cam={}
+    return function(elapsed)
+        local t=q.time+elapsed
+        finish(q,t)
+        if q.name then draw(q,t,cam) return true end
+    end
+end
+-- A late victory can push the final call past the normal fly-out. In
+-- solo play keep flying through that tail, rather than cutting to the
+-- movie or report mid-sentence. Only the radio's local clock gets extra
+-- ticks. Network simulation and explicit skips never wait on a sound.
+function R.waitForTail(s)
+    local q,f=state,s.finale
+    if not f or not q or not q.name or q.channel.owner~=s or s.network then return false end
+    if not ((f.phase=="egress" and f.exitLeft==1) or
+            (f.phase=="hold" and f.time==F.holdTicks-1)) then return false end
+    local phase,t=phaseTime(s)
+    if phase~=q.phase or t+q.extra/120-q.time>.5 then return false end
+    q.extra=q.extra+1
+    return true
+end
 function R.hud(p,cam)
     local s=p.weapons
-    if s.objectives==0 then
-        if state then R.reset() end
-        return
+    if not channel or channel.owner~=s or channel.sortie~=p.sortie or s.tick<channel.tick then
+        if state then silence() end
+        channel={owner=s,sortie=p.sortie,next=interval,tick=s.tick}
     end
+    if s.objectives==0 then return end
     local phase,t=phaseTime(s)
+    if state and phase==state.phase then t=t+state.extra/120 end
     local list=phase=="shome" and s.finale.returnCalls
         or phase=="regroup" and AC6SipliRadio.regroup(s.sipli) or timeline[phase]
-    if not list then
-        if state then R.reset() end
-        return
-    end
-    if not state or state.phase~=phase or state.pilot~=p or state.sortie~=p.sortie
-        or t<state.time or t-state.time>1 then
-        R.reset()
-        state={phase=phase,pilot=p,sortie=p.sortie,index=1,busy=0,quietUntil=0,start=0,
+    if not list then return end
+    local covered=(s.esm or 0)>0
+    if covered and not channel.covered then channel.entry=s.tick end
+    channel.covered=covered
+    if not covered or channel.entry and s.tick-channel.entry>=1200 then channel.entry=nil end
+    if state and phase==state.phase and t<state.time then silence() end
+    if not state or state.phase~=phase then
+        local old=state
+        state={phase=phase,channel=channel,index=1,busy=0,quietUntil=0,start=0,earliest=t-.6,extra=0,
             call=t+1,warning=t+.5,progress=1,follow=0,kill=s.feed[1],
             nextLaunch=t,nextGuns=t,dropCheck=t}
+        if s.network then
+            -- Both M01 transitions have over 2.9 seconds before narration.
+            -- Leave room for the final buffer and never queue past that.
+            if phase=="hold" then state.deadline=F.holdTicks/120+2
+            elseif phase=="egress" then state.deadline=F.exitTicks/120+2 end
+        end
+        if old then
+            -- A new phase resets the script clock, not the voice, caption
+            -- or portrait. Translate the old timestamps by the same offset.
+            local offset=t-old.time-(s.tick-channel.tick)/120
+            state.name,state.start=old.name,old.start+offset
+            state.busy,state.quietUntil=old.busy+offset,old.quietUntil+offset
+        end
+    elseif t-state.time>1 then
+        -- A forward jump skips missed cues without forgetting sector calls.
+        state.earliest=t-.6
     end
+    channel.tick=s.tick
     local q=state
     q.time=t
-    if q.name and t>=q.busy then
-        -- Also release the music fader if a stream completion was missed.
-        q.name=nil
-        A.radio(nil)
-    end
+    q.ready=s.tick>=channel.next
+    q.missileAlert=cam.missileAlert
+    finish(q,t)
     if phase=="front" then
         AC6SipliRadio.front(q,p,t,play,allowed)
         return draw(q,t,cam)
@@ -285,7 +369,7 @@ function R.hud(p,cam)
         -- Late join, resume and sandbox jumps skip expired transmissions.
         local name=cue[2]
         local stale=(name=="sipliGunners" or name=="sipliSupport") and (s.sipli.halfAt or t<q.quietUntil)
-        if not stale and t-cue[1]<.6 and allowed(name,p) then play(q,name,t) end
+        if not stale and cue[1]>=q.earliest and allowed(name,p) and not play(q,name,t) then break end
         q.index=q.index+1
         cue=list[q.index]
     end
@@ -294,10 +378,10 @@ function R.hud(p,cam)
         local age=(s.tick-s.sipli.halfAt)/120
         -- Tie progress calls to real TGT losses. Keep the reply next to
         -- AWACS but leave a gap before optional chatter.
-        if not q.half and age<16 and t>=q.busy and t>=10.8 then
+        if not q.half and age<16 and not q.name and t>=10.8 then
             q.half=t
             play(q,"sipliHalf",t)
-        elseif q.half and not q.reply and t>=q.busy and t>=q.half+2.75 then
+        elseif q.half and not q.reply and not q.name and t>=q.half+2.75 then
             q.reply=true
             if wingAlive(p) then play(q,"sipliHalfReply",t) end
         elseif not q.last and age>7 and s.remaining<=4 and t>=q.quietUntil
@@ -311,9 +395,9 @@ function R.hud(p,cam)
         local at=s.finale.strigonAt
         if not at then
             nextTime=math.min(nextTime,F.strigonTick/120)
-        elseif not q.reported then
+        elseif not q.reported and not q.name then
             q.reported=true
-            if s.finale.time-at<72 then play(q,"strigon",t) end
+            if at/120>=q.earliest then play(q,"strigon",t) end
         end
     end
     if phase=="opening" or phase=="escape" or phase=="nimbus" then

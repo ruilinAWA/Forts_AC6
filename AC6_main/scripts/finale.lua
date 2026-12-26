@@ -1,7 +1,7 @@
 -- Mission 01 after the last required target. All times below are 120 Hz
 -- world ticks. The cutscene is a separate clock, never part of flight time.
 local bounds=AC6Region.bounds
-local F={west=bounds.west-500,extension=4800,exitTicks=1800,
+local F={west=bounds.west-500,extension=4800,exitTicks=1800,holdTicks=960,
     filmTicks=6656,escapeTicks=36000,strigonTick=60*120}
 local max,min,floor=math.max,math.min,math.floor
 -- M01/M02 record the actual pilot, never camera coordinates. The history
@@ -285,7 +285,7 @@ function F.step(s,p,room)
     if not f then f={phase="hold",time=0,zones={}} s.finale=f end
     f.time=f.time+1
     if f.phase=="hold" then
-        if f.time>=960 then f.phase,f.time="film",0 end
+        if f.time>=F.holdTicks then f.phase,f.time="film",0 end
         return
     end
     if f.phase=="nimbus" then

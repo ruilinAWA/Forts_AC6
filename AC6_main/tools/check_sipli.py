@@ -75,7 +75,9 @@ assert(active('menu/m03/world'))
 run(356,1/30)
 assert(active('menu/m03/plain') and active('menu/m03/zh/c2'))
 tap('space','up','up','enter','enter','enter') run(15)
-assert(M.standby and active('menu/m03/zh/hangar'))
+assert(M.page=='wingplane')
+tap('enter','enter')
+assert(M.standby and active('menu/m03/zh/standby'))
 tap('enter')
 assert(not AC6Departure.ready and not active('menu/m03/start1'))
 run(174)
@@ -102,7 +104,7 @@ function airborne(point)
     assert(s.solo and not s.raid and not s.finale)
     assert(not s.awaitingRetreat)
     if p.practice then
-        assert(#s.friends==0 and #s.targets==0 and not s.sipli and not s.wingman and not s.stations and s.objectives==0)
+        assert(#s.friends==1 and #s.targets==0 and not s.sipli and s.friends[s.wingman].role=="wing" and not s.stations and s.objectives==0)
     else
         assert(s.sipli and #s.targets==96 and #s.friends==37 and s.objectives==57)
         local wing=s.friends[s.wingman]
@@ -642,15 +644,28 @@ do
             at(i/10)
             if id==1 and active("radio/zh_spWarlockPush1") then brief=true end
         end
-        if id==1 then assert(brief and not voice.spWarlockPush)
+        if id==1 then assert(brief and voice.spWarlockPush==1)
         elseif id==2 then assert(voice.spQuoxCharge==1)
         else assert(voice.spSteelHalf==1 and voice.spYellow==1 and voice.spStrike==1) end
         z.left=z.total
         assert(AC6SipliOps.skip(s,a,id))
         at(110.5)
-        assert(active("radio/zh_"..({"spWarlockWon","spQuoxWon","spSteelWon"})[id].."1"))
-        for i=1106,1399 do at(i/10) end
-        assert(voice.spRedirect==1 and voice.spRequest==1)
+        -- B and C still have a speaker on the air at victory. Check both
+        -- sides of the handoff instead of requiring an immediate cut.
+        local won=({"spWarlockWon","spQuoxWon","spSteelWon"})[id]
+        if id==1 then assert(active("radio/zh_"..won.."1"))
+        else
+            local prev=id==2 and "spQuoxCover1" or "spHowitzers2"
+            assert(not voice[won] and active("radio/zh_"..prev))
+        end
+        local showed=false
+        for i=1106,1399 do
+            at(i/10)
+            if active("radio/zh_"..won.."1") then showed=true end
+        end
+        assert(voice[won]==1 and showed)
+        assert(voice[id==2 and "spQuoxRedirect" or "spRedirect"]==1 and voice.spRequest==1)
+        if id==1 then assert(voice.spWarlockWon==1 and voice.spWarlockSplit==1) end
         local other=id%3+1
         assert(AC6SipliOps.skip(s,a,other))
         at(140.5)
@@ -728,17 +743,20 @@ do
     R.reset()
     StartStream=original
 end
--- Free flight bypasses the hangar but still offers every position.
+-- Free flight skips the briefing, keeps both loadouts and all three starts.
 for point=1,3 do
     Load(true) run(4)
     tap('enter','down','enter','up','up','enter','right','right','enter')
+    assert(M.page=='hangar')
+    tap('enter','enter','enter','enter','enter') run(95,1/30)
     assert(M.page=='departure' and M.level==6 and AC6Departure.ready)
-    tap('mouse right') assert(M.page=='map' and M.row==3)
+    tap('mouse right') assert(M.page=='wingloadout')
+    tap('enter','enter') run(95,1/30)
     if point==2 then
         function GetMousePos() return Vec3(1448*screenW/1920,569*screenH/1080) end
-        tap("enter","mouse left") GetMousePos=nil
+        tap("mouse left") GetMousePos=nil
     else
-        tap('enter',tostring(point),'enter')
+        tap(tostring(point),'enter')
     end
     run(3)
     airborne(point)
@@ -766,8 +784,8 @@ end
 -- No timed mission 01 reinforcements, raid events or mission completion.
 local s=p.weapons
 for i=1,180*120 do W.step(p,{},P) end
-assert(#s.targets==0 and #s.friends==0 and not s.finale and not s.raid and not s.awaitingRetreat)
-print('Sipli 12 briefing cues, 3 air starts, continue, restart, operations A/B/C, repeated checkpoint retries, all sweep routes, radio calls, combat, solo free flight, ground and bridges passed')
+assert(#s.targets==0 and #s.friends==1 and s.friends[s.wingman].role=="wing" and not s.finale and not s.raid and not s.awaitingRetreat)
+print('Sipli 12 briefing cues, 3 air starts, continue, restart, operations A/B/C, repeated checkpoint retries, all sweep routes, radio calls, combat, free flight with wingman, ground and bridges passed')
 """)
 root=Path(g.AC6Media('menu/m03/report')).parent
 ff=os.environ.get('FFMPEG','ffmpeg')

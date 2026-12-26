@@ -2,6 +2,7 @@
 Run from the mod root with Python, NumPy, Pillow and lupa.lua51.
 """
 from pathlib import Path
+import sys
 from math import ceil, floor
 from PIL import Image
 import numpy as np
@@ -62,6 +63,10 @@ def draw(group,body=None):
 
 g.deflect("",0,0)
 static,body=draw([f for f in faces if not f[1].joint.axis and not f.mount])
+if '--stores' in sys.argv:
+    from store_mesh import bake
+    bake(mesh,body,draw,target,H)
+    sys.exit(0)
 # Lights are kept on the shell. The hot plume remains a separate runtime effect.
 from PIL import ImageDraw
 pens=ImageDraw.Draw(static)

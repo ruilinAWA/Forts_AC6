@@ -44,9 +44,6 @@ spBridge 108.07 113.23
 spAntiAir 116.10 120.36
 116.10 wind|看来他们的队伍里混编了防空炮。/大家小心。|Looks like they've got some antiaircraft guns/mixed in there. Be on your guard.|Похоже, среди них есть зенитные орудия./Будьте начеку.
 
-spStop 123.55 127.14
-123.55 wind|在他们过桥之前消灭他们。|Take them out before they cross the bridge.|Уничтожьте их до переправы.
-
 spFlak 127.40 131.96
 127.40 ground|防空炮手在干什么！把那些飞机打下来！|Antiaircraft guns, get with the program!/Shoot those planes out of the sky!|Зенитчики, вы что там заснули?/Сбейте эти самолёты!
 
@@ -96,21 +93,6 @@ spTanks 222.84 227.28
 spQuoxWon 230.93 235.72
 230.93 quox|杂兵都被干掉了。继续前进！|All pests are down. Get moving!|С помехами покончено. Вперёд!
 233.66 quox|多谢空军的帮助。|We owe you a lot, air force.|Спасибо за помощь, лётчики!
-
-spWarlockHalf 437.00 442.36
-437.00 warlock|半数敌军已被歼灭。|Half of the enemy force has been wiped out.|Половина сил противника уничтожена.
-439.00 warlock|我看他们已经构不成什么威胁了。|I don't think they pose much of a threat anymore.|Думаю, серьёзной угрозы они больше не представляют.
-
-spWarlockPush 460.30 464.65
-460.30 warlock|所有坦克，是时候把他们抹掉了。干掉他们！|All tanks, it's time to wipe them out. Get them!|Всем танкам, пора покончить с ними. В атаку!
-
-spWarlockWon 464.78 470.41
-464.78 warlock|敌军主力部队已经被歼灭。|The enemy's main force has been destroyed.|Основные силы противника уничтожены.
-468.26 warlock|感谢我们的飞行员。|Our thanks to the pilots.|Спасибо нашим лётчикам.
-
-spWarlockSplit 472.57 478.62
-472.57 warlock|这里是 Warlock。敌军主力已被歼灭。|This is Warlock. We've eliminated the main enemy force.|Это Warlock. Мы уничтожили основные силы противника.
-475.91 warlock|我们将分成两队，打扫战场。|We'll split into two teams to mop up.|Разделимся на две группы для зачистки.
 
 spEject 263.36 264.64
 263.36 enemy|我要弹射了！|I gotta eject!|Катапультируюсь!

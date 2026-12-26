@@ -28,7 +28,7 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
+foreach ($module in @('coop','strike','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
@@ -71,8 +71,8 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7]|m03[\\/]line([1-9]|1[0-3]))\.mp3$'
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2]|sreport[0-4])\.mp3$')
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\radio') -and $file.Name -match '^[a-z0-9_]+\.mp3$')
-    $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal)\.mp3$'
-    $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|tracked|inbound[123])\.mp3$'
+    $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal|wingplane|wingweapon|wingready)\.mp3$'
+    $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|ugb|rcl|tracked|inbound[123])\.mp3$'
     $movie = $file.Extension -eq '.ogv'
     if ($file.Extension -eq '.png' -or $movie -or $briefing -or $weaponFx -or $menuFx -or $file.Name -in @('fx_mssl.mp3','fx_xma4.mp3','switch_mssl.mp3','switch_xma4.mp3','impact.mp3','gameover_1.mp3','gameover_2.mp3')) {
         $files[$file.FullName.Substring($source.Length+1)] = $file.FullName
@@ -92,10 +92,10 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mapSource 'media') -Fil
 foreach ($required in 'media\bay\sipli\overview.png','media\menu\m03\orbit.ogv','media\bay\vitoze\overview.png','media\menu\chart.png','media\vapor\p0_0.png') {
     if (-not $mapFiles.ContainsKey($required)) { throw "Missing map file $required" }
 }
-foreach ($sound in 'select','confirm','back','garuda','reveal') {
+foreach ($sound in 'select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready') {
     if (-not $files.ContainsKey("media\menu\$sound.mp3")) { throw "Missing menu sound $sound" }
 }
-foreach ($sound in 'gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3') {
+foreach ($sound in 'gun','lock','mssl','xma4','ugb','rcl','tracked','inbound1','inbound2','inbound3') {
     if (-not $files.ContainsKey("media\weapons\$sound.mp3")) { throw "Missing weapon sound $sound" }
 }
 if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy crash frames must stay outside the mod'}
@@ -134,7 +134,7 @@ if ($files.Keys -like 'media\menu\hangar_f16\*.ogv' -or $files.ContainsKey('medi
     throw "The static F-16 hangar must not ship a movie or its playback surface"
 }
 foreach ($locale in @('zh','en','ru')) {
-    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','hint','objective','prep1','prep2','prep3','prep4','prep5','c1','c2','c3','c4','c5','c6')
+    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','standby','hint','objective','prep1','prep2','prep3','prep4','prep5','c1','c2','c3','c4','c5','c6')
     if ($locale -ne 'zh') { $pages += @('intro','head','title','goal','brief','info','forces','date','weather') }
     $steps = @(7,10,16,16,10,20)
     for ($i=1; $i -le $steps.Count; $i++) {
@@ -143,7 +143,7 @@ foreach ($locale in @('zh','en','ru')) {
     foreach ($page in $pages) {
         if (-not $files.ContainsKey("media\menu\m02\$locale\$page.png")) { throw "Missing Vitoze $page for $locale" }
     }
-    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','hint','flight','objective0','objective1','objective2','objective3','objective4','objective5','prep1','prep2','prep3','prep4','prep5','prep6')
+    $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','standby','hint','flight','objective0','objective1','objective2','objective3','objective4','objective5','prep1','prep2','prep3','prep4','prep5','prep6')
     if ($locale -ne 'zh') { $pages += @('intro','head','title','goal1','goal2','goal3','start','select','brief','info','forces','date','weather') }
     $steps = @(6,16,13,11,16,17,15,11,16,11,12,4)
     for ($i=1; $i -le $steps.Count; $i++) {

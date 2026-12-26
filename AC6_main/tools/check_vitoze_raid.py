@@ -159,8 +159,10 @@ run(12)
 if preview: snap('vitoze-prep')
 lua.execute("""
 tap('enter','enter','enter')
+assert(M.page=='wingplane')
+tap('enter','enter')
 run(15)
-assert(M.standby and active('menu/m02/zh/hangar'))
+assert(M.standby and active('menu/m02/zh/standby'))
 """)
 if preview: snap('vitoze-hangar')
 lua.execute("""

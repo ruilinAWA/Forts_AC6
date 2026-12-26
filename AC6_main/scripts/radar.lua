@@ -525,6 +525,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
 
     local sizeMissile=max(ddi and 3 or 10,(mode==3 and 13 or 17)*k)
     for _,a in ipairs(s.shots) do
+        -- MSSL, XMA4, falling bombs and each rocket use the same track.
         if a.kind~=0 then
             missile(map,a,a.fx,a.fz,white,sizeMissile)
         end
@@ -533,7 +534,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
         missile(map,a,a.dx,a.dz,enemy,sizeMissile)
     end
     for _,a in ipairs(s.airMissiles) do
-        missile(map,a,a.dx,a.dz,a.ally and blueMissile or enemy,a.ally and sizeMissile*1.18 or sizeMissile)
+        missile(map,a,a.dx or a.fx,a.dz or a.fz,a.ally and blueMissile or enemy,a.ally and sizeMissile*1.18 or sizeMissile)
     end
     local f=s.finale
     if f and f.phase=="nimbus" then

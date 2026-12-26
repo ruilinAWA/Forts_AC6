@@ -145,8 +145,8 @@ local function accept()
     if hidden(H.index) then return end
     if H.sortie then
         if not selectable(H.index,H.slot) then return end
-        -- Only the flight model and special rack actually implemented in combat.
-        if not H.wing and (item().code~="F-16C" or (H.slot and selected().code~="XMA4")) then
+        -- All three F-16C racks are flyable. Keep the other airframes preview-only.
+        if not H.wing and item().code~="F-16C" then
             notify("unsupported")
             return
         end

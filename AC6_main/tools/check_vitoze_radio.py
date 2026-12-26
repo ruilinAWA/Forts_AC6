@@ -95,17 +95,20 @@ end
 wave(4,252)
 assert(played.vmore==1 and played.vwave==1 and played.vmany==1)
 s.selected={locked=true} progress(253) check("vlock")
-progress(260) s.lastLaunch,s.lastRack=s.tick,2 progress(260.25) check("vfox")
-progress(267) s.lastLaunch,s.lastRack=s.tick,1 progress(267.25) check("vlaunch")
-progress(274) W.damage(p,s.targets[2],1,"player",false,2)
-progress(274.25) check("vhit")
-progress(281) p.incoming=s.tick+120 progress(281.25) check("vtracked")
+progress(260) s.lastLaunch,s.lastRack=s.tick,2 progress(260.25) assert(not played.vfox)
+progress(261) s.lastLaunch,s.lastRack=s.tick,2 progress(261.25) check("vfox")
+progress(269.25) s.lastLaunch,s.lastRack=s.tick,1 progress(269.5) check("vlaunch")
+progress(277.5) W.damage(p,s.targets[2],1,"player",false,2)
+progress(277.75) check("vhit")
+progress(285.75) p.incoming=s.tick+120 progress(286) check("vtracked")
 progress(305) s.lastLaunch,s.lastRack=s.tick,2
 progress(305.25) check("vfox")
 s.targets[2].attack=true
 s.targets[2].x,s.targets[2].y,s.targets[2].z=p.x,p.y,p.z-1250
-progress(310) assert(not played.vtail)
-progress(310.25) check("vtail")
+progress(313) assert(not played.vtail and played.vright==1)
+-- The enemy is free to speak. Wait until their call and the normal
+-- silence end as well as the Garuda 1 report interval.
+progress(316.5) check("vtail")
 -- A short threat that leaves before the next gap must not be announced.
 s.targets[2].attack=false progress(335) s.lastLaunch,s.lastRack=s.tick,1 progress(335.25) check("vlaunch")
 s.targets[2].attack=true progress(337) s.targets[2].attack=false progress(341) assert(played.vtail==1)

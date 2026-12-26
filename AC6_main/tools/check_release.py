@@ -44,7 +44,7 @@ for folder,prefix,indices in [('menu/m03','line',range(1,14)),('finale','sreport
     for index in indices:
         file=Path('media')/folder/f'{prefix}{index}.mp3'
         assert (pack/file).read_bytes()==(source/file).read_bytes(),file
-for sound in ('select','confirm','back','garuda','reveal'):
+for sound in ('select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready'):
     file = Path('media/menu') / (sound + '.mp3')
     assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
 with Image.open('preview.jpg') as im:

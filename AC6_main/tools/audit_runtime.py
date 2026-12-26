@@ -205,7 +205,9 @@ used = {Path(f).as_posix() for index,f in atlas.items() if index not in unused_s
 used.update(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', Path('script.lua').read_text(encoding='utf8')))
 used.update(['mod.lua','displayname.lua','script.lua'])
 used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4'])
-used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','tracked','inbound1','inbound2','inbound3'))
+used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','ugb','rcl','tracked','inbound1','inbound2','inbound3'))
+used.update('media/menu/'+s+'.mp3' for s in ('select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready','wingplane','wingweapon','wingready'))
+used.update(f'media/menu/{mission}/{locale}/standby.png' for mission in ('m02','m03') for locale in ('zh','en','ru'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
 used.add(Path(lua.globals().AC6Media('menu/m01/departure_card.png')).as_posix())
 for mission in ('m01','m02','m03'):

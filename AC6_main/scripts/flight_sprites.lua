@@ -114,4 +114,17 @@ function AC6FlightSprites(emit)
     series("bay/sipli/air",128)
     add("bay/sipli/sun")
     add("bay/sipli/overview")
+    -- Append new states without renumbering the terrain or existing HUD.
+    series("f16/ugb",4,3)
+    series("f16/rcl",2,5)
+    for _,prefix in ipairs({"hud_w_","hud_w_alert_"}) do
+        add(prefix.."ccip")
+        for _,name in ipairs({"ugb","rcl"}) do
+            for _,key in ipairs({"mssl","sp","switch","ready","dry"}) do
+                add(prefix..name.."_"..key)
+            end
+            add(prefix.."esm_"..name.."_mssl")
+            add(prefix.."esm_"..name.."_sp")
+        end
+    end
 end

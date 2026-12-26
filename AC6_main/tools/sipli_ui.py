@@ -133,6 +133,7 @@ for lang,code in enumerate(('zh','en','ru')):
     hangar_ui.page(True,mission=3)
     hangar_ui.page(False,unknown=True,mission=3)
     hangar_ui.page(False,standby='solo',mission=3)
+    hangar_ui.page(False,standby='formation',mission=3)
     begin(1100,42)
     label(4,20,'支援三路友军，在 A、B、C 中完成任意两处行动。|Support the three columns. Complete any two operations.|Поддержите три колонны. Выполните любые две операции.',24,blue)
     save('hint')

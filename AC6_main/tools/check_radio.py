@@ -155,11 +155,14 @@ cam.alert=true show(243.05)
 assert(last("lock"))
 cam.missileAlert=true show(243.1) show(244) show(245) show(245.59)
 assert(last("lock"))
-show(245.61) assert(last("warning"))
+-- Garuda 1's eight-second interval outlasts the usual three-second gap.
+for i=246,248 do show(i) end
+show(248.99) assert(last("lock"))
+show(249) assert(last("warning"))
 cam.alert,cam.missileAlert=false,false
-for i=246,255 do show(i) end
+for i=250,257 do show(i) end
 W.damage(p,s.targets[1],10,"player")
-show(255.1) assert(last("down"))
+show(257.1) assert(last("down"))
 H.reset()
 s.friends[s.wingman].health=0
 total=#files show(21.5) assert(#files==total)

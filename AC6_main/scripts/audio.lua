@@ -101,15 +101,25 @@ local function mixRadio()
         pcall(AdjustStreamVolume,channel,radio and .14 or .45,musicLevel())
     end
 end
-function music.radio(name)
-    local previous=radio
+-- Natural completion releases the music fader. Never stop an old stream
+-- handle on a timer: its final buffer may still be playing in Forts.
+function music.radioActive() return radio~=nil end
+function music.releaseRadio()
+    if not radio then return end
     radio,radioPaused=nil,false
-    if previous and StopStream then pcall(StopStream,previous) end
-    if name and StartStream and gain()>0 then
-        local ok,id=pcall(StartStream,path.."/media/radio/"..name..".mp3",gain())
-        if ok and valid(id) then radio=id end
+    mixRadio()
+end
+function music.radio(name)
+    if not name then
+        local previous=radio
+        music.releaseRadio()
+        if previous and StopStream then pcall(StopStream,previous) end
+        return
     end
-    if previous or radio then mixRadio() end
+    if not radio and StartStream and gain()>0 then
+        local ok,id=pcall(StartStream,path.."/media/radio/"..name..".mp3",gain())
+        if ok and valid(id) then radio=id mixRadio() end
+    end
 end
 function music.pauseRadio(paused)
     if radio and radioPaused~=paused and PauseStream then
@@ -130,7 +140,9 @@ local function effect(k,file)
     local ok,id=pcall(StartStream,weaponRoot..file,gain()*levels[k])
     if ok and valid(id) then effects[k]=id end
 end
-function music.launch(mode,station)
+function music.launch(mode,station,code)
+    if code=="RCL" then effect(2+station,"rcl.mp3") return end
+    if code=="UGB" then effect(2+station,"ugb.mp3") return end
     effect((mode-1)*2+station,mode==1 and "mssl.mp3" or "xma4.mp3")
 end
 -- Only the locally rendered pilot owns the sustained streams. The
@@ -168,7 +180,7 @@ local function stopChannel()
     channel,key,repeatTrack=nil,nil,nil
     if valid(old) and StopStream then pcall(StopStream,old) end
 end
-function music.stop()
+function music.stopCombat()
     stopUI()
     flightPaused=false
     warning=nil
@@ -180,6 +192,9 @@ function music.stop()
     stopCue()
     stopMissionFx()
     stopChannel()
+end
+function music.stop()
+    music.stopCombat()
     music.radio(nil)
 end
 
@@ -266,6 +281,11 @@ end
 function music.briefLine(index,mission)
     dialogue(mission==3 and "/media/menu/m03/line" or mission==2 and "/media/menu/m02/line" or "/media/menu/m01/line",index)
 end
+-- Navigation ticks have their own stream. Only leaving a selection
+-- screen supersedes the question about that screen.
+function music.wingPrompt(name)
+    dialogue("/media/menu/",name)
+end
 function music.reportLine(index,mission)
     dialogue(mission==3 and "/media/finale/sreport" or mission==2 and "/media/finale/vreport" or "/media/finale/report",index)
 end
@@ -292,8 +312,7 @@ end
 function music.complete(id,fromReplay)
     if ui and id==ui then ui=nil return end
     if radio and id==radio then
-        radio=nil
-        mixRadio()
+        music.releaseRadio()
         return
     end
     for k,fx in pairs(effects) do

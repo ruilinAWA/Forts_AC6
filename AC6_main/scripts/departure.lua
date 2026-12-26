@@ -5,13 +5,7 @@ local Departure={}
 local duration=2.05
 local time,paused,voice
 
-function Departure.start(direct)
-    if direct then
-        A.stop()
-        time,paused,Departure.ready,voice=0,false,true,nil
-        A.menu("reveal")
-        return
-    end
+function Departure.start()
     -- The voice uses the UI stream. Keep the current hangar track running.
     time,paused,Departure.ready=0,false,false
     voice=A.menu("garuda")

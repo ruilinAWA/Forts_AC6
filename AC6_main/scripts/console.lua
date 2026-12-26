@@ -14,8 +14,11 @@ function AC6CreateConsole()
     local history,lines,mods,queue={},{},{},{}
     local input,cursor,position,draft="",0,1,""
     local pending={}
-    local names={"MSSL","XMA4"}
-    local modes={mssl=1,xma4=2}
+    local slots={xma4=1,ugb=2,rcl=3}
+    local function mode(s,name)
+        if name=="mssl" then return 1 end
+        if name=="sp" or slots[name]==s.slot then return 2 end
+    end
     local function output(msg)
         lines[#lines+1]=tostring(msg):gsub("[%c]"," ")
         if #lines>10 then table.remove(lines,1) end
@@ -51,7 +54,7 @@ function AC6CreateConsole()
             local k=alias(name)
             if v[k]==nil then error("Unknown field "..name,0) end
             local a,b=low[k] or 0,high[k] or (seconds[k] and 600) or 100000
-            if k=="salvo" then b=mode==1 and 1 or 4 end
+            if k=="salvo" then b=r.code=="RCL" and 12 or r.code=="XMA4" and 4 or 1 end
             if type(x)~="number" or x~=x or x<a or x>b or (integer[k] and x%1~=0) then
                 error(k.." needs "..(integer[k] and "an integer " or "a number ")..a.." .. "..b,0)
             end
@@ -80,7 +83,7 @@ function AC6CreateConsole()
                 -- Re-arm all occupied stations now. A queued round must not
                 -- consume ammunition from a newly edited loadout.
                 r.ammo,r.next=math.max(g.unlimited*#r,v.ammo),1
-                if mode==2 then s.queue={} end
+                if mode==2 then s.queue,s.burst={},nil end
                 for i=1,#r do r[i]=i<=r.ammo and 0 or -1 end
             end
             if mode==s.mode then
@@ -107,7 +110,11 @@ function AC6CreateConsole()
     end
     -- Stage rack edits only for the next launch of the selected mission.
     function C.preview(p)
-        if pending[p.mission] then apply(p.weapons,pending[p.mission],false) end
+        local edits=pending[p.mission]
+        if edits then
+            if edits.slot then W.equip(p.weapons,edits.slot) end
+            apply(p.weapons,edits,false)
+        end
     end
     function C.start(p)
         if not allowed() then return end
@@ -268,26 +275,31 @@ function AC6CreateConsole()
         if cmd=="help" or cmd=="?" then
             output(hint(p.mission))
             output("mssl ammo 999    xma4 lock 45000    xma4 lifetime 15")
-            output("show mssl / show xma4    refill all    reset mssl / reset all")
+            output("sp xma4 / sp ugb / sp rcl    show sp    refill all    reset all")
             output("Lua: mssl.damage=8    p.damage=0    =s.tick/120")
             output("Distances: HUD ft    Times: s    Speed: m/s    Angle: deg")
             output("Up / Down: history    Ctrl+U: clear line    Esc: close")
+        elseif cmd:match("^sp%s+%a+$") and slots[cmd:match("%a+$")] then
+            local slot=slots[cmd:match("%a+$")]
+            W.equip(s,slot)
+            if staging then staging.slot,staging[2]=slot,{} end
+            output("F-16C SP = "..s.racks[2].code)
         elseif cmd=="clear" then lines={}
         elseif cmd=="exit" or cmd=="close" then C.close()
         elseif cmd=="skip" or cmd:match("^skip%s") then
             jump(p.mission,cmd:match("^skip%s+(.+)"),start)
         elseif cmd=="reset" or cmd:match("^reset%s") or cmd=="refill" or cmd:match("^refill%s") then
             local name=cmd:match("^%w+%s+(.+)") or "all"
-            if name~="all" and not modes[name] then error("Choose mssl / xma4 / all",0) end
+            if name~="all" and not mode(s,name) then error("Choose mssl / sp / all",0) end
             local batch={{},{}}
             for i=1,2 do
-                if name=="all" or modes[name]==i then
+                if name=="all" or mode(s,name)==i then
                     if cmd:match("^refill") then
                         batch[i]={ammo=s.racks[i].capacity,unlimited=s.racks[i].profile.unlimited}
                     else
-                        s.racks[i]=W.stockRack(i,s.level)
+                        s.racks[i]=W.stockRack(i,s.level,s.slot)
                         if staging then staging[i]={} end
-                        if i==2 then s.queue={} end
+                        if i==2 then s.queue,s.burst={},nil end
                     end
                 end
             end
@@ -300,7 +312,7 @@ function AC6CreateConsole()
         else
             local query=cmd:gsub("^show%s+",""):gsub("^get%s+",""):gsub("^set%s+","")
             local weapon,field,value=query:match("^(%w+)[%.%s]+([%w_]+)%s*=?%s*([%d%.e%+%-]*)$")
-            local i=modes[weapon or query]
+            local i=mode(s,weapon or query)
             if i and not field then show(s,i)
             elseif i and (value=="" or tonumber(value)) then
                 field=alias(field)
@@ -312,7 +324,7 @@ function AC6CreateConsole()
                 end
                 local result=values(s.racks[i])[field]
                 if result==nil then error("Unknown field. Try show "..weapon,0) end
-                output(names[i].."."..field.." = "..string.format("%.6g",result))
+                output(s.racks[i].code.."."..field.." = "..string.format("%.6g",result))
             else
                 runLua(line,p,staging)
             end
@@ -361,8 +373,10 @@ function AC6CreateConsole()
         end
         row(1,"AC6   /   SANDBOX   /   LUA      "..(staging and "NEXT SORTIE" or "PAUSED").."      Enter  Run      Esc  Close")
         for i,r in ipairs(p.weapons.racks) do
-            row(i+1,string.format("%s    AMMO %s    LOCK %g ft    LIFE %g s    DMG %g",
-                names[i],r.profile.unlimited==1 and "INF" or tostring(r.ammo),r.profile.lock,r.profile.lifetime/120,r.profile.damage))
+            local fixed=r.code=="UGB" or r.code=="RCL"
+            row(i+1,string.format(fixed and "%s    AMMO %s    BLAST %g m    LIFE %g s    DMG %g"
+                or "%s    AMMO %s    LOCK %g ft    LIFE %g s    DMG %g",
+                r.code,r.profile.unlimited==1 and "INF" or tostring(r.ammo),fixed and r.profile.radius or r.profile.lock,r.profile.lifetime/120,r.profile.damage))
         end
         row(4,"M"..p.mission.."  /  "..hint(p.mission).."  /  help")
         for i=1,10 do row(4+i,lines[#lines-10+i] or "") end
@@ -426,7 +440,7 @@ function AC6CreateConsole()
                     replace("")
                     AC6Video.pause(true)
                     AC6Music.pauseBrief(true)
-                    if #lines==0 then output("mssl ammo 999     xma4 lock 45000     show xma4     help") end
+                    if #lines==0 then output("sp ugb    sp rcl    sp xma4    show sp    refill all    help") end
                 end
             elseif not down then mods.ins=nil end
             return true

@@ -18,6 +18,11 @@ p.x,p.fx,p.fz,p.rx,p.rz=0,0,1,1,0
 C.reset()
 assert(C.presentation(p,.5)==p)
 local finish=D.finish
+local speech=AC6Radio.hud
+function AC6Radio.hud(owner,cam)
+    assert(owner==p,"radio was given an interpolated render pose")
+    speech(owner,cam)
+end
 local count,delay=0,0
 function D.finish()
     local n=finish()

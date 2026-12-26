@@ -22,6 +22,7 @@ function R.start()
     R.clear()
     R.mission=AC6Menu.mission
     R.startPoint=AC6Menu.startPoint
+    R.slot=AC6Menu.slot or 1
     R.level,R.weapon,R.free=AC6Menu.level,AC6Menu.weapon,AC6Menu.free
     R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
 end
@@ -51,22 +52,29 @@ function R.prepare()
     local pilot=R.saved.pilot
     AC6Menu.level,AC6Menu.free=R.level,R.free
     AC6Menu.weapon=pilot and pilot.weapons.mode or R.weapon
+    AC6Menu.slot=R.slot
+    AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane or 1,R.wingSlot or 1
 end
 function R.restore(resume)
     local state=resume and R.saved or R.save
     if not state then return end
     if resume then
         R.weapon=AC6Menu.weapon
+        R.slot=AC6Menu.slot or R.slot
         R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
     end
     AC6Menu.mission=R.mission or 1
     AC6Menu.startPoint=R.startPoint
     AC6Menu.level,AC6Menu.weapon,AC6Menu.free=R.level,R.weapon,R.free
     AC6Menu.activeLevel,AC6Menu.activeWeapon=R.level,R.weapon
+    AC6Menu.slot=R.slot
+    AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane or 1,R.wingSlot or 1
     R.saved=nil
     if state.restart then return end
     AC6Menu.stats[3]=state.kills
     local pilot=copy(state.pilot)
+    if resume then AC6Weapons.equip(pilot.weapons,R.slot) end
+    AC6Menu.slot=pilot.weapons.slot or 1
     if resume or not pilot.weapons.sipli then AC6Menu.configureWing(pilot.weapons) end
     if resume and pilot.weapons.mode~=R.weapon then
         AC6Weapons.press(pilot,{},tostring(R.weapon))

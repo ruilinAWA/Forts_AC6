@@ -9,6 +9,9 @@ local main={"campaign","online","options","stats"}
 local sizes={main=#main,campaign=5,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=5}
 local hangarPages={store=true,hangar=true,loadout=true,wingplane=true,wingloadout=true}
 function M.inHangar() return hangarPages[M.page] end
+local function selectWing()
+    return M.free or M.mission>=2
+end
 local track={"01A","01B","02","03","04A","04B","05","06","07","08","09A","09B",
     "10","11","12A","12B","13A","13B","14A","14B","15A","15B","CAMPAIGN_MENU1","CAMPAIGN_MENU2",
     "ONLINE_MENU","BRIEFING1","BRIEFING2","BRIEFING3","BRIEFING4","SORTIE1","SORTIE2",
@@ -105,6 +108,7 @@ local function updatePlayer()
 end
 local function page(key,row)
     M.standby=false
+    if M.page=="wingplane" or M.page=="wingloadout" then A.wingPrompt(nil) end
     if M.page=="brief" then briefing.stop() end
     if M.page=="departure" then departure.stop() end
     if M.page=="player" then stopPlayer() end
@@ -120,7 +124,7 @@ local function page(key,row)
     if key=="player" then stopPlayer()
     elseif key=="intro" then A.stop()
     elseif key=="brief" then briefing.start(M.mission)
-    elseif key=="departure" then departure.start(M.mission==3 and M.level==6)
+    elseif key=="departure" then departure.start()
     elseif key=="store" then store.enter() A.play("HANGAR")
     elseif hangarPages[key] then
         if key=="hangar" then store.enter(M.row)
@@ -158,6 +162,7 @@ function M.home(paused)
 end
 function M.close()
     M.standby=false
+    if M.page=="wingplane" or M.page=="wingloadout" then A.wingPrompt(nil) end
     if M.page=="brief" then briefing.stop() end
     if M.page=="departure" then departure.stop() end
     if M.page=="player" then stopPlayer() end
@@ -169,7 +174,7 @@ end
 function M.missionMenu(mission,brief,chartOnly)
     M.close()
     A.stop()
-    M.mission,M.weapon=mission,1
+    M.mission,M.weapon,M.slot=mission,1,1
     if chartOnly then M.free=true end
     if brief and mission==3 then M.startPoint=1 end
     if chartOnly or ((mission==2 or mission==3) and M.free and M.level==6) then
@@ -195,9 +200,14 @@ function M.configureWing(s)
     -- Reapplying the same loadout on checkpoint restore preserves spent SP.
     if wing.aircraft~=plane.code or wing.specialWeapon~=sp.code or not wing.specialAmmo then
         wing.specialAmmo=sp.ammo
+        wing.strikeRack,wing.burst,wing.nextSolution=nil,nil,nil
+        if plane.code=="F-16C" and (sp.code=="UGB" or sp.code=="RCL") then
+            wing.strikeRack=AC6Weapons.stockRack(2,s.level,M.wingSlot)
+            wing.specialAmmo=wing.strikeRack.ammo
+        end
     end
     wing.aircraft,wing.specialWeapon=plane.code,sp.code
-    wing.model=({["F-16C"]="f16",["F/A-18F"]="f18",["Mirage2000-5"]="mir",["Rafale M"]="rafale"})[plane.code] or plane.code
+    wing.model=({["F-16C"]="f16",["F/A-18F"]="f18",["Mirage2000-5"]="mir",["Rafale M"]="rafale",["Su-33"]="su33"})[plane.code] or plane.code
 end
 function M.configure(p)
     M.stats[1]=M.stats[1]+1
@@ -205,13 +215,25 @@ function M.configure(p)
     local s=p.weapons
     s.mode=M.weapon
     AC6Weapons.configureDifficulty(p,M.level)
+    AC6Weapons.equip(s,M.slot or 1)
     if M.level==6 and not s.solo then
         s.targets,s.remaining,s.objectives,s.awaitingRetreat={},0,0,true
         s.friends,s.enemyMissiles,s.airMissiles={},{},{}
         s.wingman,s.wing,s.interceptor=nil,"standby",nil
-        if M.free then AC6CombatAI.addWingman(p,s) end
     end
+    if M.level==6 and M.free and not s.wingman then AC6CombatAI.addWingman(p,s) end
     M.configureWing(s)
+end
+local function enterHangar()
+    M.plane,M.slot,M.wingPlane,M.wingSlot=1,1,1,1
+    if continuing then
+        M.slot=AC6Sortie.slot or 1
+        if selectWing() then
+            M.wingPlane=AC6Sortie.wingPlane or 1
+            M.wingSlot=AC6Sortie.wingSlot or 1
+        end
+    end
+    push("hangar")
 end
 local function finishBrief()
     if history[#history] and history[#history][1]=="prep" then back() else page("prep") end
@@ -240,29 +262,15 @@ local function choose()
         if r==1 then
             M.mission=1
             push("intro")
-        elseif r==2 then
-            M.mission,M.weapon=2,1
-            if M.level==6 then return "start" end
-            push("intro")
-        elseif r==3 then
-            M.mission,M.weapon,M.startPoint=3,1,1
-            if M.level==6 then push("departure") else push("intro") end
+        elseif r==2 or r==3 then
+            M.mission,M.weapon,M.startPoint=r,1,1
+            if M.level==6 then enterHangar() else push("intro") end
         else M.status=13 end
     elseif k=="intro" then page("brief")
     elseif k=="brief" then
         if briefing.advance() then finishBrief() end
     elseif k=="prep" then
-        if r==1 then
-            M.plane,M.slot,M.wingPlane,M.wingSlot=1,1,1,1
-            if continuing and M.free then
-                local i,j=AC6Sortie.wingPlane,AC6Sortie.wingSlot
-                local stock=store.inventory[i]
-                if stock then
-                    M.wingPlane=i
-                    if j and stock[store.planes[i].weapons[j].code] then M.wingSlot=j end
-                end
-            end
-            push("hangar")
+        if r==1 then enterHangar()
         elseif r==2 then push("store")
         elseif r==3 then push("brief")
         elseif r==5 then push("gallery")
@@ -354,6 +362,7 @@ local function handle(name,k)
     if M.standby then
         if name=="b" or name=="mouseright" or name=="backspace" then
             M.standby=false
+            if store.wing then A.wingPrompt(nil) end
         elseif name=="enter" or name=="space" then
             if not continuing then M.weapon=1 end
             page("departure")
@@ -369,14 +378,20 @@ local function handle(name,k)
                 if M.wingPlane~=store.index then M.wingSlot=1 end
                 M.wingPlane=store.index
                 push("wingloadout",M.wingSlot)
+                A.wingPrompt("wingweapon")
             else
                 M.plane=store.index
-                push("loadout")
+                push("loadout",M.slot)
             end
         elseif action=="confirm" then
             if store.wing then M.wingSlot=store.slot else M.slot=store.slot end
-            if M.free and M.mission==1 and not store.wing then push("wingplane",M.wingPlane)
-            else M.standby=true end
+            if selectWing() and not store.wing then
+                push("wingplane",M.wingPlane)
+                A.wingPrompt("wingplane")
+            else
+                M.standby=true
+                if store.wing then A.wingPrompt("wingready") end
+            end
         end
         return
     end
@@ -408,7 +423,7 @@ function M.key(name)
         if M.mission==3 then
             if name=="mouseleft" then name=pointer(true) end
             if name=="mouseright" or name=="b" or name=="backspace" then
-                if M.level==6 then back() else page("prep") end
+                if M.level==6 then page("wingloadout",M.wingSlot) else page("prep") end
                 return nil,"back"
             end
             if name=="up" or name=="w" or name=="a" then M.row=(row+1)%3+1
@@ -585,7 +600,7 @@ function M.draw(dt,held,suspended)
         if k=="departure" and departure.ready then
             departure.draw(box,M.level,M.free,M.mission,M.row)
         else
-            store.standby(box,M.plane,M.slot,M.free and M.mission==1 and M.wingPlane or nil,M.wingSlot,k=="departure")
+            store.standby(box,M.plane,M.slot,selectWing() and M.wingPlane or nil,M.wingSlot,k=="departure")
         end
     elseif hangarPages[k] then store.draw(box,dt,M.stats)
     elseif k=="map" then chart(r)
