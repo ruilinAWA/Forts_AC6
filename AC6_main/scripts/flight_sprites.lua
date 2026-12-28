@@ -127,4 +127,6 @@ function AC6FlightSprites(emit)
             add(prefix.."esm_"..name.."_sp")
         end
     end
+    -- Generic light/shadow coverage, shared by every inspection view.
+    emit("BayLight","menu/hangar_ui/falloff","AC6_BayLight")
 end

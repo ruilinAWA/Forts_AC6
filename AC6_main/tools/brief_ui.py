@@ -1,5 +1,6 @@
 """Build multilingual UI sprites for the first mission, independently of the film."""
 from pathlib import Path
+import menu_type
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 
@@ -60,15 +61,7 @@ def table(w,h,rows,cols):
     for x in cols:d.line((x,0,x,h-1),fill=border)
 
 def interfaces():
-    for isfree,s in enumerate(['战役|Campaign|Кампания','自由任务|Free mission|Свободная миссия']):
-        begin(810,108)
-        for i,v in enumerate([s,'任务 01|Mission 01|Задание 01','简报|Briefing|Инструктаж']):
-            label(2,22+i*30,'>'*(i+1)+' '+v.split('|')[lang],22,gap=5 if not lang else 2)
-        save('head'+str(isfree))
-    if not lang:
-        begin(166,42)
-        label(2,22,'> 战役',22,gap=6)
-        save('campaign')
+    menu_type.briefing(out,1,lang)
     begin(530,54,panel)
     label(10,27,'Gracemeria(首都)侵攻作战|Invasion of Gracemeria|Вторжение в Грейсмерию',30,fg,510)
     save('title')

@@ -40,7 +40,7 @@ end
 local function terminal()
     local rows,first,lastScene={},math.huge,0
     for _,c in pairs(controls) do
-        if c.show and c.file and c.parent=='ac6_flight' then
+        if c.show and c.file and (c.parent=='ac6_flight' or c.parent:match('^ac6_bay_')) then
             local code=c.file:match('/console/g(%d+)%.png')
             if code then
                 assert(c.pos.z==-44)
@@ -79,6 +79,25 @@ local C=AC6Console
 assert(C and not C.open)
 tap('Insert') run(2) assert(not C.open)
 toggle() assert(C.open and terminal() and AC6Menu.page=='main' and panels==1)
+local H=AC6Hangar
+cmd('money') assert(last()=='Money = 0')
+-- Exercise key names from both the main keyboard and the number pad.
+typein("money ") OnKey("DIK_LSHIFT",true) tap("DIK_EQUALS") OnKey("DIK_LSHIFT",false)
+typein("50") tap("return") run(2)
+assert(H.credits==50)
+for _,key in ipairs({"DIK_MINUS","NumPad +","Keypad Minus","DIK_ADD","DIK_SUBTRACT"}) do
+    typein("money ") tap(key) tap("DIK_NUMPAD5") tap("DIK_NUMPAD0") tap("DIK_NUMPADENTER") run(2)
+    assert(H.credits==((key=="NumPad +" or key=="DIK_ADD") and 50 or 0),key)
+end
+cmd('money +5000') assert(last()=='Money = 5000' and H.credits==5000)
+cmd('money - 1200') assert(H.credits==3800)
+cmd('show money') assert(last()=='Money = 3800')
+for _,bad in ipairs({'money 1.5','money -','money +-12','money 3e2','money 99999999999','money 9999999999'}) do
+    typein(bad) tap('enter') run(2)
+    assert(last():find('! ') and H.credits==3800,last())
+end
+cmd('money -9999') assert(H.credits==0)
+cmd('money 7000')
 cmd('mssl ammo 900')
 cmd('xma4 lock 40000')
 cmd('xma4.lifetime=16')
@@ -96,6 +115,9 @@ local tick=s.tick
 screenW,screenH=1067,600
 tap('Ctrl+Shift+Alt+Ins') run(2)
 assert(C.open and terminal())
+assert(H.credits==7000)
+cmd('money -1000')
+assert(H.credits==6000 and pilot.score==0 and s.tick==tick)
 snapshot('console')
 local count=calls
 run(30) assert(calls==count and tick==s.tick)
@@ -200,6 +222,7 @@ assert(pilot.weapons.finale.phase=='escape' and pilot.remainingTicks>35980)
 assert(#pilot.weapons.targets==43+8+8 and AC6Sortie.save==cp)
 tap('enter') run(2) tap('down') tap('enter') run(3)
 assert(pilot.weapons.finale.phase=='hold' and pilot.weapons.racks[1].ammo==900)
+assert(H.credits==6000)
 toggle() cmd('skip 3') run(4)
 assert(pilot.weapons.finale.phase=='nimbus' and #pilot.weapons.finale.zones==1)
 assert(#pilot.weapons.finale.zones[1].shots==6)
@@ -388,6 +411,24 @@ assert(E.phase=="report" and active("finale/zhcampaign"))
 tap("space") run(2)
 tap("enter") run(3)
 assert(E.phase=="thanks" and active("finale/zhthanks"))
+-- The shop uses grouped bay controls. Its live balance must be editable
+-- here as well as in flight, without replaying purchases or granting stock.
+OnRestart() run(4)
+M.missionMenu(1,false) run(3)
+for _,key in ipairs({"down","enter","enter","enter"}) do tap(key) run(3) end
+assert(M.page=="store" and H.slot==2 and not H.inventory[1].UGB)
+toggle() cmd("money -99999999") toggle()
+tap("enter") run(2)
+assert(H.credits==0 and H.notice=="funds")
+toggle() cmd("money +3900") toggle()
+assert(not H.notice and H.credits==3900 and not H.inventory[1].UGB)
+tap("enter") run(2) assert(H.dialog=="confirm")
+toggle() cmd("money -1") toggle()
+tap("enter") run(2)
+assert(H.credits==3899 and not H.inventory[1].UGB and H.notice=="funds")
+toggle() cmd("money +1") toggle()
+tap("enter") run(2) tap("enter") run(2)
+assert(H.credits==0 and H.inventory[1].UGB and H.notice=="bought")
 game='Skirmish' OnRestart() run(2)
 assert(not AC6Console and not terminal() and not AC6LocalCompiler)
 """)

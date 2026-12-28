@@ -94,9 +94,17 @@ near(t,expected,.001)
 near(y,0,.001)
 near(z,sol.oz+t*p.speed*AC6Flight.speedScale,.001)
 tank.x,tank.z=x,z
-local other=contact(s,x+247.5,y,z)
-local outside=contact(s,x+247.51,y,z)
-assert(r.profile.radius==247.5 and r.profile.damage==6)
+local other=contact(s,x+148,y,z)
+local damaged=contact(s,x+149,y,z)
+local outer=contact(s,x+270,y,z)
+local half=contact(s,x+148.5,y,z)
+local far=contact(s,x,y,z+222.75)
+local edge=contact(s,x+297,y,z)
+local outside=contact(s,x+297.01,y,z)
+local hidden=contact(s,x,y,z)
+hidden.unmarked=true
+half.health,far.health=8,8
+assert(r.profile.radius==297 and r.profile.damage==6)
 local friend=contact({targets=s.friends},x,2,z)
 fire(p)
 local bomb=s.shots[1]
@@ -109,27 +117,88 @@ assert(tank.health==3 and other.health==3 and not s.solution)
 step(p,2)
 near(bomb.x,x,1e-6) near(bomb.y,y,1e-6) near(bomb.z,z,1e-6)
 assert(p.score==300 and tank.health==0 and other.health==0 and outside.health==3 and friend.health==3)
+near(half.health,5,1e-7) near(far.health,6.5,1e-7)
+near(damaged.health,3-6*(1-149/297),1e-7) near(outer.health,3-6*(1-270/297),1e-7)
+assert(edge.health==3 and hidden.health==3 and not s.lastMissileHit)
 assert(#s.shots==0 and #s.feed==2 and s.replay.shots[1].hit and #s.replay.shots[1]>12)
 tracks(p,0)
 fire(p)
 assert(not s.shots[1].store and s.shots[1].kind==1 and s.racks[1].ammo==98)
 print("UGB: predicted impact, damage, score, replay and recycled missile OK")
 
--- An actual rocket crosses the flat ground at the origin. The target on
--- the radius takes one full hit, and the next centimetre is safe.
+-- The first rocket crosses the ground at the origin. Check 3D distance,
+-- the zero-damage boundary and the credit for the single lethal hit.
 do
     local pilot,state,rack=spawn(3)
-    assert(rack.profile.radius==127.5 and rack.profile.damage==4)
+    assert(rack.profile.radius==153 and rack.profile.damage==4)
     fire(pilot)
     local rocket=state.shots[1]
     rocket.x,rocket.y,rocket.z=0,1,0
     rocket.fx,rocket.fy,rocket.fz=0,-1,0
-    local edge=contact(state,127.5,0,0)
-    local beyond=contact(state,127.51,0,0)
+    local nearTarget=contact(state,38.25,0,0)
+    local damaged=contact(state,39,0,0)
+    local outer=contact(state,140,0,0)
+    local middle=contact(state,0,76.5,0,"air")
+    local farTarget=contact(state,0,0,114.75)
+    local edge=contact(state,153,0,0)
+    local beyond=contact(state,153.01,0,0)
     edge.health,beyond.health=10,10
     step(pilot,1)
-    assert(#state.shots==0 and edge.health==6 and beyond.health==10)
+    assert(#state.shots==0 and edge.health==10 and beyond.health==10)
+    assert(nearTarget.health==0 and middle.health==1 and farTarget.health==2)
+    near(damaged.health,3-4*(1-39/153),1e-7) near(outer.health,3-4*(1-140/153),1e-7)
+    assert(pilot.score==150 and state.replay.shots[1].hit and not state.lastMissileHit)
 end
+
+-- A cannon shell can hit the ground between contacts, or touch one contact
+-- directly. Air contacts and ground splash are separate.
+do
+    local pilot,state=spawn(2)
+    pilot.x,pilot.y,pilot.z=1.55,50,-.16
+    pilot.fx,pilot.fy,pilot.fz=0,-1,0
+    pilot.ux,pilot.uy,pilot.uz=0,0,1
+    local close=contact(state,54,0,0)
+    local far=contact(state,0,0,67.5)
+    local safe=contact(state,90,0,0)
+    local low=contact(state,26,10,0,"air")
+    W.step(pilot,{tap=true},flat) step(pilot,7)
+    assert(#state.shots==0 and state.replay.shots[1].hit)
+    near(close.health,2.2,1e-7) near(far.health,2.5,1e-7)
+    assert(safe.health==3 and low.health==3 and pilot.score==0)
+    step(pilot,8)
+    W.step(pilot,{tap=true},flat) step(pilot,7)
+    near(close.health,1.4,1e-7) near(far.health,2,1e-7)
+    -- A barrier on the positive X side protects just the first contact.
+    W.splash(pilot,{kind=0,x=0,y=0,z=0,fx=0,fy=-1,fz=0},nil,
+        {shot=function(x,y,z,dx,dy,dz) return dx>20 and 20/dx or 1 end})
+    near(close.health,1.4,1e-7) near(far.health,1.5,1e-7)
+
+    -- Use the real first two vehicles and terrain with the AI held still.
+    local P=AC6Sipli
+    local original={mission=3,score=0}
+    P.reset(original) W.reset(original)
+    local a,b=original.weapons.targets[1],original.weapons.targets[2]
+    local mx,mz=(a.x+b.x)*.5,(a.z+b.z)*.5
+    pilot,state=spawn(2)
+    pilot.x,pilot.y,pilot.z=mx+1.55,P.surface(mx,mz)+50,mz-.16
+    pilot.fx,pilot.fy,pilot.fz=0,-1,0
+    pilot.ux,pilot.uy,pilot.uz=0,0,1
+    local one=contact(state,a.x,a.y,a.z)
+    local two=contact(state,b.x,b.y,b.z)
+    W.step(pilot,{tap=true},P) step(pilot,7,P)
+    print("Sipli midpoint: HP left",one.health,two.health)
+    assert(one.health>2.4 and one.health<2.65 and two.health>2.4 and two.health<2.65)
+
+    pilot,state=spawn(2)
+    pilot.x,pilot.y=1.55,800-.16
+    local body=contact(state,21,800,50,"air")
+    local neighbor=contact(state,18,800,60,"air")
+    local friend=contact({targets=state.friends},0,800,35,"air")
+    W.step(pilot,{tap=true},flat) step(pilot,7)
+    assert(body.health==1 and friend.health==3)
+    assert(neighbor.health==3)
+end
+print("UGB, RCL and cannon: linear splash, contact, ground, friendlies and boundary OK")
 
 p,s,r=spawn(2)
 for i=1,5 do fire(p) end
@@ -180,11 +249,13 @@ W.press(p,{},"2")
 assert(r[1]==1)
 fire(p) assert(r.ammo==18 and r[1]==600)
 s.finale={phase="egress"}
-step(p,25) assert(not s.burst)
-print("RCL: 12 alternating unassisted releases, live aim, single debit, cooldown and ceasefire OK")
+step(p,25) assert(s.burst and s.burst.index==3)
+step(p,242) assert(not s.burst and r.ammo==18)
+print("RCL: 12 alternating unassisted releases, live aim, single debit, cooldown and victory ripple OK")
 
 p,s,r=spawn(3)
 local target=contact(s,AC6Mesh.mounts[5].x,800+AC6Mesh.mounts[5].y-102,1000+AC6Mesh.mounts[5].z,"air")
+target.health,target.maxHealth=4,4
 fire(p) step(p,103)
 assert(target.health==0 and p.score==150)
 R.start()

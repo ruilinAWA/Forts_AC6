@@ -93,11 +93,34 @@ end
 -- Radio is independent of both weapon switches and Nimbus effects.
 -- Only adjust a music stream whose original gain we control.
 local radio,radioPaused
+local atField=false
 local function musicLevel()
     return S.musicVolume*.01*(radio and gain()>0 and .62 or 1)
 end
+-- Only suspend the sortie stream. ATC, navigation and the other effects
+-- stay live, and the same music handle resumes on the return flight.
+local function fieldMix()
+    if key~="03" or not valid(channel) then return end
+    -- The final ATC call may have ended, or the player may have changed
+    -- the volume, while the stream was paused.
+    if not atField and S.musicMode==1 and AdjustStreamVolume then
+        pcall(AdjustStreamVolume,channel,0,musicLevel())
+    end
+    if PauseStream then
+        local ok,result=pcall(PauseStream,channel,atField,0)
+        if ok and result~=false then return end
+    end
+    if AdjustStreamVolume and (atField or S.musicMode~=1) then
+        pcall(AdjustStreamVolume,channel,0,atField and 0 or 1)
+    end
+end
+function music.pauseField(on)
+    if atField==on then return end
+    atField=on
+    fieldMix()
+end
 local function mixRadio()
-    if valid(channel) and S.musicMode==1 and AdjustStreamVolume then
+    if not atField and valid(channel) and S.musicMode==1 and AdjustStreamVolume then
         pcall(AdjustStreamVolume,channel,radio and .14 or .45,musicLevel())
     end
 end
@@ -156,8 +179,8 @@ local inbound={"inbound1.mp3","inbound2.mp3","inbound3.mp3"}
 local warning
 function music.weaponState(s,missileLevel,trackedUntil)
     local active=s and not (s.finale and s.finale.phase=="egress")
-    sustain(7,"gun.mp3",active and s.gun>0)
-    sustain(8,"lock.mp3",active and s.selected and s.selected.locked and s.racks[s.mode].ammo>0)
+    sustain(7,"gun.mp3",s and s.gun>0)
+    sustain(8,"lock.mp3",s and s.selected and s.selected.locked and s.racks[s.mode].ammo>0)
     -- Slot 8 is our seeker. Slot 9 is the receiver, with inbound priority.
     local file=active and (inbound[missileLevel] or (trackedUntil and trackedUntil>=s.tick and "tracked.mp3"))
     if warning~=file then
@@ -182,6 +205,7 @@ local function stopChannel()
 end
 function music.stopCombat()
     stopUI()
+    atField=false
     flightPaused=false
     warning=nil
     local oldEffects=effects
@@ -221,6 +245,7 @@ function music.play(name,loop)
         return false
     end
     channel,key,repeatTrack=id,name,loop
+    if name~="03" then atField=false elseif atField then fieldMix() end
     if Log then Log("[AC6] playing "..name.." "..file) end
     return true
 end
@@ -248,7 +273,7 @@ function music.apply(field)
     if field=="musicMode" or field=="musicVolume" then
         if not valid(channel) then return end
         if field=="musicVolume" and AdjustStreamVolume then
-            pcall(AdjustStreamVolume,channel,.04,musicLevel())
+            if not atField then pcall(AdjustStreamVolume,channel,.04,musicLevel()) end
         else
             local name,loop=key,repeatTrack
             stopChannel()
@@ -299,12 +324,13 @@ end
 function music.pauseBrief(paused)
     music.pauseFlight(paused)
     if not PauseStream then return end
-    if valid(channel) then pcall(PauseStream,channel,paused,0) end
+    if valid(channel) and not atField then pcall(PauseStream,channel,paused,0) end
     if valid(cue) then pcall(PauseStream,cue,paused,0) end
     if valid(missionFx) then pcall(PauseStream,missionFx,paused,0) end
 end
-function music.startMatch(mission)
+function music.startMatch(mission,servicing)
     music.stop()
+    atField=mission==3 and servicing==true
     return music.play(mission==3 and "03" or mission==2 and "02" or "01A")
 end
 

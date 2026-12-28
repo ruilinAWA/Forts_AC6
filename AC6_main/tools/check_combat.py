@@ -125,7 +125,8 @@ assert(fire(0,1350,free)==2)
 assert(fire(0,1750,free)==2)
 local health,travel=fire(0,1950,free)
 assert(health==4) zero(travel-1255*1.5)
-assert(fire(12,900,free)==2 and fire(18,900,free)==4)
+-- Muzzle x = -1.55. The extra tolerance is for one aircraft, not a blast.
+assert(fire(12,900,free)==2 and fire(20,900,free)==2 and fire(21,900,free)==4)
 local wall={shot=function(x,y,z,u,v,dz)
     if z<900 and z+dz>=900 then return (900-z)/dz end
     return 1

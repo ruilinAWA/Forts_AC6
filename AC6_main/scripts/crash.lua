@@ -24,11 +24,8 @@ function C.event(x,y,z,fx,fz,air)
     local kind=air and "air" or y<10 and not (AC6Camera.scene or AC6Bay).isLand(x,z) and "sea" or "land"
     return {x=x,y=max(1,y),z=z,bearing=math.atan2(fx,fz),kind=kind}
 end
-local debris={}
-function C.start(event,network)
-    C.active,C.t,C.choice,C.network,C.eventData=true,0,1,network,event
-    C.last,C.nextPaint=-1,0
-    AC6Music.failure()
+local function debrisFor(event)
+    local debris={}
     local seed=floor(event.x*7+event.z*11+event.y*3)%65521
     local function rand()
         seed=(seed*251+97)%65521
@@ -40,6 +37,14 @@ function C.start(event,network)
         debris[i]={x=cos(a)*speed,z=sin(a)*speed,y=rand()*24+(event.kind=="air" and -11 or 4),
             spin=rand()*14+6,size=.35+rand()*1.38,phase=rand()*6.283}
     end
+    return debris
+end
+local debris
+function C.start(event,network)
+    C.active,C.t,C.choice,C.network,C.eventData=true,0,1,network,event
+    C.last,C.nextPaint=-1,0
+    AC6Music.failure()
+    debris=debrisFor(event)
 end
 function C.stop()
     C.active,C.eventData=false,nil
@@ -147,9 +152,9 @@ local function wreckage(t,air)
         end
     end
 end
-local function fragments(t,air)
+local function fragments(t,air,items)
     local drag=(1-exp(-1.22*t))/1.22
-    for i,p in ipairs(debris) do
+    for i,p in ipairs(items) do
         local x,y,z=p.x*drag,p.y*t-4.9*t*t,(p.z+10)*drag
         if (air or y>0) and (i<=11 or t<1.25) then
             local u,v,k=project(x,y,z)
@@ -178,7 +183,7 @@ local function fragments(t,air)
         end
     end
 end
-local function blast(e,t)
+local function blast(e,t,items)
     local sea,air=e.kind=="sea",e.kind=="air"
     local rise=1-exp(-5*t)
     local burn=sat(1-t/(sea and .97 or 1.78))
@@ -228,13 +233,23 @@ local function blast(e,t)
         puff(glow,0,3,drift,24,20,tint(255,223,127,1.4-2.6*t))
     end
     wreckage(t,air)
-    fragments(t,air)
+    fragments(t,air,items)
     if sea then
         for i=1,7 do
             local h=max(0,(10+7*sin(7*i))*rise-5*t*t)
             puff(smoke[i%3],(i-4)*4*spread,h*.35,-9*spread,7+4*rise,4+h,tint(217,243,255,.88-.34*t))
         end
     end
+end
+-- Airport mishaps share the impact camera and particles while the
+-- mission, failure music and the normal crash menu stay untouched.
+function C.runwayImpact(event,t,scenery)
+    event.pieces=event.pieces or debrisFor(event)
+    camera(event,t)
+    scenery(cam)
+    D.airspace()
+    blast(event,t,event.pieces)
+    return cam
 end
 function C.draw(dt)
     C.t=C.t+dt
@@ -252,7 +267,7 @@ function C.draw(dt)
     local scene=AC6Camera.scene or AC6Bay
     scene.draw(cam,true)
     D.sprite(1,0,0,w,h,-60,tint(17,13,21,.12+.26*sat(age-1)))
-    blast(C.eventData,age)
+    blast(C.eventData,age,debris)
     if t<.19 then D.sprite(1,0,0,w,h,-70,tint(255,236,187,.67*(1-t/.19)^2)) end
     D.sprite(label,.422*w,.408*h,.156*w,.044*h,-70,white)
     local lang=localized[AC6Settings.locale]

@@ -250,6 +250,10 @@ f.exitLeft=5
 run(5)
 assert(E.phase=="report" and active('finale/zhpanel') and active('finale/zhcampaign'))
 local a=E.stats
+local record=AC6Gallery.log.missions[1]
+assert(record.grade==E.grade and record.ticks==f.endTick and record.score==f.score)
+assert(record.damage==E.damage and record.share==a.share and record.level==s.level)
+assert(record.weapons~=a.weapons and record.weapons[1]==a.weapons[1])
 assert(a.points==200*a.own and a.own+a.team==s.summary.total)
 assert(a.weapons[0]+a.weapons[1]+a.weapons[2]==100)
 assert(AC6Hangar.credits==f.score and not AC6Sortie.save)
@@ -328,7 +332,7 @@ assert(M.page=="wingplane" and AC6Hangar.wing)
 tap("enter","enter")
 assert(M.standby and active("menu/m02/zh/standby"))
 tap("enter")
-run(180)
+run(210)
 assert(AC6Departure.ready and active("menu/m02/zh/campaignHead"))
 """)
 snap('campaign02-deploy')
@@ -343,6 +347,9 @@ AC6VitozeRaid.finish(s,pilot)
 s.finale.exitLeft=1
 run(78)
 assert(E.phase=="report" and not E.done and E.line==0)
+local record=AC6Gallery.log.missions[2]
+assert(record.grade==E.grade and record.score==s.finale.score and record.ticks==s.finale.endTick)
+assert(record.aircraft=="F-16C" and record.damage==E.damage and record.wing==true)
 tap('mouse left')
 assert(active("finale/zhvreport0") and audio[#audio]:find('vreport0.mp3',1,true))
 local cue=#audio
@@ -394,7 +401,7 @@ tap("enter","enter","enter")
 assert(M.page=="wingplane" and AC6Hangar.wing)
 tap("enter","enter")
 assert(M.standby and active("menu/m03/zh/standby"))
-tap("enter") run(180)
+tap("enter") run(210)
 assert(AC6Departure.ready and active("menu/m03/zh/campaignHead") and active("menu/m03/start1"))
 for i,locale in ipairs({"en","ru","zh"}) do
     AC6Settings.locale=locale
@@ -416,6 +423,10 @@ assert(AC6SipliOps.skip(s,pilot,5))
 s.finale.exitLeft=1
 run(78)
 assert(E.phase=="report" and E.mission==3 and active("finale/zhsipli") and active("finale/zhcampaign"))
+local record=AC6Gallery.log.missions[3]
+assert(record.score==s.finale.score and record.ticks==s.finale.endTick and record.grade==E.grade)
+assert(record.ranks~=E.ranks and record.ranks[4] and record.wing==s.finale.wing)
+for i=1,4 do assert(record.ranks[i]==E.ranks[i]) end
 assert(not active("finale/zhthanks") and not active("finale/zhfree"))
 assert(AC6Hangar.credits==expectedCredits+s.finale.score)
 expectedCredits=AC6Hangar.credits
@@ -442,6 +453,33 @@ assert(E.phase=='thanks' and not AC6Menu.page)
 tap('mouse left')
 run(3)
 assert(not E.phase and AC6Menu.page=="main" and not AC6Sortie.saved and AC6Hangar.credits==expectedCredits)
+-- Revisit the actual reports through the main menu after the campaign.
+local G,M=AC6Gallery,AC6Menu
+local log=G.log
+assert(G.count()==3 and log.sorties>=3 and log.ticks>0)
+local ticks,sorties=log.ticks,log.sorties
+tap("enter","up","enter","enter")
+assert(M.page=="results" and active("menu/logbook/zh/results"))
+run(30)
+assert(log.ticks==ticks and log.sorties==sorties)
+""")
+snap("gallery-totals")
+lua.execute("""
+local G,M=AC6Gallery,AC6Menu
+tap("b","down","enter")
+for i=3,1,-1 do
+    local record=G.log.missions[i]
+    assert(M.page=="battle" and M.row==i and record.ticks and record.grade and record.score)
+    assert(active("menu/logbook/zh/title"..i) and active("menu/logbook/pick"..i))
+    assert(active("menu/logbook/zh/level"..record.level))
+    if i==3 then assert(active("menu/logbook/zh/ops")) end
+    if i>1 then tap("left") end
+end
+""")
+snap("gallery-campaign")
+lua.execute("""
+tap("b","b","b")
+assert(AC6Menu.page=="main" and AC6Hangar.credits==expectedCredits)
 -- Full-duration evasion and withdrawal with the real flight model and AI.
 local sim=save.pilot
 local s=sim.weapons

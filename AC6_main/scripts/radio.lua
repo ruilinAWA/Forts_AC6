@@ -84,13 +84,13 @@ local personal={
     spLock=true,spGround=true,spFacility=true,spArmour=true,spDown=true,spGuns=true,
     spEvadeOne=true,spSix=true,
 }
-local state,channel
+local state,channel,field
 local function silence()
     state=nil
     A.radio(nil)
 end
 function R.reset()
-    channel=nil
+    channel,field=nil,nil
     silence()
 end
 local function play(q,name,t)
@@ -278,10 +278,41 @@ local function draw(q,t,cam)
     local k=math.min(D.w/1920,D.h/1080)
     local _,lang=S.dialogue()
     if lang then
-        local y=cam.chase and (cam.mix or 0)>0 and 126 or 24
+        local y=clip.base and 48 or cam.chase and (cam.mix or 0)>0 and 126 or 24
         D.sprite(texture(lang.."_"..clip[index][2]),D.cx-576*k,y*k,1152*k,140*k,-70,white)
     end
-    transmission(q.name,clip,index,age,k)
+    if not clip.base then transmission(q.name,clip,index,age,k) end
+end
+-- A fast crossing can occur in the middle of a transmission. Carry its
+-- remaining audio and caption onto the airfield clock. Keep the campaign
+-- channel and its one-shot events intact until the same pilot returns.
+function R.enterField(s)
+    field={busy=0}
+    if state and state.name and state.channel.owner==s then
+        field.name=state.name
+        field.start=state.start-state.time
+        field.busy=state.busy-state.time
+        state.name=nil
+        state.busy,state.quietUntil=state.time,state.time+3
+        return math.max(0,math.ceil((field.busy+.2)*120))
+    end
+    return 0
+end
+function R.leaveField()
+    if field then A.radio(nil) field=nil end
+end
+function R.tower(b,cam,key)
+    local t=b.pilot.weapons.tick/120
+    if not field then field={busy=0} end
+    local q=field
+    finish(q,t)
+    if key and not q.name then
+        local token=(b.phaseAt or 0)+(b.hintAt or 0)
+        if q.last~=token and play(q,"base"..key:sub(1,1):upper()..key:sub(2),t) then
+            q.last=token
+        end
+    end
+    if q.name then draw(q,t,cam) end
 end
 -- A co-op cut is synchronized. Carry only an already speaking voice
 -- through the quiet opening of the movie/report, never a new cue.
@@ -356,6 +387,12 @@ function R.hud(p,cam)
     q.ready=s.tick>=channel.next
     q.missileAlert=cam.missileAlert
     finish(q,t)
+    if s.sipli and not s.finale and p.returnAt and p.fz<0 and p.z-AC6Sipli.returnZ<=3000 then
+        if channel.approach~=p.returnAt and play(q,"baseNear",t) then
+            channel.approach=p.returnAt
+        end
+        return draw(q,t,cam)
+    end
     if phase=="front" then
         AC6SipliRadio.front(q,p,t,play,allowed)
         return draw(q,t,cam)

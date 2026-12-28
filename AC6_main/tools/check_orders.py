@@ -98,21 +98,22 @@ AC6Orders.input(q,k,"up",false)
 assert(q.weapons.wing=="cover" and q.weapons.support.mode=="attack")
 local group=q.weapons.support
 assert(group.expires-group.started==2400)
-local alpha=AC6Camera.external
 local count=0
 local tri=d.tri
 d.tri=function(...) count=count+1 return tri(...) end
 local function render(external)
     count=0
-    AC6Camera.external=external
+    AC6Camera.reset()
+    AC6Camera.look({c=external},.25,1)
     d.begin() w.hud(q,AC6Camera.view(q,1)) d.finish()
+    assert(AC6Camera.external==external)
     return count
 end
 local countWith=render(false)
 local countWithout=render(true)
 assert(countWith>=countWithout+5)
 d.tri=tri
-AC6Camera.external=alpha
+AC6Camera.reset()
 -- Six ordinary contacts, including a designated one behind the pilot.
 local lead={score=0}
 b.reset(lead) w.reset(lead)

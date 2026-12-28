@@ -167,7 +167,7 @@ assert(M.standby and active('menu/m02/zh/standby'))
 if preview: snap('vitoze-hangar')
 lua.execute("""
 tap('enter')
-run(170)
+run(210)
 assert(AC6Departure.ready and active('menu/m02/departure'))
 """)
 if preview: snap('vitoze-deploy')

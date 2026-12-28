@@ -1,17 +1,14 @@
 """Build just the Mission 02 text layers. Playback and stills use vitoze_media.py."""
 from functools import lru_cache
 import hangar_ui
+import menu_type
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 root=Path('media/menu/m02')
 ink,muted,blue,panel,rule='#d6d8dd','#abb6cf','#97c5eb','#070d29','#38466a'
-levels=['简单|Easy|Легко','普通|Normal|Нормально','困难|Hard|Сложно',
-        '专家|Expert|Эксперт','王牌|Ace|Ас']
 title='Vitoze 防空战|Vitoze Aerial Defense|Оборона Витозе'
 mission='任务 02|Mission 02|Задание 02'
-free='自由任务|Free mission|Свободная миссия'
-campaign='战役|Campaign|Кампания'
 goal='击落敌轰炸机（空对空）|Destroy the bombers (air-to-air)|Сбить бомбардировщики (воздушный бой)'
 lines=[
     '一支大规模 Estovakian 轰炸机编队|A large formation of Estovakian bombers|Крупная группа бомбардировщиков Эстовакии',
@@ -85,37 +82,12 @@ for lang,code in enumerate(('zh','en','ru')):
     out=root/code
     out.mkdir(exist_ok=True,parents=True)
     name=tr(mission)+' / '+tr(title)
-    if lang==0:
-        # The other two rows are already part of the Chinese briefing and card.
-        # Restrict replacement to the four characters naming free mission mode.
-        for w,h,x,y,key in ((810,108,28,23,'campaignBrief'),(1050,103,29,24,'campaignHead')):
-            begin(w,h)
-            draw.rectangle((x-4,y-14,x+110,y+14),fill='#100b22')
-            label(x,y,'战 役',21,'#c0bdca')
-            save(key)
-    else:
-        begin(810,108,panel)
-        for i,v in enumerate((campaign,mission,'简报|Briefing|Инструктаж')):
-            label(5,22+i*30,'>'*(i+1)+'  '+tr(v),22)
-        save('campaignBrief')
-        begin(1050,103,panel)
-        for r,t in enumerate((tr(campaign),'',name)):
-            label(4,19+31*r,'>'*(r+1)+'  '+t,22)
-        save('campaignHead')
-    for j,level in enumerate(levels,1):
-        begin(1650,108)
-        draw.rectangle((2,3,100,102),outline=ink,width=2)
-        for y in (18,45,74):
-            draw.line((26,52,48,52,48,y+6,74,y+6),fill=blue,width=2)
-            draw.rectangle((68,y,81,y+13),outline=ink,width=2)
-        draw.rectangle((14,41,37,63),fill=panel,outline=ink,width=3)
-        for i,text in enumerate((tr(level),name),1): label(118,20+i*31,'>'*(i+1)+'  '+text,22)
-        for mode,key in ((free,'prep'),(campaign,'campaign')):
-            draw.rectangle((118,0,1649,34),fill=(0,0,0,0))
-            label(118,20,'>  '+tr(mode),22)
-            save(key+str(j))
+    menu_type.briefing(out,2,lang)
+    menu_type.departure(out,2,lang)
+    menu_type.preparation(out,2,lang)
     hangar_ui.lang,hangar_ui.dest=lang,out
     hangar_ui.page(False,mission=2)
+    hangar_ui.page(False,mission=2,sortie=True)
     hangar_ui.page(True,mission=2)
     hangar_ui.page(False,unknown=True,mission=2)
     hangar_ui.page(False,standby='solo',mission=2)
@@ -138,9 +110,6 @@ for lang,code in enumerate(('zh','en','ru')):
     for y,text,size in [(34,mission,30),(129,title,60),(218,'-|On the brink|На грани',32)]:
         label(500,y,text,size,w=995,center=True)
     save('intro')
-    begin(1050,103,panel)
-    for r,t in enumerate((tr(free),'',name)): label(4,19+31*r,'>'*(r+1)+'  '+t,22)
-    save('head')
     begin(910,103,panel)
     label(7,20,'[ '+tr(mission)+' ]',23,muted)
     label(7,68,title,37)
@@ -149,10 +118,6 @@ for lang,code in enumerate(('zh','en','ru')):
     label(7,18,'-|[ Objective ]|[ Цель ]',22,muted)
     label(7,61,goal,32)
     save('goal')
-    begin(810,108,panel)
-    for i,v in enumerate((free,mission,'简报|Briefing|Инструктаж')):
-        label(5,22+i*30,'>'*(i+1)+'  '+tr(v),22)
-    save('brief')
     begin(454,606,panel)
     label(8,26,title,30)
     for i,(key,value) in enumerate([

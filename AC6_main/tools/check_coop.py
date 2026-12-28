@@ -299,8 +299,19 @@ for i,p in pairs(r.pilots) do
     end
 end
 """)
+# Pilot 1 is still on the respawn screen. Both airborne pilots can fire
+# during the fly-out and all three peers agree on the result.
+before=r.pilots[0].weapons.racks[1].ammo
+key(0,"1")
+key(0,"mouse right")
+key(1,"mouse left")
+key(2,"mouse left")
+step(434)
+assert r.pilots[0].weapons.racks[1].ammo==before-1
+assert r.pilots[1].rejoin>r.world.tick and r.pilots[1].weapons.gun==0
+assert r.pilots[2].weapons.gun>0
 all_lua("data.ac6Flight.world.finale.exitLeft=5")
-for i in range(434,437): step(i)
+for i in range(435,438): step(i)
 for i in range(3):
     assert G[i].AC6Debrief.phase=="report"
     if i==1: assert G[i].AC6Debrief.damage==23

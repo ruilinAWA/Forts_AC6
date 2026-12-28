@@ -16,13 +16,15 @@ Fly an F-16C in *Forts*. Defend Gracemeria alone or with friends. In the single-
 
 **Steam Workshop.** Subscribe to all three items. Enable **Ace Combat 6** under Misc, disable older test builds and start a new match. The main mod loads the map and audio packs.
 
-**Local installation.** Copy all three folders side by side into `Forts/data/mods/`. For a fully local setup, change `Include = {"3858208257","3861990452"}` to `Include = {"AC6_music","AC6_map"}` in the installed copy of [AC6_main/mod.lua](AC6_main/mod.lua). Use the same version and dependency setting on every computer. Enable only one copy of the main mod.
+**Local main mod.** Subscribe to the map and music packs above and let Steam finish downloading them. Copy only `AC6_main` to `Forts/data/mods/` and enable one copy of the main mod. Keep both Workshop IDs in `mod.lua`. The local main reads maps from `steamapps/workshop/content/410900/3861990452`. The repository’s `AC6_map` directory is for building the package.
 
 ## Mission 01 · Fly together
 
 Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
 
 On the hangar standby screen, left-click to deploy or right-click to cancel. Hangar music continues under the Garuda call and stops when the mission map opens. Left-click again to launch.
+
+In the 3D hangar, use numpad **4 / 6** to rotate and **8 / 2** to change camera height. **V** toggles the interface. **Tab** cycles through the description.
 
 Hidden aircraft appear 30 seconds into the mission. Each C-17 drops one infantry fighting vehicle at a time. When enemy numbers run low, two non-TGT formations can arrive from the east. Only the selected target blinks on radar. The medium map stays centered on your aircraft, and radar zoom prioritizes the combat boundary as you approach it.
 
@@ -40,9 +42,13 @@ Confirm the Mission 02 results to start the next campaign briefing. Choose an ai
 
 Complete any two sectors to start the second phase. Each completed sector saves a checkpoint with the current state of both forces. After a crash, you can retry from the latest checkpoint. Only the two successful groups advance. Destroy the remaining **TGT** units and the debrief opens after the last radio call. Confirm the results to see the developer message and campaign progress (3/15). Progress lasts for the current Forts session.
 
+To resupply, cross the southern dashed line heading south. The mission and its music pause. Use **Ctrl** to slow down and **S** to flare. Stop on the runway to repair and rearm, then select special weapons for yourself and your surviving wingman. Accelerate with **Shift** and pull up with **S** at 170. **Space** skips the approach or takeoff.
+
 ## Mission results
 
 In Missions 01 and 02, the results screen replays your flight path in light blue and your missile and cannon fire in orange. Red dots mark hits. In all three missions, press **X** to hide or show the results panel while the replay continues.
+
+While you still control the aircraft after mission success, you can keep firing. The score is already final. The Gallery tracks flight time, sorties, kills and mission statistics during the current game.
 
 ## Sandbox debug commands
 
@@ -53,6 +59,7 @@ The stage number applies to the current mission. To test the ending of Mission 0
 | Command | Effect |
 | --- | --- |
 | `help` · `clear` | Show commands or clear the output |
+| `money` · `money +5000` · `money -5000` | Check hangar funds, add 5,000 or deduct 5,000. The balance cannot drop below zero. |
 | 01 · `skip 1` | Clear the remaining objectives and wait for the cutscene |
 | 01 · `skip 2` / `skip` | Start the Nimbus cutscene |
 | 01 · `skip 3` · `skip 4` | Jump to the first airburst warning or the Su-33 arrival |
@@ -86,7 +93,7 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 
 In campaign missions 02 and 03 and every Free Mission, choose your aircraft and special weapon first, then do the same for SHAMROCK. Both pilots can use the same purchased equipment. Each has separate ammunition. In campaign mission 01, SHAMROCK flies an F-16C with XMA4.
 
-The F-16C carries one special weapon. XMA4 engages air targets. UGB bombs have a 247.5 m blast radius. RCL fires 12 rockets per salvo, each with a blast radius of 127.5 m. Aim unguided weapons with the central dot in the sight. SHAMROCK can use both against ground targets on attack orders.
+The F-16C carries one special weapon. XMA4 engages air targets. UGB bombs have a 297 m blast radius. RCL fires 12 rockets per salvo, each with a blast radius of 153 m. Aim unguided weapons with the central dot in the sight. SHAMROCK can use both against ground targets on attack orders. Damage falls off with distance. A green X marks incompatible targets. A red TGT label still identifies an objective.
 
 Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,700 ft, up to 24,000 ft.
 

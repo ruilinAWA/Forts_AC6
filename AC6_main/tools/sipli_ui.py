@@ -1,18 +1,15 @@
 """Sipli briefing and departure UI. The original movie provides the map under the captions."""
 from functools import lru_cache
 import hangar_ui
+import menu_type
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 root=Path('media/menu/m03')
 ink,muted,blue,panel,rule='#d6d8dd','#abb6cf','#97c5eb','#070d29','#38466a'
-levels=['简单|Easy|Легко','普通|Normal|Нормально','困难|Hard|Сложно',
-        '专家|Expert|Эксперт','王牌|Ace|Ас','自由飞行|Free Flight|Свободный полёт']
 title='Sipli 平原战|Sipli Field|Битва на равнине Сипли'
 mission='任务 03|Mission 03|Задание 03'
-free='自由任务|Free mission|Свободная миссия'
-campaign='战役|Campaign|Кампания'
 goals=[
     '-|Support the central assault force (air-to-ground)|Поддержите центральную группу (воздух–земля)',
     '-|Support the isolated eastern unit (air-to-ground)|Поддержите отрезанный восточный отряд (воздух–земля)',
@@ -95,41 +92,13 @@ for lang,code in enumerate(('zh','en','ru')):
     out=root/code
     out.mkdir(exist_ok=True,parents=True)
     name=tr(mission)+' / '+tr(title)
-    if lang==0:
-        # Replace just the baked mode on the briefing and departure card.
-        for w,h,x,y,key in ((810,108,28,23,'campaignBrief'),(900,103,29,24,'campaignHead')):
-            begin(w,h)
-            draw.rectangle((x-4,y-14,x+110,y+14),fill='#100b22')
-            label(x,y,'战 役',21,'#c0bdca')
-            save(key)
-    else:
-        begin(810,108,panel)
-        for i,v in enumerate((campaign,mission,'简报|Briefing|Инструктаж')):
-            label(5,22+i*30,'>'*(i+1)+'  '+tr(v),22)
-        save('campaignBrief')
-        begin(900,103,panel)
-        for r,t in enumerate((tr(campaign),'',name)):
-            label(4,19+31*r,'>'*(r+1)+'  '+t,22)
-        save('campaignHead')
-    for j,level in enumerate(levels,1):
-        begin(1650,108)
-        draw.rectangle((2,3,100,102),outline=ink,width=2)
-        for y in (18,45,74):
-            draw.line((26,52,48,52,48,y+6,74,y+6),fill=blue,width=2)
-            draw.rectangle((68,y,81,y+13),outline=ink,width=2)
-        draw.rectangle((14,41,37,63),fill=panel,outline=ink,width=3)
-        for i,text in enumerate((tr(level),name),1):
-            label(118,20+i*31,'>'*(i+1)+'  '+text,22)
-        if '--campaign' not in sys.argv:
-            label(118,20,'>  '+tr(free),22)
-            save('prep'+str(j))
-        if j<6:
-            draw.rectangle((118,0,1649,34),fill=(0,0,0,0))
-            label(118,20,'>  '+tr(campaign),22)
-            save('campaign'+str(j))
+    menu_type.briefing(out,3,lang)
+    menu_type.departure(out,3,lang)
+    menu_type.preparation(out,3,lang)
     if '--campaign' in sys.argv: continue
     hangar_ui.lang,hangar_ui.dest=lang,out
     hangar_ui.page(False,mission=3)
+    hangar_ui.page(False,mission=3,sortie=True)
     hangar_ui.page(True,mission=3)
     hangar_ui.page(False,unknown=True,mission=3)
     hangar_ui.page(False,standby='solo',mission=3)
@@ -175,9 +144,6 @@ for lang,code in enumerate(('zh','en','ru')):
     for y,text,size in [(34,mission,30),(129,title,60),(218,'-|All or Nothing|Всё или ничего',32)]:
         label(500,y,text,size,w=995,center=True)
     save('intro')
-    begin(900,103,panel)
-    for r,t in enumerate((tr(free),'',name)): label(4,19+31*r,'>'*(r+1)+'  '+t,22)
-    save('head')
     begin(830,103,panel)
     label(7,20,'[ '+tr(mission)+' ]',23,muted)
     label(7,68,title,37)
@@ -193,10 +159,6 @@ for lang,code in enumerate(('zh','en','ru')):
         label(7,20,'-|[ Objective ]|[ Цель ]',22,muted)
         label(7,67,goal,30)
         save('goal'+str(j))
-    begin(810,108,panel)
-    for i,v in enumerate((free,mission,'简报|Briefing|Инструктаж')):
-        label(5,22+i*30,'>'*(i+1)+'  '+tr(v),22)
-    save('brief')
     begin(454,606,panel)
     label(8,26,title,30)
     for i,(key,value) in enumerate([

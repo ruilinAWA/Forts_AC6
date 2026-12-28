@@ -1,13 +1,20 @@
--- Development reads the original media tree. The release builder substitutes
--- the local map mod name or its actual Workshop ID in the two entry points.
+-- Development reads the original media tree. The release builder inserts
+-- the same Workshop ID here and in mod.lua's Include list.
 local mapPackage = "3861990452"
 local main=path.."/media/"
 local maps=main
 if mapPackage then
     local root=path:gsub("\\","/"):gsub("/+$","")
-    local parent=root:match("^(.*[/])[^/]+$") or (root=="." and "../" or "mods/")
-    local folder=root:match("%d+$") and mapPackage or "AC6_map"
-    maps=parent..folder.."/media/"
+    -- Forts resolves textures relative to data/, including in db/sprites.lua.
+    -- A Workshop main already has the right parent. A local main does not.
+    local workshop=root:match("^(.*[/]410900)/[^/]+$")
+    if not workshop then
+        local apps=root:match("^(.*)/common/[^/]+/data/mods/[^/]+$")
+        -- Offline tools with path="." run two levels below data/.
+        apps=apps or (root=="." and "../../../../.." or "../../..")
+        workshop=apps.."/workshop/content/410900"
+    end
+    maps=workshop.."/"..mapPackage.."/media/"
 end
 
 -- Logical names are extensionless. Keep localized overlays, audio, HUD,

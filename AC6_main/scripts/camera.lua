@@ -47,7 +47,7 @@ function C.reset()
     C.external=false
     edgeX,edgeY=0,0
 end
-function C.look(keys,dt)
+function C.look(keys,dt,mode)
     if keys.c then
         local mouse=GetMousePos and GetMousePos()
         if mouse and mouse.x and mouse.y then
@@ -82,17 +82,29 @@ function C.look(keys,dt)
     local t=1-math.exp(-dt*(keys.c and 24 or 18))
     yaw=yaw+(goalYaw-yaw)*t
     elev=elev+(goalElev-elev)*t
-    C.external=true
+    C.external=not mode or mode==1
 end
-function C.view(p,mode)
-    c.chase,c.cockpit=mode==1,mode==2
+function C.view(p,mode,orbitYaw,orbitPitch,distance)
+    c.filmRange=nil
+    c.head=mode~=1 and mix>0
+    c.chase,c.cockpit=mode==1,mode==2 and not c.head
+    C.external=c.chase and mix>0
     if mode~=1 then
         c.mix=0
-        -- Both pilot views share an exact rigid transform. Keep the HUD
-        -- pinned even when the pitch ladder rotates through the vertical.
-        c.rx,c.ry,c.rz=p.rx,p.ry,p.rz
-        c.ux,c.uy,c.uz=p.ux,p.uy,p.uz
-        c.fx,c.fy,c.fz=p.fx,p.fy,p.fz
+        -- Rotate the head at the pilot's eye, around the aircraft's own
+        -- up and right axes. The eye never orbits outside the aircraft.
+        if c.head then
+            local sa,ca,sb,cb=sin(yaw),cos(yaw),sin(elev),cos(elev)
+            c.sa,c.ca,c.sb,c.cb=sa,ca,sb,cb
+            local x,y,z=p.fx*ca+p.rx*sa,p.fy*ca+p.ry*sa,p.fz*ca+p.rz*sa
+            c.rx,c.ry,c.rz=p.rx*ca-p.fx*sa,p.ry*ca-p.fy*sa,p.rz*ca-p.fz*sa
+            c.fx,c.fy,c.fz=x*cb+p.ux*sb,y*cb+p.uy*sb,z*cb+p.uz*sb
+            c.ux,c.uy,c.uz=p.ux*cb-x*sb,p.uy*cb-y*sb,p.uz*cb-z*sb
+        else
+            c.rx,c.ry,c.rz=p.rx,p.ry,p.rz
+            c.ux,c.uy,c.uz=p.ux,p.uy,p.uz
+            c.fx,c.fy,c.fz=p.fx,p.fy,p.fz
+        end
         c.x,c.y,c.z=p.x+2.8*p.fx+.8*p.ux,p.y+2.8*p.fy+.8*p.uy,p.z+2.8*p.fz+.8*p.uz
         c.arm=1
         return c
@@ -100,16 +112,19 @@ function C.view(p,mode)
     local f=mix*mix*(3-2*mix)
     local a=yaw+(p.yaw*.090+p.roll*.012)*.35*(1-f)
     local b=elev+p.pitch*.035*(1-f)
+    if orbitYaw then f,a,b,C.external=1,orbitYaw,orbitPitch,true end
     local sa,ca,sb,cb=sin(a),cos(a),sin(b),cos(b)
     c.sa,c.ca,c.sb,c.cb,c.mix=sa,ca,sb,cb,f
     c.rx,c.ry,c.rz=p.rx*ca+p.fx*sa,p.ry*ca+p.fy*sa,p.rz*ca+p.fz*sa
     local x,y,z=p.fx*ca-p.rx*sa,p.fy*ca-p.ry*sa,p.fz*ca-p.rz*sa
     c.ux,c.uy,c.uz=p.ux*cb+x*sb,p.uy*cb+y*sb,p.uz*cb+z*sb
     c.fx,c.fy,c.fz=x*cb-p.ux*sb,y*cb-p.uy*sb,z*cb-p.uz*sb
-    local back=15.5+f*3
+    local back=distance or 15.5+f*3
     local lift=back*(.765-f*.30-D.cy/D.h)*D.h/D.focal
+    if orbitYaw then lift=back*.04*D.h/D.focal end
     x,y,z=c.ux*lift-c.fx*back,c.uy*lift-c.fy*back,c.uz*lift-c.fz*back
     local t=(C.scene or T).arm(p,x,y,z)
+    if orbitYaw then c.filmRange=max(10,back*t) end
     c.arm=t
     c.x,c.y,c.z=p.x+x*t,p.y+y*t,p.z+z*t
     return c
@@ -139,7 +154,7 @@ local missileAlert=D.texture("hud_alert_warning")
 D.warningSkin(level)
 D.warningSkin(highG)
 local function status(p)
-    if p.runway then return end
+    if p.runway or p.atBase then return end
     local k=min(D.h/1080,D.w/1580)
     local x,y=D.w*.5,D.h*.702
     local stall=not p.easyFlight and (p.speed<F.stallSpeed(p) or F.altitude(p.y,p)>=F.spec.warning)
@@ -155,6 +170,27 @@ local function status(p)
         y=y+46*k
     end
     if p.highG then mark(highG,x,y,132*k,40*k,-69,original) end
+end
+-- Lower reference triangle. Its spine points along the aircraft's nose
+-- relative to the pilot's gaze and its height tracks the vertical angle.
+local headInk=Colour(71,255,121,122)
+local function headReference(cam)
+    local k=min(D.w/1920,D.h/1080)
+    local w,h=90*k,90*k*max(.1,abs(cam.sb))
+    local u,v=-cam.sa,-cam.ca
+    local x,y=D.cx,D.h*.735
+    local ax,ay=x+u*h,y+v*h
+    local bx,by=x-u*h,y-v*h
+    cam.headBottom=max(ay,by+abs(u)*w)
+    cam.headHalf=abs(u)*h+abs(v)*w
+    local function edge(x1,y1,x2,y2)
+        local id,l,t,r,b=D.lineBounds(x1,y1,x2,y2,max(1,1.3*k))
+        D.sprite(id,l,t,r,b,-66,alert and D.warningInk or headInk)
+    end
+    edge(ax,ay,bx,by)
+    edge(ax,ay,bx-v*w,by+u*w)
+    edge(ax,ay,bx+v*w,by-u*w)
+    edge(bx-v*w,by+u*w,bx+v*w,by-u*w)
 end
 local function number(value,digits,x,y,advance,height)
     value=floor(value)
@@ -263,8 +299,17 @@ function C.hud(p,cam,mode,panel)
     if p.fx*p.fx+p.fz*p.fz>.00001 then
         p.heading=(math.atan2(p.fx,p.fz)*180/math.pi)%360
     end
-    if panel then panel(p,cam) end
+    if panel and not cam.head then panel(p,cam) end
     local x,y=D.cx,D.cy
+    if cam.head then
+        headReference(cam)
+        cam.hudX,cam.hudY=nil,nil
+        -- The combiner stays on the nose. Drop it once completely
+        -- outside the viewport, including when looking behind the wing.
+        if cam.ca*cam.cb<.45 then return end
+        x,y=C.nose(p,cam)
+        if abs(x-D.cx)>D.cx+D.h*.48 or y<-.26*D.h or y>1.29*D.h then return end
+    end
     if mode==1 and cam.mix>0 then
         instruments(p,1,x,y,true)
         return

@@ -3,6 +3,7 @@ from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
 import gallery_art as gallery
+import menu_type
 from ui_text import pages, missions
 root=Path('media/menu/ui')
 root.mkdir(exist_ok=True)
@@ -80,6 +81,7 @@ def tree(key,variant=False):
             d.rectangle((a,b,a+37,b+37),outline='#8895bb',width=3)
             d.polygon([(a+6,b+23),(a+16,b+13),(a+11,b+8),(a+29,b+8),(a+29,b+26),(a+24,b+21),(a+14,b+31)],fill='#94a4c3')
     child={'main1':'campaign','main3':'options','campaign2':'difficulty','campaign3':'difficulty',
+           'campaign5':'gallery','prep5':'gallery',
            'options1':'controller','options2':'subtitles','options3':'language',
            'options4':'display','options5':'audio','prep6':'options'}.get(key)
     rows=pages[child][1] if child else [(None,None)]
@@ -88,7 +90,7 @@ def tree(key,variant=False):
     for j,(entry,_) in enumerate(rows):
         y=231+45*j
         path((841,y),(896,y))
-        inactive=(key=='main1' and j==len(rows)-2) or (key=='campaign2' and j==5)
+        inactive=(key=='main1' and j==len(rows)-2) or (key=='campaign2' and j==5) or (child=='gallery' and j not in (2,3,6))
         node(915,y,entry,inactive)
     if key=='main1':
         # Free flight is only available through Free Mission.
@@ -142,19 +144,6 @@ def mouse_buttons():
     def keycap(x,y,key):
         d.rounded_rectangle((x,y-19,x+38,y+19),radius=5,outline=blue,width=2,fill='#12253f')
         d.text((x+19,y-1),key,font=font(28,'consolab.ttf'),anchor='mm',fill=fg)
-    # The Chinese background includes its original console legend. Cover
-    # it with one localized strip, shared by all three language layouts.
-    begin(1920,256)
-    if lang==0:
-        d.rectangle((135,5,750,72),fill=navy)
-        text(153,37,'使用 WASD 或方向键选择曲目。',30)
-    d.rectangle((0,128,1919,255),fill='#080c20')
-    d.line((0,128,1919,128),fill='#2e3c60',width=2)
-    button(1104,False,'左键播放|LMB  Play|ЛКМ  Слушать',182)
-    button(1344,True,'右键取消|RMB  Cancel|ПКМ  Отмена',182)
-    keycap(1584,182,'X')
-    text(1638,182,'停止|Stop|Стоп',27,fg,width=160)
-    save('musicbuttons')
     begin(888,64)
     keycap(7,32,'A')
     keycap(63,32,'D')
@@ -197,8 +186,7 @@ def pause_art():
     single('nosave','暂无存盘点。击毁两拨增援及全部 TGT 后存盘。|No checkpoint yet. Destroy all TGT units including both waves.|Точка появится после уничтожения всех TGT, включая обе волны.',1300,60,26,blue)
     single('live','联机任务仍在进行，重试只影响本机。|Online play continues. Retry affects only your aircraft.|Игра продолжается. Повтор касается только вашего самолёта.',1300,60,26,blue)
     single('rejoin','重新加入联机编队。|Rejoin the flight.|Вернуться в строй.',1460,80)
-    for j,(s,_) in enumerate(pages['difficulty'][1],1):
-        heading('prephead'+str(j),[pages['campaign'][0],s,t('任务 01|Mission 01|Задание 01')+' / '+t(missions[0])])
+    menu_type.preparation(dest,1,lang)
 
 def menus():
     for k,(title,rows) in pages.items():
@@ -332,16 +320,7 @@ def music():
     for i,line in [(2,'Through the Heart of a Nation|Сквозь сердце страны'),(6,'Echoes of Battle|Эхо битвы'),(12,'The Dead Sea|Мёртвое море'),(16,'Boiling Point|Точка кипения'),(18,'Malebolge|Злые Щели'),(20,'City Lights|Огни города'),(22,'For All|Ради всех'),(38,'Toward Revival|К возрождению')]:
         if lang:titles[i-1]=line.split('|')[lang-1]
     gallery.build(dest,names,titles if lang else gallery.titles,letters,1200)
-    if not lang:return
-    begin(1920,1080)
-    for rect in [(263,46,1150,158),(138,182,890,223),(131,304,909,341),(110,824,1770,912),(1070,952,1870,1055)]:
-        d.rectangle(rect,fill=navy)
-    for i,s in enumerate(['战役|Campaign|Кампания','画廊|Gallery|Галерея','音乐播放器|Music player|Музыкальный проигрыватель']):
-        text(275,73+i*30,'>'*(i+1)+'   '+t(s),21)
-    text(164,205,'曲名|[ TRACK TITLE ]|[ НАЗВАНИЕ ]',22)
-    text(164,325,'曲目|[ TRACK LIST ]|[ СПИСОК КОМПОЗИЦИЙ ]',22)
-    text(153,861,'选择曲目|Select a track using WASD or the arrow keys.|Выберите композицию клавишами WASD или стрелками.',30)
-    save('galleryframe')
+    menu_type.music(dest,lang)
 
 def scenes():
     if not lang:return
@@ -400,17 +379,18 @@ def scenes():
     text(1310,1010,'|Enter   Continue        B   Back|Enter   Далее        B   Назад',24,blue)
     save('brief')
 
-lang=0
-fixed_art()
-dest=root
-single('percent','%',30,40,27)
-for lang,code in enumerate(('zh','en','ru')):
-    dest=root/code
-    dest.mkdir(exist_ok=True)
-    menus()
-    panels()
-    maps()
-    music()
-    scenes()
-    print(code,len(list(dest.glob('*.png'))))
-
+if __name__=='__main__':
+    lang=0
+    fixed_art()
+    menu_type.masks()
+    dest=root
+    single('percent','%',30,40,27)
+    for lang,code in enumerate(('zh','en','ru')):
+        dest=root/code
+        dest.mkdir(exist_ok=True)
+        menus()
+        panels()
+        maps()
+        music()
+        scenes()
+        print(code,len(list(dest.glob('*.png'))))

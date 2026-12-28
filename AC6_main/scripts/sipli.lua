@@ -7,6 +7,9 @@ local P={minutes=30,overview={x=0,z=0,span=59600},medium=20640}
 local metre=100
 local limit=P.overview.span*200/516
 P.bounds={west=-limit,east=limit,south=-limit,north=limit}
+-- North-up chart is 516 px across. The return line is 18 px inside
+-- the southern boundary. Use this same coordinate for the scope and flight.
+P.returnZ=18*P.overview.span/516-limit
 function P.limits() return -limit,limit,-limit,limit end
 function P.clearance(x,z) return limit-max(abs(x),abs(z)) end
 P.starts={{u=1427,v=569},{u=1448,v=569},{u=1409,v=566}}
@@ -233,6 +236,7 @@ function P.step(p,k,dt)
 end
 
 local dawn={sky={},zenith=rgb(49,53,75),below=rgb(107,111,130)}
+P.dawn=dawn
 for i=0,127 do dawn.sky[i]=D.texture("bay/sipli/air"..i) end
 local sun=D.texture("bay/sipli/sun")
 local glare=Colour(255,223,186,226)

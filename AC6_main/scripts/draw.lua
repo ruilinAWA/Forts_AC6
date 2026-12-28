@@ -65,8 +65,8 @@ function D.lineBounds(ax,ay,bx,by,thick)
     return kind,left,top,max(1,round(max(ax,bx)+px)-left),max(1,round(max(ay,by)+py)-top)
 end
 
--- Forts can composite entire sibling groups in front of the rest of
--- the scene. Keep one flat painter's list: the first sprite always
+-- Forts composites whole sibling groups. Keep the flight scene and
+-- instruments in one flat painter's list: the first sprite always
 -- fills the viewport, the last always belongs to the active view/HUD.
 local slots,used,count={},0,0
 local gapStart,gapEnd=0,0
@@ -74,8 +74,26 @@ local retainedEnd,retainedStart,spareFrames=0,0,0
 local airspaceUsed=false
 local radarStart,radarSpare=0,0
 local chartFrames,chartStops,paintFrame={},{},0
+local sceneRoot=0
 local bands,land,padding={},{},0
 local batch,building={}
+-- A moving inspection camera can write several thousand transforms per
+-- frame. Bound the native child lookup for these writes. Each group owns
+-- a contiguous interval of the painter's list, including the menu on top.
+local flightSlots,bayParents,standby
+local groupSize,groupCount=96,56
+local function parentFor(i)
+    if not flightSlots then return root end
+    -- A larger scene can grow the frontmost batch without a hard cap.
+    return bayParents[max(1,groupCount-floor((i-1)/groupSize))]
+end
+local function leaveBay()
+    if not flightSlots then return end
+    for i=#bayParents,1,-1 do DeleteControl("",bayParents[i]) end
+    standby,D.bayPrepared=nil,0
+    slots,flightSlots,bayParents,used,count=flightSlots,nil,nil,0,0
+    sceneRoot=sceneRoot+1
+end
 local function viewport(horizontal)
     if not ScreenToWorld or not IsPointVisible then return 0 end
     local lo,hi=0,16384
@@ -87,6 +105,8 @@ local function viewport(horizontal)
     return round((lo+hi)*.5)
 end
 function D.create()
+    leaveBay()
+    sceneRoot=sceneRoot+1
     chartFrames,chartStops={},{}
     bands,land={},{}
     -- Forts installs the UI functions after loading the script modules.
@@ -125,19 +145,53 @@ function D.resize()
     w,h,cx,cy,focal=a,b,a*.5,b*.465,b*.96
     D.w,D.h,D.cx,D.cy,D.focal=w,h,cx,cy,focal
     SetControlSize("",root,Vec3(w,h))
+    if bayParents then
+        for _,name in ipairs(bayParents) do SetControlSize("",name,Vec3(w,h)) end
+    end
 end
 function D.destroy()
+    leaveBay()
     if ControlExists("",root) then DeleteControl("",root) end
     if ControlExists("",probe) then DeleteControl("",probe) end
     w,h,slots,used,count=nil,nil,{},0,0
 end
-function D.begin()
+function D.begin(inBay)
+    if inBay and not flightSlots then
+        for i=1,used do ShowControl(root,slots[i].id,false) end
+        -- Forts composites the first window in front, but siblings *inside*
+        -- that window paint in insertion order. Create the front windows
+        -- first. Populate them from back to front as the scene grows.
+        flightSlots,slots,bayParents,used=slots,{},{},0
+        for j=1,groupCount do
+            local name=string.format("ac6_bay_%04d",j)
+            AddTextControl("",name,"",ANCHOR_CENTER_CENTER,Vec3(0,0,0),false,"Normal")
+            SetControlSize("",name,Vec3(w,h))
+            bayParents[j]=name
+        end
+        gapStart,gapEnd=0,0
+        sceneRoot=sceneRoot+1
+    elseif not inBay and flightSlots then leaveBay() end
     paintFrame=paintFrame+1
     count,padding,building,groundPass,radarPass=0,0,nil,false,false
     D.groundTime,D.submitTime,D.binds=0,0,0
+    D.bayUpdated=false
     airspaceUsed,inland=false,false
 end
 function D.count() return count end
+-- The menu polls input faster than the inspection camera moves. Reuse only
+-- an uninterrupted run of slots, in this viewport and on this control root.
+function D.reuseScene(range,revision)
+    if range.revision==revision and range.frame==paintFrame-1 and range.owner==sceneRoot
+        and range.w==w and range.h==h and range.first==count and range.last<=used then
+        range.frame,count,padding=paintFrame,range.last,range.padding
+        return true
+    end
+    range.first,range.w,range.h,range.owner=count,w,h,sceneRoot
+    return false
+end
+function D.saveScene(range,revision)
+    range.revision,range.frame,range.last,range.padding=revision,paintFrame,count,padding
+end
 -- Performance tiers count the same visible scene as the compact list.
 function D.worldCount() return count-padding end
 -- Append to a frozen frame without invalidating the cached airframe or gap.
@@ -149,12 +203,14 @@ function D.overlay(boundary)
     airspaceUsed=true
     return count
 end
-local function reserveSlot(i,name)
+local function reserveSlot(i,name,kind,q)
     local id="ac6_slot_"..i
-    local size,pos=Vec3(1,1),Vec3(0,0,-44)
-    AddSpriteControl(root,id,name or (states[1] and AC6FlightSpriteName or images[1]),ANCHOR_TOP_LEFT,size,pos,false)
-    slots[i]={id=id,kind=1,x=0,y=0,w=1,h=1,size=size,pos=pos,single=name}
-    if states[1] and not name then SetSpriteState(root,id,states[1]) end
+    kind=kind or 1
+    local size,pos=Vec3(q and q.w or 1,q and q.h or 1),Vec3(q and q.x or 0,q and q.y or 0,-44)
+    AddSpriteControl(root,id,name or (states[kind] and AC6FlightSpriteName or images[kind]),ANCHOR_TOP_LEFT,size,pos,false)
+    local pool=flightSlots or slots
+    pool[i]={id=id,parent=root,kind=kind,x=pos.x,y=pos.y,w=size.x,h=size.y,size=size,pos=pos,single=name}
+    if states[kind] and not name then SetSpriteState(root,id,states[kind]) end
     ShowControl(root,id,false)
 end
 -- Adding hundreds of controls in one radar pass stalls the whole frame.
@@ -162,16 +218,66 @@ end
 -- A skipped paint may finish the pool if the briefing was skipped too.
 function D.prepareVitoze(staging)
     local limit=AC6Settings.instruments==2 and 2752 or 2160
-    if #slots>=limit then return end
+    local allocated=#(flightSlots or slots)
+    if allocated>=limit then return end
     local deadline=GetRealTime()+(staging and .002 or .001)
-    local n=min(limit,#slots+(staging and 12 or 2))
+    local n=min(limit,allocated+(staging and 12 or 2))
     local name=groundNames[states[1]]
-    for i=#slots+1,n do
+    for i=allocated+1,n do
         reserveSlot(i,name)
         if GetRealTime()>=deadline then break end
     end
 end
 function D.capacity() return #slots end
+
+-- The first external shot uses many more pieces than the fixed chase jet.
+-- Project it once into a disposable batch, then bind only unused controls
+-- behind the live HUD. A missed deadline never blocks the actual crossing.
+function D.prepareField(job,pilot,cam,art)
+    if not w or flightSlots or building then return end
+    -- Keep the shot after the present HUD. Pin this boundary even when
+    -- the pilot cycles the radar or an incoming call changes the HUD.
+    local start=max(1536,retainedStart,job.start or min(2112,64*floor((used+111)/64)))
+    if job.owner~=sceneRoot or job.w~=w or job.h~=h or job.start~=start then
+        local live,n=batch,count
+        batch,count,building={},0,0
+        D.projectJet(pilot,cam)
+        job.pieces,job.start,job.cursor=batch,start,0
+        job.owner,job.w,job.h=sceneRoot,w,h
+        -- Allow for the extending wheels, captions and cue overlays.
+        job.limit=start+count+96
+        batch,count,building=live,n,nil
+        return
+    end
+    if not job.pieces then return end
+    local deadline=GetRealTime()+.00075
+    job.cursor=max(job.cursor,used,min(start,#slots))
+    for i=job.cursor+1,min(job.cursor+12,job.limit) do
+        local q=job.pieces[i-start]
+        local kind=q and q.kind or art[job.limit-i+1] or 1
+        local single=groundNames[states[kind] or images[kind]]
+        local o=slots[i]
+        if not o then
+            reserveSlot(i,single,kind,q)
+        else
+            if o.kind~=kind or o.single~=single then
+                SetControlSpriteByParent(root,o.id,single or (states[kind] and AC6FlightSpriteName or images[kind]))
+                if states[kind] and not single then SetSpriteState(root,o.id,states[kind]) end
+                o.kind,o.single,o.col=kind,single,nil
+            end
+            if q then
+                o.w,o.h,o.x,o.y=q.w,q.h,q.x,q.y
+                o.size.x,o.size.y=q.w,q.h
+                o.pos.x,o.pos.y=q.x,q.y
+                SetControlSize(root,o.id,o.size)
+                SetControlRelativePos(root,o.id,o.pos)
+            end
+        end
+        job.cursor=i
+        if GetRealTime()>=deadline then break end
+    end
+    if job.cursor>=job.limit then job.pieces=nil end
+end
 
 -- Keep the aircraft in the same sibling slots even if the ocean, islands
 -- or clouds need a different number of controls. Never create a second root.
@@ -227,7 +333,10 @@ function D.finish()
         retainedEnd,gapStart,gapEnd=0,0,0
         radarStart,radarSpare,spareFrames=0,0,0
     end
-    for i=count+1,used do ShowControl(root,slots[i].id,false) end
+    for i=count+1,used do
+        local o=slots[i]
+        if not o.hidden then ShowControl(o.parent,o.id,false) end
+    end
     used=count
     return used
 end
@@ -245,27 +354,29 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
     end
     local o=slots[count]
     if not o then
-        local id="ac6_slot_"..count
+        local parent=parentFor(count)
+        local id=(flightSlots and "ac6_piece_" or "ac6_slot_")..count
         -- Each slot owns two native vectors for its full lifetime. Reusing
         -- them avoids thousands of transient userdata objects during a roll.
         local size,pos=Vec3(width,height),Vec3(x,y,-44)
         local state=states[kind]
         local name=(inland or groundPass or radarPass) and groundNames[state or images[kind]]
         local file=name or (state and AC6FlightSpriteName or images[kind])
-        AddSpriteControl(root,id,file,ANCHOR_TOP_LEFT,size,pos,false)
-        if state and not name then SetSpriteState(root,id,state) end
-        o={id=id,x=x,y=y,w=width,h=height,kind=kind,size=size,pos=pos,single=name}
+        AddSpriteControl(parent,id,file,ANCHOR_TOP_LEFT,size,pos,false)
+        if state and not name then SetSpriteState(parent,id,state) end
+        o={id=id,parent=parent,x=x,y=y,w=width,h=height,kind=kind,size=size,pos=pos,single=name}
         slots[count]=o
-        if hidden then ShowControl(root,id,false) o.hidden=true end
+        if hidden then ShowControl(parent,id,false) o.hidden=true end
     else
+        local parent=o.parent
         local wasHidden=o.hidden or count>used or (count>gapStart and count<=gapEnd)
         if hidden then
-            if not wasHidden then ShowControl(root,o.id,false) end
+            if not wasHidden then ShowControl(parent,o.id,false) end
             o.hidden=true
-            return root,o.id
+            return parent,o.id
         end
         if wasHidden then
-            ShowControl(root,o.id,true)
+            ShowControl(parent,o.id,true)
             o.hidden=nil
             if o.single then o.col=nil end
         end
@@ -274,9 +385,9 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
             local name=(inland or groundPass or radarPass) and groundNames[state or images[kind]]
             if name or o.single or not state or not states[o.kind] then
                 if name then D.binds=D.binds+1 end
-                SetControlSpriteByParent(root,o.id,name or (state and AC6FlightSpriteName or images[kind]))
+                SetControlSpriteByParent(parent,o.id,name or (state and AC6FlightSpriteName or images[kind]))
             end
-            if state and not name then SetSpriteState(root,o.id,state) end
+            if state and not name then SetSpriteState(parent,o.id,state) end
             o.single=name
             -- A new frame can reset the control tint, even within one sprite.
             o.col=nil
@@ -285,20 +396,157 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
         if o.w~=width or o.h~=height then
             local v=o.size
             v.x,v.y=width,height
-            SetControlSize(root,o.id,v)
+            SetControlSize(parent,o.id,v)
             o.w,o.h=width,height
         end
         if o.x~=x or o.y~=y then
             local v=o.pos
             v.x,v.y=x,y
-            SetControlRelativePos(root,o.id,v)
+            SetControlRelativePos(parent,o.id,v)
             o.x,o.y=x,y
         end
     end
-    if o.col~=color then SetControlColour(root,o.id,color); o.col=color end
-    return root,o.id
+    if o.col~=color then SetControlColour(o.parent,o.id,color); o.col=color end
+    return o.parent,o.id
 end
 D.sprite=sprite
+
+-- Preserve a separate boundary for each wall section, airframe shell and
+-- rack. An extra triangle then displaces only nearby controls. All visible
+-- pieces keep their original order, even when the camera clips a wing.
+local bayEnds,bayAnchors,part={},{},0
+local function spareEnd(bound,n)
+    return n==0 and bound or bound+floor(n*.15)+4
+end
+-- The launch camera faces the other side of the aircraft. While the
+-- deployment prompt is still, collect only its first pose's mask IDs,
+-- then bind small batches of invisible siblings. Never wait for them.
+function D.prepareLaunch(build,box)
+    if not flightSlots or (standby and standby.done) then return end
+    if not standby then
+        local saved=count
+        count,building,part=1,1,0
+        build(box)
+        D.bayPart()
+        count,building=saved,nil
+        local masks,first,pos={},2,1
+        for k=1,part do
+            local last=bayEnds[k]
+            local n=last-first+1
+            for i=first,last do
+                pos=pos+1
+                masks[pos]=batch[i].kind
+            end
+            if k<part then pos=spareEnd(pos,n) end
+            first=last+1
+        end
+        -- The first group includes the menu background. The last one
+        -- includes the text. Only whole inner groups can be exchanged.
+        standby={masks=masks,pool={},n=groupSize,limit=groupSize*floor(pos/groupSize),w=w,h=h}
+        return
+    end
+    local p=standby
+    local deadline=GetRealTime()+.0015
+    for i=p.n+1,min(p.limit,p.n+groupSize) do
+        local kind=p.masks[i] or 1
+        local parent,id=parentFor(i),"ac6_launch_"..i
+        local state=states[kind]
+        local name=groundNames[state or images[kind]]
+        local size,pos=Vec3(1,1),Vec3(0,0,-44)
+        AddSpriteControl(parent,id,name or (state and AC6FlightSpriteName or images[kind]),
+            ANCHOR_TOP_LEFT,size,pos,false)
+        ShowControl(parent,id,false)
+        p.pool[i]={parent=parent,id=id,kind=kind,x=0,y=0,w=1,h=1,size=size,pos=pos,single=name,hidden=true}
+        p.n=i
+        if i%4==0 and GetRealTime()>=deadline then break end
+    end
+    p.done=p.n>=p.limit
+end
+local function startLaunch(range)
+    local p=standby
+    standby=nil
+    if not p or p.w~=w or p.h~=h then return end
+    local last=groupSize*floor(p.n/groupSize)
+    if last<=groupSize then return end
+    D.bayPrepared=last-groupSize
+    for i=groupSize+1,last do
+        local old=slots[i]
+        if old and i<=used and not old.hidden then ShowControl(old.parent,old.id,false) end
+        slots[i]=p.pool[i]
+    end
+    bayAnchors,range.stop={},nil
+end
+function D.beginBay(launchRange)
+    if launchRange then startLaunch(launchRange) end
+    D.bayUpdated=true
+    groundPass=true
+    building=count
+    part=0
+end
+function D.bayPart()
+    if not building then return end
+    part=part+1
+    bayEnds[part]=count
+end
+function D.padTo(stop)
+    if stop<=count then return end
+    padding=padding+stop-count
+    for i=count+1,stop do
+        if slots[i] and slots[i].hidden then count=i else sprite(1,0,0,1,1,-70,white,true) end
+    end
+end
+function D.endBay(range)
+    D.bayPart()
+    local first=building+1
+    count,building=building,nil
+    for k=1,part do
+        local last,stop=bayEnds[k],bayAnchors[k]
+        local n=last-first+1
+        local bound=count+n
+        if k==part then
+            -- The last boundary also anchors the menu above the scene.
+            stop=range.stop
+            if not stop or bound>stop or stop-bound>n*.25+192 then
+                stop=64*floor((bound+127+n*.12)/64)
+            end
+            range.stop=stop
+        else
+            -- Give a clipping wall or a disappearing pylon room to return.
+            -- Collapsing its entire range shifts the aircraft and panel too.
+            if not stop or bound>stop or stop-bound>n*.6+72 then
+                stop=spareEnd(bound,n)
+            end
+            bayAnchors[k]=stop
+        end
+        local spare=stop-bound
+        for i=first,last do
+            local q=batch[i]
+            local o=slots[count+1]
+            -- Retinting is cheaper than replacing a sprite. At a camera
+            -- cut, reuse adjacent mask pairs even when the lighting differs.
+            -- Across a wider gap require a tint match to keep long runs stable.
+            if spare>0 and o and o.kind~=q.kind then
+                for j=count+2,count+1+min(8,spare) do
+                    local v=slots[j]
+                    if not v then break end
+                    if v.kind==q.kind then
+                        local v2=slots[j+1]
+                        if (v.col==q.col and o.hidden) or (v2 and i<last and v2.kind==batch[i+1].kind and
+                            (v.col==q.col or v2.col==batch[i+1].col or j<=count+4)) then
+                            spare=spare-(j-count-1)
+                            D.padTo(j-1)
+                            break
+                        end
+                    end
+                end
+            end
+            sprite(q.kind,q.x,q.y,q.w,q.h,-70,q.col)
+        end
+        D.padTo(stop)
+        first=last+1
+    end
+    groundPass=false
+end
 
 -- Terrain masks in slots 1..5 and 9..68 are white coverage masks.
 -- Same-colour coverage commutes, including along a shared triangle edge.
@@ -560,42 +808,50 @@ end
 
 -- Split at the middle vertex. A half triangle either uses two exact
 -- right corners or one slanted mask. No recursive subdivision.
-local function wedge(y,height,x,a,b,flip,z,col)
+-- When dollying past a parked aircraft, choose the coverage mask using
+-- the unrounded slope. Snap only its final bounds to the pixel grid.
+local function bayMask(kind,x,y,width,height,z,col)
+    if width<=0 or height<=0 then return end
+    local l,t=round(x),round(y)
+    sprite(kind,l,t,max(1,round(x+width)-l),max(1,round(y+height)-t),z,col)
+end
+local function wedge(y,height,x,a,b,flip,z,col,put)
     if height<=0 or a>=b or y+height<=0 or y>=h then return end
     if x>=a and x<=b then
-        sprite(5-flip,a,y,x-a,height,z,col)
-        sprite(4-flip,x,y,b-x,height,z,col)
+        put(5-flip,a,y,x-a,height,z,col)
+        put(4-flip,x,y,b-x,height,z,col)
     elseif x<a then
         local j=floor(16*(a-x)/(b-x))
-        sprite(j==0 and (4-flip) or (5+4*j+flip),x,y,b-x,height,z,col)
+        put(j==0 and (4-flip) or (5+4*j+flip),x,y,b-x,height,z,col)
     else
         local j=floor(16*(x-b)/(x-a))
-        sprite(j==0 and (5-flip) or (6+4*j+flip),a,y,x-a,height,z,col)
+        put(j==0 and (5-flip) or (6+4*j+flip),a,y,x-a,height,z,col)
     end
 end
 
-local function tri(x1,y1,x2,y2,x3,y3,z,col,seal)
+local function tri(x1,y1,x2,y2,x3,y3,z,col,seal,put)
     if max(x1,x2,x3)<0 or min(x1,x2,x3)>w or max(y1,y2,y3)<0 or min(y1,y2,y3)>h then return end
     if y1>y2 then x1,y1,x2,y2=x2,y2,x1,y1 end
     if y2>y3 then x2,y2,x3,y3=x3,y3,x2,y2 end
     if y1>y2 then x1,y1,x2,y2=x2,y2,x1,y1 end
     if y3<=y1 then return end
-    local t=round(x1+(x3-x1)*(y2-y1)/(y3-y1))
+    local t=x1+(x3-x1)*(y2-y1)/(y3-y1)
+    if not put then t=round(t) put=sprite end
     local a,b=min(x2,t),max(x2,t)
     -- Adjacent ground masks are alpha-filtered independently by Forts.
     -- Overlap their shared edges slightly so the dark ocean cannot show
     -- through. Never enlarge small models, HUD marks or translucent faces.
     if seal and b>a then
         if y2>y1 then
-            wedge(y1-1,y2-y1+2,x1,a-2,b+2,0,z,col)
+            wedge(y1-1,y2-y1+2,x1,a-2,b+2,0,z,col,put)
         end
         if y3>y2 then
-            wedge(y2-1,y3-y2+2,x3,a-2,b+2,2,z,col)
+            wedge(y2-1,y3-y2+2,x3,a-2,b+2,2,z,col,put)
         end
         return
     end
-    wedge(y1,y2-y1,x1,a,b,0,z,col)
-    wedge(y2,y3-y2,x3,a,b,2,z,col)
+    wedge(y1,y2-y1,x1,a,b,0,z,col,put)
+    wedge(y2,y3-y2,x3,a,b,2,z,col,put)
 end
 
 -- Clip large near-field projections before creating any controls. Two
@@ -620,7 +876,7 @@ local function cut(x,y,n,u,v,edge,sign)
     return m
 end
 -- Clip a whole planar face once, keeping shared edges at subpixel precision.
-function D.face(x,y,count,z,col,seal,left,top,right,bottom)
+function D.face(x,y,count,z,col,seal,left,top,right,bottom,subpixel)
     if count<3 then return end
     -- Most faces are entirely inside the viewport, or share one outside
     -- edge. Avoid four Sutherland-Hodgman array copies in those two cases.
@@ -648,6 +904,12 @@ function D.face(x,y,count,z,col,seal,left,top,right,bottom)
     if n==4 and ax[1]==ax[2] and ax[3]==ax[4] and ay[1]==ay[4] and ay[2]==ay[3] then
         local a,b,c,d=round(ax[1]),round(ay[1]),round(ax[3]),round(ay[3])
         return sprite(1,min(a,c),min(b,d),abs(c-a),abs(d-b),z,col)
+    end
+    if subpixel then
+        for i=3,n do
+            tri(ax[1],ay[1],ax[i-1],ay[i-1],ax[i],ay[i],z,col,seal,bayMask)
+        end
+        return
     end
     for i=3,n do
         tri(round(ax[1]),round(ay[1]),round(ax[i-1]),round(ay[i-1]),round(ax[i]),round(ay[i]),z,col,seal)

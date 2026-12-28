@@ -65,9 +65,11 @@ assert(M.page=='difficulty' and not M.free and M.row==5)
 inactive(6)
 tap('down') assert(M.row==1)
 tap('b','up','enter')
-assert(M.page=='gallery' and M.row==7)
-for i=1,6 do inactive(i) end
-tap('up','down') assert(M.row==7)
+assert(M.page=='gallery' and M.row==3)
+for _,i in ipairs({1,2,5,6}) do inactive(i) end
+tap('enter') assert(M.page=='results')
+tap('b','down','enter') assert(M.page=='battle' and M.row==1)
+tap('mouse right','down') assert(M.page=='gallery' and M.row==7)
 tap('b','down','b')
 tap('a','up','enter','up','enter')
 assert(M.page=='player' and M.row==1)
@@ -154,7 +156,7 @@ local hangarTrack=id
 tap('enter') run(82)
 assert(not prompt)
 assert(events[#events].name=="garuda" and ui and current:find('music/31.mp3') and id==hangarTrack)
-assert(M.page=="departure" and not pilot and active("menu/hangar_f16/formation"))
+assert(M.page=="departure" and not pilot and AC6HangarScene.wing==5 and AC6HangarScene.wingWeapon=="SAAM")
 assert(active("menu/hangar_ui/zh/standby") and not active("menu/hangar_ui/zh/deploy_buttons"))
 tap("space","b","enter","mouse left") run(220)
 assert(M.page=="departure" and not pilot and active("menu/m01/departure_card"))
@@ -163,6 +165,8 @@ assert(events[#events].name=="reveal" and not current)
 tap("enter") run(3)
 assert(events[#events].name=="confirm" and current:find("music/1.mp3"))
 assert(not M.page and #pilot.weapons.targets==0 and pilot.remainingTicks<216000)
+local log=AC6Gallery.log
+assert(log.sorties==1 and log.ticks==pilot.weapons.tick)
 local wing=pilot.weapons.friends[pilot.weapons.wingman]
 assert(wing and wing.model=='f18' and wing.specialWeapon=='SAAM' and wing.specialAmmo==18)
 wing.specialAmmo=7
@@ -174,7 +178,11 @@ AC6Hangar.inventory[5]=nil
 local clock=pilot.remainingTicks
 tap('backspace') run(80)
 assert(M.paused and pilot.remainingTicks==clock)
+local frozen=log.ticks
+run(30)
+assert(log.ticks==frozen and log.sorties==1)
 tap('enter') assert(not M.page and pilot.remainingTicks<clock)
+assert(log.ticks>frozen and log.sorties==1)
 Load(true) run(4)
 tap('down','down','enter','enter','enter') assert(AC6Settings.pitch==2)
 tap('enter','b','up','enter') assert(M.page=="audio")
@@ -197,26 +205,32 @@ tap('right','enter') run(242)
 assert(M.page=='brief')
 tap('space') assert(M.page=='prep' and current:find('music/41.mp3')) tap('enter')
 local H=AC6Hangar
-local function image(k) return active("menu/hangar_f16/"..k) end
-assert(M.page=="hangar" and image("aircraft") and current:find("music/31.mp3"))
+local function live(k)
+    local scene=AC6HangarScene
+    assert(not active("menu/hangar_f16/"..k) and active("menu/hangar_ui/falloff"))
+    if k=="aircraft" then return scene.phase=="aircraft" and scene.lead==1 and active("menu/hangar_ui/zh/choose") end
+    if k=="formation" then return scene.phase=="ready" and scene.wing and active("menu/hangar_ui/zh/wingLabel") end
+    return scene.phase=="weapon" and (scene.which and scene.wingWeapon or scene.leadWeapon)==k
+end
+assert(M.page=="hangar" and live("aircraft") and current:find("music/31.mp3"))
 assert(not active("menu/hangar") and not active("menu/hangar_ui/zh/action1"))
 local song=id
 tap('tab') assert(H.page==2)
 for _,key in ipairs({'down','w','up','s'}) do
     tap(key)
-    assert(M.page=="hangar" and M.row==1 and H.page==2 and image("aircraft") and not H.dialog)
+    assert(M.page=="hangar" and M.row==1 and H.page==2 and live("aircraft") and not H.dialog)
 end
 tap('down','enter')
-assert(M.page=='loadout' and image('XMA4') and not active('menu/ui/zh/loadout_head'))
+assert(M.page=='loadout' and live('XMA4') and not active('menu/ui/zh/loadout_head'))
 for _,key in ipairs({'d','right','left','a','s','up','w','down'}) do
-    tap(key) assert(M.row==1 and H.slot==1 and image('XMA4') and not H.notice)
+    tap(key) assert(M.row==1 and H.slot==1 and live('XMA4') and not H.notice)
 end
 H.inventory[1].RCL=true
-tap('d') assert(M.row==3 and image('RCL'))
-tap('left') assert(M.row==1 and image('XMA4'))
+tap('d') assert(M.row==3 and live('RCL'))
+tap('left') assert(M.row==1 and live('XMA4'))
 H.inventory[1].RCL=nil
-tap('a','a','tab') assert(M.row==1 and image('XMA4') and H.page==2)
-tap('mouse right') assert(M.page=='hangar' and image('aircraft') and M.row==1)
+tap('a','a','tab') assert(M.row==1 and live('XMA4') and H.page==2)
+tap('mouse right') assert(M.page=='hangar' and live('aircraft') and M.row==1)
 local function click(x,y)
     function GetMousePos() return Vec3(x*screenW/1920,y*screenH/1080) end
     run(2) tap('mouse left') GetMousePos=nil
@@ -231,28 +245,28 @@ H.pointer(1550,713,false) assert(H.index==1)
 click(1550,713)
 tap('tab')
 assert(M.page=='hangar' and H.index==1 and H.page==2 and not H.dialog)
-assert(image('aircraft') and not active('menu/hangar_ui/row14'))
+assert(live('aircraft') and active('menu/hangar_ui/row1') and not active('menu/hangar_ui/row14'))
 assert(not active('menu/hangar_ui/plan14') and not active('menu/hangar_ui/zh/desc14_1'))
-click(1580,226) assert(M.page=='loadout' and image('XMA4'))
+click(1580,226) assert(M.page=='loadout' and live('XMA4'))
 H.pointer(318,450,false) assert(H.slot==1)
-click(318,450) assert(M.page=='loadout' and image('XMA4') and not H.notice)
+click(318,450) assert(M.page=='loadout' and live('XMA4') and not H.notice)
 click(428,450) assert(M.page=='loadout' and H.slot==1 and not M.standby)
 click(193,450) assert(M.page=='wingplane' and H.index==1 and H.wing)
 click(1550,713) assert(M.page=='wingplane' and H.index==1 and not active('menu/hangar_ui/row14'))
 click(1580,226) assert(M.page=='wingloadout' and active('menu/hangar_ui/zh/wing'))
-click(318,450) assert(not M.standby and image('XMA4') and not H.notice)
-click(193,450) assert(M.standby and image('formation') and not active('menu/ui/zh/confirm'))
+click(318,450) assert(not M.standby and live('XMA4') and not H.notice)
+click(193,450) assert(M.standby and live('formation') and not active('menu/ui/zh/confirm'))
 assert(active("menu/hangar_ui/zh/deploy_question") and active("menu/ui/zh/buttons"))
-tap("mouse right") assert(not M.standby and M.page=='wingloadout' and image('XMA4'))
+tap("mouse right") assert(not M.standby and M.page=='wingloadout' and live('XMA4'))
 assert(events[#events].name=="back")
 tap('b') assert(M.page=='wingplane')
-tap('backspace') assert(M.page=='loadout' and image('XMA4') and song==id)
+tap('backspace') assert(M.page=='loadout' and live('XMA4') and song==id)
 tap('b','b') assert(M.page=='prep' and current:find('music/41.mp3'))
 tap('enter')
-click(1280,1005) assert(M.page=='loadout' and image('XMA4'))
+click(1280,1005) assert(M.page=='loadout' and live('XMA4'))
 click(1280,1005) assert(M.page=='wingplane' and current:find('music/31.mp3'))
 tap('enter','enter')
-assert(M.standby and image('formation') and current:find('music/31.mp3'))
+assert(M.standby and live('formation') and current:find('music/31.mp3'))
 tap('down','tab') assert(M.standby and H.slot==1)
 assert(active("menu/hangar_ui/zh/deploy_question"))
 hangarTrack=id

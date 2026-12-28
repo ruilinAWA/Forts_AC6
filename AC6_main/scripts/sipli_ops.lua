@@ -38,14 +38,30 @@ local batteries={
     {3,"tent",false, -4680,7970, -4590,8200, -3230,7950, -2970,7980},
     {3,"tower",false, -3430,8300, -3660,8670},
     {3,"sub",false, -3320,9150},
+
+    -- Rear security. Leave the two approach roads and the existing TGT
+    -- batteries clear. Each screen withdraws with its own operation.
+    {1,"apc",false, -2190,7820, -1980,7650, -1810,7940},
+    {1,"aaa",false, -2110,8400, -1520,8730, 120,8230},
+    {1,"sam",false, -1720,9160},
+    {1,"launcher",false, 390,8610, 210,8840},
+    {2,"apc",false, 2790,8210, 3020,8060, 3790,7850},
+    {2,"aaa",false, 2510,7660, 4150,7100},
+    {2,"howitzer",false, 3420,8520, 3700,8430},
+    {3,"apc",false, -5050,8730, -4800,8910, -4580,8660},
+    {3,"aaa",false, -5470,9040, -4080,9220},
+    {3,"sam",false, -4930,9630},
+    {3,"howitzer",false, -2650,8760, -2490,9020},
 }
--- Heading and distance to the friendly hold line on the near bank.
+-- Preserve both the leading pair and the rear AAA/ESM positions as the
+-- columns thin out. The last field is the retained depth in metres.
 local columns={
-    {"warlock",-1340,3090, .05,1,12,1100},
-    {"quox",1130,3640, -.28,.96,6,500},
-    {"steel",-3430,4650, .10,1,8,1000},
+    {"warlock",-1340,3090, .05,1,8,1100,595},
+    {"quox",1130,3640, -.28,.96,4,500,238},
+    {"steel",-3430,4650, .10,1,6,1000,357},
 }
 local centres={{-1200,5400},{2230,4800},{-3720,7050},{-1500,10100}}
+local patrolRadius2,rejoinRadius2=2400^2,1550^2
 local function spawn(s,ally,zone,kind,model,x,y,z,tgt)
     local list=ally and s.friends or s.targets
     local health=ally and (kind=="air" and 6 or 8) or
@@ -124,7 +140,7 @@ function O.deploy(s)
     for zone,c in ipairs(columns) do
         ops.zones[zone]={name=c[1],total=0,left=0}
         for i=0,c[6]-1 do
-            local line=math.floor(i/2)*119
+            local line=math.floor(i/2)*c[8]/(c[6]/2-1)
             local side=(i%2==0 and -1 or 1)*(46+line*.1)
             local x,z=c[2]-c[4]*line+c[5]*side,c[3]-c[5]*line-c[4]*side
             local model=i==c[6]-1 and (zone==1 and "ifv" or "esm") or i==c[6]-2 and "aaa" or i%3==2 and "ifv" or "tank"
@@ -141,8 +157,8 @@ function O.deploy(s)
             if o.model=="tank" then tankRoute(o) end
         end
     end
-    -- The first pair passes through the inbound formation. The other
-    -- flights stay over their sector until the pilot closes on them.
+    -- The first pair flies towards the incoming formation up to the
+    -- patrol perimeter. Other flights wait for the pilot to close.
     for i=0,1 do
         jet(s,false,1,"f4e",-2070+460*i,1190+170*i,4580+480*i,i+1,nil,false)
         local lead=s.targets[#s.targets]
@@ -150,7 +166,7 @@ function O.deploy(s)
         if i==0 then s.selected=lead end
         jet(s,false,3,"f4e",-4100+390*i,1570+135*i,5980+320*i,i+1,nil,false)
         jet(s,true,2,"f18",700+i*230,1510+i*80,-3180-i*210,i+1,i==0 and "avalanche")
-        jet(s,true,3,"f16",-3700+i*280,1380+i*100,-5560-i*320,i+1)
+        if i==0 then jet(s,true,3,"f16",-3700,1380,-5560,1) end
         local o=rotor(s,true,3,-3580+i*420,4260-i*180)
         if i==0 then o.callsign="yellow" end
     end
@@ -165,7 +181,21 @@ function O.deploy(s)
     s.remaining=s.objectives
 end
 
-function O.destroyed(s,o)
+-- Leave each unit in its original ID slot for saved games, AI and missiles.
+-- Surviving escorts withdraw without a hit, score or support credit.
+function O.withdraw(s)
+    local zones=s.sipli.zones
+    if zones[s.operation] and zones[s.operation].cleared then s.operation=0 end
+    for _,t in ipairs(s.targets) do
+        if zones[t.zone] and zones[t.zone].cleared then
+            if not t.required then t.health=0 end
+            t.visible,t.physical=false,false
+        end
+    end
+    AC6Weapons.filterOperation(s)
+end
+
+function O.destroyed(s,o,blast)
     local ops=s.sipli
     if ops.sweepTick then
         if not ops.halfAt and s.remaining*2<=s.objectives then ops.halfAt=s.tick end
@@ -183,6 +213,8 @@ function O.destroyed(s,o)
             ops.winners[ops.cleared]=o.zone
             if ops.cleared==2 then ops.complete=s.tick end
         end
+        -- Resolve all hits from the same explosion before removing survivors.
+        if not blast then O.withdraw(s) end
     end
 end
 
@@ -199,11 +231,16 @@ local camps={
     {"aaa",false, -2840,9460, -1870,9970, -1030,10750, -240,10880},
     {"tank",false, -3260,8900, -3040,8820, 540,9620, 700,9480},
     {"apc",false, -2040,9120, -930,10280},
+    -- The reserve covers the unused ground behind the dumps and HQ.
+    {"apc",false, -3390,11060, -3060,11270, 560,11900, 830,11730},
+    {"aaa",false, -2670,11560, 160,12130},
+    {"sam",false, -2130,11980, -880,12460},
 }
-local function disengage(s,p)
+local function disengage(s,p,complete)
     -- IDs in the two target lists overlap. Drop references and in-flight
     -- rounds before changing lists, but keep racks, cooldowns and wingmen.
-    s.sipli.shells,s.shots,s.queue,s.airMissiles,s.enemyMissiles={},{},{},{},{}
+    s.sipli.shells,s.airMissiles,s.enemyMissiles={},{},{}
+    if not complete then s.shots,s.queue={},{} end
     s.salvo,s.candidates={},{}
     s.selected,s.designate,s.manual,s.cycles,s.scan=nil,nil,false,0,0
     s.support,s.signal,s.wingOrder,s.wing=nil,nil,nil,"cover"
@@ -282,13 +319,14 @@ local function sweep(s,p)
 end
 
 -- Keep a sparse flight log, not a second copy of the simulation. One
--- position per lead every three seconds, at most 1002 samples per sortie.
+-- position per lead every three seconds, plus a cut on each return.
 local function sample(s,p)
     local ops=s.sipli
     local frames=ops.track
     local last=frames[#frames]
-    if last and s.tick-last[1]<360 and not (ops.sweepTick and s.remaining==0) then return end
+    if last and not ops.rejoined and s.tick-last[1]<360 and not (ops.sweepTick and s.remaining==0) then return end
     local row={s.tick,p.x,p.y,p.z}
+    if ops.rejoined then row.cut,ops.rejoined=true,nil end
     local function add(slot,o)
         if o and not o.hold and o.health>0 then
             row[slot],row[slot+1],row[slot+2]=o.x,o.y,o.z
@@ -328,7 +366,7 @@ function O.progress(s,p)
             s.targets,s.remaining={},0
         end
     elseif s.remaining==0 and not s.finale then
-        disengage(s,p)
+        disengage(s,p,true)
         local wing=s.wingman and s.friends[s.wingman]
         local calls,ticks=AC6SipliRadio.home(s,wing and wing.health>0)
         local bonus=5200
@@ -362,11 +400,6 @@ function O.skip(s,p,n)
             if o and o.zone==n then table.remove(list,i) end
         end
     end
-    for i=#s.queue,1,-1 do
-        local t=s.queue[i].target
-        if t and t.zone==n then table.remove(s.queue,i) end
-    end
-    if s.selected and s.selected.zone==n then s.selected,s.manual=nil,false end
     return true
 end
 
@@ -376,12 +409,16 @@ end
 
 -- Keep autonomous units in their own operation. Stagger searches across
 -- the simulation ticks. A new pilot order is handled separately by assist.
-local function nearest(o,list,kind,range)
+local function nearest(o,list,kind,range,patrolCentre)
     local best,d=nil,range^2
     for _,t in ipairs(list) do
         if not t.hold and (t.assistZone==4 and 4 or t.zone)==(o.assistZone or o.zone) and t.health>0 and (not kind or kind==t.kind) then
             local q=distance(o,t)
-            if q<d then d,best=q,t end
+            -- An aircraft leaving the area must not mask a valid target
+            -- farther away on the inside of the same patrol.
+            if q<d and (not patrolCentre or (t.x-patrolCentre[1])^2+(t.z-patrolCentre[2])^2<patrolRadius2) then
+                d,best=q,t
+            end
         end
     end
     return best
@@ -572,11 +609,32 @@ local function hover(o,s)
     o.x,o.y,o.z=x,y,z
 end
 
+-- Horizontal distances from the assigned battle, not the moving opponent.
+-- Lead the turn by roughly one turn radius, including a fast tail chase.
+-- Once committed, close on the inner patrol before picking another target.
+local function returning(o,c,fly)
+    local x,z=o.x-c[1],o.z-c[2]
+    local d2=x*x+z*z
+    if o.returning then
+        if d2<=rejoinRadius2 then
+            o.returning,o.tactic=nil,nil
+            return false
+        end
+    else
+        local u,v=x+o.vx*1.5,z+o.vz*1.5
+        if d2<patrolRadius2 and u*u+v*v<patrolRadius2 then return false end
+        o.returning,o.tactic=true,"return"
+        o.intercept,o.engage,o.searchAt,o.breakUntil=nil,nil,nil,nil
+    end
+    fly(o,-x,o.homeY-o.y,-z,245,.68)
+    return true
+end
+
 local function patrol(o,s,p,ally,list,fly,intercept,evade,fire,assist)
     if ally and s.support then assist(o,s,p,P,s.support) return end
+    local c=centres[o.assistZone or o.zone]
     if not ally then
-        if evade(o,s,p) then return end
-        local centre=centres[o.zone]
+        if returning(o,c,fly) or evade(o,s,p) then return end
         -- After the opening head-on pass, rejoin the battle over A.
         -- Only the lead of a patrol peels off to challenge a nearby pilot.
         if o.intercept and (o.z<p.z-400 or s.tick>45*120) then
@@ -585,7 +643,7 @@ local function patrol(o,s,p,ally,list,fly,intercept,evade,fire,assist)
             o.returnUntil=s.tick+18*120
         end
         if o.intercept or (o.slot==1 and s.tick>=(o.returnUntil or 0)
-            and (p.x-centre[1])^2+(p.z-centre[2])^2<3550^2 and distance(o,p)<4100^2) then
+            and (p.x-c[1])^2+(p.z-c[2])^2<patrolRadius2 and distance(o,p)<4100^2) then
             o.attackTime=s.tick/120
             intercept(o,p)
             fire(o,p,s,P,false,true)
@@ -593,14 +651,13 @@ local function patrol(o,s,p,ally,list,fly,intercept,evade,fire,assist)
         end
     end
     if not o.searchAt or s.tick>=o.searchAt then
-        local t=nearest(o,list,"air",4500)
+        local t=nearest(o,list,"air",4500,not ally and c)
         if not t and ally then t=nearest(o,list,"ground",3400) end
         o.engage=t and t.id
         o.searchAt=s.tick+100+o.id%17
     end
     local t=list[o.engage]
-    local c=centres[o.assistZone or o.zone]
-    if t and t.health>0 and (t.x-c[1])^2+(t.z-c[2])^2<5100^2 then
+    if t and t.health>0 and (t.x-c[1])^2+(t.z-c[2])^2<(ally and 5100^2 or patrolRadius2) then
         local dx,dz=t.x-o.x,t.z-o.z
         local a=t.kind=="ground" and 300 or 50*o.slot
         fly(o,dx+t.vx,t.y+a-o.y,dz+t.vz,245,.55)

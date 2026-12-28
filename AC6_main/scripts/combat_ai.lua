@@ -36,8 +36,7 @@ local function station(p,o)
     if o.role=="windhover" then fx,fy,fz=-o.sideZ,0,o.sideX end
     return p.x-back*fx+side*o.sideX,max(40,p.y-back*fy+(o.height or 22)),p.z-back*fz+side*o.sideZ
 end
-local function join(p,s,o)
-    o.kind,o.model,o.id="air","f16",#s.friends+1
+function A.formUp(p,o)
     o.sideX,o.sideZ=p.rx,p.rz
     for _,axis in ipairs({"fx","fy","fz","rx","ry","rz","ux","uy","uz"}) do o[axis]=p[axis] end
     o.x,o.y,o.z=station(p,o)
@@ -47,6 +46,10 @@ local function join(p,s,o)
         local t=(i-48)*dt
         o.history[i]={o.x+o.vx*t,o.y+o.vy*t,o.z+o.vz*t,o.vx,o.vy,o.vz}
     end
+end
+local function join(p,s,o)
+    o.kind,o.model,o.id="air","f16",#s.friends+1
+    A.formUp(p,o)
     s.friends[o.id]=o
     return o
 end
@@ -320,7 +323,7 @@ local function impact(s,p,room,t,a)
         t.damage=min(100,t.damage+(t.weapons.missileDamage or 24))
     elseif a.ally then
         if room then AC6Coop.damage(room,nil,t.id,1,p)
-        else AC6Weapons.damage(p,t,1,"ally") end
+        else AC6Weapons.damage(p,t,1,a.source and a.source==s.wingman and "wing" or "ally") end
     else
         t.health=max(0,t.health-1)
         if s.sipli and t.kind=="air" and t.health>0 then s.allyDamaged=s.tick end

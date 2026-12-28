@@ -1,6 +1,7 @@
 -- Local inventory. Like AC6Sortie, it lives in this Forts session. Replaying
 -- an old checkpoint must not revert a purchase or credit the same sale twice.
 local H={planes=AC6HangarCatalog, credits=0, inventory={[1]={}}, index=1}
+local scene=AC6HangarScene
 local unlocked={[1]=true}
 local floor=math.floor
 -- Achievements refer to a stable aircraft code, not the highlighted menu row.
@@ -53,6 +54,7 @@ local function owned(i,slot)
     return w and (w.price==0 or stock[w.code]==true)
 end
 -- The shop can inspect every row. Sortie selection only visits usable stock.
+H.owned=owned
 local function selectable(i,slot)
     return not H.sortie or (unlocked[i] and owned(i,slot))
 end
@@ -84,6 +86,7 @@ end
 
 function H.enter(plane,slot,wing)
     resetPanel()
+    H.inspect=false
     H.wing=wing
     H.sortie=plane~=nil
     H.index=plane or H.storeIndex or 1
@@ -164,6 +167,16 @@ local function accept()
     end
 end
 function H.key(key)
+    if H.inspect then
+        -- A first click returns the labels. Never confirm a hidden purchase.
+        if key=="v" or key=="enter" or key=="mouseleft" or key=="mouseright"
+            or key=="space" or key=="b" or key=="backspace" then
+            H.inspect=false
+            return "display"
+        end
+        return
+    end
+    if key=="v" and not H.dialog and not hidden(H.index) then H.inspect=true return "display" end
     if key=="mouseright" or key=="backspace" or key=="b" then return cancel() end
     if key=="enter" or key=="space" or key=="mouseleft" then return accept() end
     if key=="tab" or key=="y" then
@@ -220,7 +233,10 @@ local function shortcut(n)
     end
 end
 function H.pointer(x,y,click)
+    if H.inspect then return click and "v" or nil end
     if y>=967 and y<1040 and click then
+        if x>=363 and x<798 and not H.dialog then return end
+        if x>=798 and x<1018 and not H.dialog and not hidden(H.index) then return "v" end
         if x>=1510 and x<1786 then return "b" end
         if x>=1018 and x<1238 and not H.dialog and not hidden(H.index) then return "tab" end
     end
@@ -258,16 +274,39 @@ local warm=Colour(255,211,122,255)
 local alert=Colour(255,139,123,255)
 local navy=Colour(7,23,43,255)
 local veil=Colour(0,6,19,102)
+local typeColor=Colour(212,228,224,255)
+local hair=Colour(131,163,184,54)
+local blackout=Colour(0,0,0,255)
+local bayShade=Colour(0,10,17,49)
+local bluePanel={}
+local leftShade=Colour(1,12,17,144)
+local footShade=Colour(1,12,17,147)
+local recordShade=Colour(0,10,20,102)
+local hintColor=Colour(194,212,207,244)
+for j=1,36 do
+    local f=math.exp(-((j-15)/6.8)^2)
+    bluePanel[j]=Colour(6+floor(f*8),11+floor(f*25),26+floor(f*80),209)
+end
+local function tint(box,side)
+    box("hangar_ui/fadeX",0,0,1010,1080,leftShade)
+    box("hangar_ui/fadeY",0,551,1920,529,footShade)
+    if side then
+        box("hangar_ui/falloff",512,382,1330,674,recordShade)
+        for j=1,36 do box(false,1462,(j-1)*30,322,30,bluePanel[j]) end
+        box(false,1460,0,2,1080,hair)
+        box(false,1784,0,2,1080,hair)
+    end
+end
 local function art(key,x,y,w,h,c)
-    H.box("hangar_ui/"..key,x,y,w,h,c)
+    H.box("hangar_ui/"..key,x,y,w,h,c or typeColor)
 end
 local function label(key,x,y,w,h,c)
     art(AC6Settings.locale.."/"..key,x,y,w,h,c)
 end
 local function pageLabel(key)
     if AC6Menu.mission==2 or AC6Menu.mission==3 then
-        H.box((AC6Menu.mission==3 and "m03/" or "m02/")..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),0,0,1920,1080)
-    else label(key,0,0,1920,1080) end
+        H.box((AC6Menu.mission==3 and "m03/" or "m02/")..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),148,44,1290,118)
+    else label(key,148,44,1290,118,white) end
 end
 local function digits(n,right,y,color,percent)
     local value=tostring(math.abs(n))
@@ -279,6 +318,7 @@ local function digits(n,right,y,color,percent)
     if percent then art("percent",right+18*#value,y,22,31,color) end
 end
 local function account(delta,blocked)
+    label("balance",1230,163,190,40)
     local color=blocked=="funds" and alert or delta>0 and glow or white
     digits(H.credits,1410,200,white)
     if delta==0 then art("dash",1306,232,104,31,dim)
@@ -289,6 +329,7 @@ local function account(delta,blocked)
     digits(H.credits+delta,1410,274,color)
 end
 local function sidebar()
+    label(H.slot and "aircraftLabel" or "selectLabel",1477,163,280,40)
     for i=1,H.sortie and 0 or 4 do
         local active=enabled(i)
         local selectedType=H.slot and i%2==0 or not H.slot and i%2==1
@@ -299,7 +340,7 @@ local function sidebar()
         local focus=H.index==i
         if not H.slot or focus then
             local y=207+(i-1)*37.5
-            if focus then art("focus",1464,y-1,320,39) end
+            if focus and not H.sortie then art("focus",1464,y-1,320,39) end
             local state=hidden(i) and "locked" or H.aircraftState(H.planes[i].code)
             local color=focus and white or dim
             if state=="locked" then
@@ -313,14 +354,14 @@ local function sidebar()
         end
     end
 end
-local function panel(stats,scene)
+local function panel(stats)
     local i=H.index
-    if not scene then art("plan"..i,638,246,546,352,glow) end
+    label("aircraftLabel",155,163,280,40)
+    label("paintLabel",155,367,438,72)
     label("plane"..i,152,200,1020,154)
-    -- Keep the top caption below the nose of the parked aircraft.
-    local scale,cy=scene and .875 or 1,scene and 697 or 668
-    art("radar"..i,405-116*scale,cy-116*scale,232*scale,232*scale)
-    label("meter",405-253*scale,cy-173*scale,610*scale,326*scale)
+    art("radar"..i,289,552,232,232)
+    label("meter",152,495,610,326)
+    label("recordLabel",924,620,287,136)
     for slot=1,3 do
         art("paint_"..H.liveryState(item().code,slot),158+(slot-1)*38,446,24,24)
     end
@@ -329,9 +370,11 @@ local function panel(stats,scene)
     digits(stats[1]>0 and floor(100*sorties/stats[1]+.5) or 0,1174,687,white,true)
     digits(kills,1196,720,white)
 end
-local function weaponPanel(w,stock,scene)
+local function weaponPanel(w,stock)
+    label("weaponLabel",155,163,435,40)
+    label("selectLabel",155,367,280,40)
+    label("statusLabel",155,523,420,40)
     label("name"..w.code,152,200,1060,125)
-    if not scene then art("profile"..w.code,678,314,520,220) end
     for i,q in ipairs(item().weapons) do
         local x=164+(i-1)*110
         local focus=i==H.slot
@@ -347,6 +390,7 @@ local function weaponPanel(w,stock,scene)
     art("guide"..w.code,447,563,190,190)
 end
 local function inventory(stock)
+    label("armsLabel",1251,620,191,72)
     local current=selected()
     digits(item().missiles,1410,654,white)
     for i,w in ipairs(item().weapons) do
@@ -384,22 +428,14 @@ local function modal(w,delta,extra)
         else label("confirmHint",560,555,765,50) end
     end
 end
--- One precomposited static background per view. Neither the active model
--- nor the weapon list needs a player, a clock, or a full-screen light mask.
-local function backdrop(w)
-    if item().code~="F-16C" then
-        art("base",0,0,1920,1080)
-        return false
-    end
-    H.box(w and "hangar_f16/"..w.code or "hangar_f16/aircraft",0,0,1920,1080)
-    return true
-end
-function H.standby(box,plane,slot,wing,wingSlot,departing)
+function H.standby(box,plane,slot,wing,wingSlot,departing,dt,held)
     H.box=box
-    box(wing and "hangar_f16/formation" or "hangar_f16/solo",0,0,1920,1080)
-    art("shade",0,0,1920,1080)
+    scene.draw(box,dt,departing and "departure" or "ready",plane,slot,wing,wingSlot,false,held,departing)
+    if departing then box(false,0,0,1920,1080,bayShade) end
+    tint(box,false)
     pageLabel(wing and "standby" or "solo")
     local function loadout(i,j,y)
+        label(y==198 and "leadLabel" or "wingLabel",155,y-35,380,40)
         art("short"..i,150,y,792,69,white)
         art("short"..H.planes[i].weapons[j].code,150,y+63,710,62,white)
     end
@@ -409,17 +445,38 @@ function H.standby(box,plane,slot,wing,wingSlot,departing)
     if not departing then
         label("deploy_buttons",0,937,1920,143)
         box("ui/"..AC6Settings.locale.."/buttons",1270,976,530,60)
+    elseif departing>=AC6Departure.shot then
+        box(false,0,0,1920,1080,blackout)
     end
     H.box=nil
 end
-function H.draw(box,dt,stats)
+function H.draw(box,dt,stats,dual,held)
     H.box=box
-    if hidden(H.index) then
-        art("base",0,0,1920,1080)
+    local locked=hidden(H.index)
+    local m=AC6Menu
+    local lead,slot,wing,wingSlot=H.index,H.slot
+    if locked then lead=nil
+    elseif H.wing then
+        lead,slot,wing,wingSlot=m.plane or 1,m.slot or 1,H.index,H.slot or m.wingSlot
+    elseif H.sortie then
+        slot=slot or m.slot
+        if dual then wing,wingSlot=m.wingPlane or 1,m.wingSlot end
+    end
+    if H.sortie then
+        if not owned(lead,slot) then slot=1 end
+        if wing and not owned(wing,wingSlot) then wing,wingSlot=owned(wing) and wing or 1,1 end
+    end
+    scene.draw(box,dt,H.slot and "weapon" or "aircraft",lead,slot,wing,wingSlot,H.wing,
+        not H.dialog and not locked and held)
+    if H.inspect then H.box=nil return end
+    tint(box,true)
+    if locked then
         pageLabel("unknown")
+        label("aircraftLabel",155,163,280,40)
+        art("dash",155,218,145,40,dim)
         if H.sortie then label(H.wing and "wing" or "pilot",273,115,630,38) end
         sidebar()
-        account(0)
+        if not H.sortie then account(0) end
         label("buttons",1018,972,762,68)
         H.box=nil
         return
@@ -430,17 +487,20 @@ function H.draw(box,dt,stats)
         H.timeout=H.timeout-dt
         if H.timeout<=0 then H.notice=nil end
     end
-    local scene=backdrop(w)
-    pageLabel(w and "weapons" or "aircraft")
+    pageLabel(w and "weapons" or H.sortie and "choose" or "aircraft")
     if H.sortie or w then label(H.wing and "wing" or "pilot",273,115,630,38) end
     sidebar()
-    account(delta,blocked)
-    if w then weaponPanel(w,stock,scene) else panel(stats,scene) end
+    if not H.sortie then account(delta,blocked) end
+    if w then weaponPanel(w,stock) else panel(stats) end
     inventory(stock)
     if H.notice then
         label(H.notice,152,830,1285,142,(H.notice=="funds" or H.notice=="needPlane") and warm or white)
     else
-        label("desc"..(w and w.code or H.index).."_"..H.page,152,830,1285,142,white)
+        label("desc"..(w and w.code or H.index).."_"..H.page,152,830,1285,142,hintColor)
+    end
+    if not H.dialog then
+        label("camera",405,972,393,68)
+        label("display",798,972,220,68)
     end
     label(H.dialog and "buttons" or "keys",1018,972,762,68)
     if H.dialog then modal(w,delta,extra) end

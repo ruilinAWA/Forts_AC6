@@ -58,8 +58,13 @@ end
 function O.input(p,k,key,down,room)
     local s=p.weapons
     if key=="left" or key=="right" then
-        if down and #s.targets>0 and not (s.sipli and s.sipli.sweepTick) then
-            s.operation=((s.operation or 0)+(key=="left" and -1 or 1))%(s.sipli and 4 or #O.sectors+1)
+        if down and #s.targets>0 and not (s.sipli and (s.sipli.sweepTick or s.sipli.regroup)) then
+            local delta=key=="left" and -1 or 1
+            local count=s.sipli and 4 or #O.sectors+1
+            -- ALL (0) is always available, even if all three IDs have cleared.
+            repeat
+                s.operation=((s.operation or 0)+delta)%count
+            until not s.sipli or s.operation==0 or not s.sipli.zones[s.operation].cleared
             if s.sipli then AC6Weapons.filterOperation(s) end
         end
     elseif key=="up" or key=="down" then

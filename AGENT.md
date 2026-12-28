@@ -3,7 +3,7 @@
 ## Where to work
 
 - [AC6_main](AC6_main/) contains the Lua 5.1 flight simulation, cooperative mission, rendering assets and offline tools. Start with [script.lua](AC6_main/script.lua) for lifecycle callbacks and [coop.lua](AC6_main/scripts/coop.lua) for multiplayer.
-- [AC6_map](AC6_map/) contains the terrain, clouds and briefing maps for all three missions. Keep aircraft, audio and localized overlays in the main package. [map_assets.lua](AC6_main/scripts/map_assets.lua) resolves local and Workshop paths.
+- [AC6_map](AC6_map/) contains the terrain, clouds and briefing maps for all three missions. Keep aircraft, audio and localized overlays in the main package. [map_assets.lua](AC6_main/scripts/map_assets.lua) reads maps from Workshop item `3861990452` for both local and Workshop installations of the main mod.
 - [AC6_music](AC6_music/) is a passive resource pack. [catalog.lua](AC6_music/catalog.lua) maps playback keys to 43 numbered MP3s. [audio.lua](AC6_main/scripts/audio.lua) in the main package owns playback. Preserve the metadata archive in [the music README](AC6_music/README.md).
 - Keep the [English](README.md), [Chinese](README.zh-CN.md) and [Russian](README.ru.md) player guides in sync when controls, installation or mission behavior changes. The [flight manual](AC6_main/README.md) contains additional technical detail in Chinese.
 
@@ -12,7 +12,7 @@
 1. Keep replicated input in the Forts script event path. Use `Update(frame)` for multiplayer state. Use `OnUpdate` for rendering, input transmission and local audio. Screen size and camera movement must not change hits or spawn order.
 2. Client 0 leads. Other players have separate flight controls, seeker state and ammunition, including players on the same fort. Keep one shared mission clock, enemy health table and score. Resolve lethal hits once.
 3. Keep 120 Hz flight steps independent of display rate. After changes to targeting or damage, exercise different cameras, simultaneous hits, respawns and both reinforcement waves.
-4. Keep Workshop dependencies `3858208257` (music) and `3861990452` (maps) in the distributed main mod. A developer can override them in a separate local installation. Avoid committing generated Workshop IDs, cache files, test images or private source recordings.
+4. Keep Workshop dependencies `3858208257` (music) and `3861990452` (maps) in the distributed main mod. Keep the map ID in `mod.lua` and `scripts/map_assets.lua` in sync. Only the offline test harness maps Workshop paths to the sibling source folder. Avoid committing generated Workshop IDs, cache files, test images or private source recordings.
 
 ## Sandbox console
 
@@ -39,6 +39,10 @@ python tools/check_release.py
 python tools/check_coop.py --release
 python tools/check_console.py --release
 python tools/check_finale.py --release
+python tools/check_resupply.py --release
+python tools/check_resupply_render.py --release
+python tools/check_hangar_scene.py --release
+python tools/check_gallery.py --release
 python tools/check_vitoze_raid.py --release
 python tools/check_sipli.py --release
 python tools/audit_runtime.py --release

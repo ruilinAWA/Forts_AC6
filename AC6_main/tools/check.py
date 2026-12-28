@@ -12,6 +12,20 @@ lua.execute("""
 path='.'
 local raw=dofile
 function dofile(s)
+    -- Test doubles only. A checkout has split package folders, no Steam library.
+    -- Validate the resolved Workshop ID before mapping it to the test fixtures.
+    if path=="." and s=="./scripts/map_assets.lua" then
+        raw(s)
+        local resolve = AC6Media
+        local prefix = "../../../../../workshop/content/410900/3861990452/"
+        function AC6Media(key)
+            local file = resolve(key)
+            if file:sub(1, #prefix) == prefix then return "../AC6_map/"..file:sub(#prefix + 1) end
+            assert(file:sub(1, 8) == "./media/", file)
+            return file
+        end
+        return
+    end
     if packaged and path=="." and s:sub(1,15)=="mods/AC6_music/" then return raw("../../"..s:sub(6)) end
     if s:sub(1,5)=="mods/" then return raw("../"..s:sub(6)) end
     if s~='scripts/forts.lua' then return raw(s) end
@@ -215,7 +229,7 @@ assert(not AC6Camera.external and active("nose"))
 OnKey('v',true) OnKey('v',false) run(2)
 assert(active('cockpit'))
 OnKey('c',true) OnKey('j',true) run(30)
-assert(active("hud_orbit") and not active("cockpit"))
+assert(not AC6Camera.external and not active("hud_orbit") and not active("cockpit"))
 OnKey('c',false) OnKey('j',false) run(25)
 assert(active('cockpit') and active('hud_full'))
 -- Simulate costly native rendering. C should shed draw work without
@@ -727,5 +741,3 @@ for _,world in ipairs({143,206,224,225,251,292,327,129,352,20,0,144,214,225,210}
 end
 AC6Draw.destroy()
 """)
-
-

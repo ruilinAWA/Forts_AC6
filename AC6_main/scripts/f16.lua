@@ -1,6 +1,6 @@
 -- Original F-16C visual mesh. Coordinates in aircraft space, nose +Z, starboard +X.
 -- One indexed mesh shared by the game renderer and the offline GLB exporter.
-local M={points={},faces={},parts={},mounts={}}
+local M={points={},faces={},parts={},mounts={},profiles={}}
 local P,F=M.points,M.faces
 local sin,cos,pi,sqrt=math.sin,math.cos,math.pi,math.sqrt
 local part
@@ -29,6 +29,11 @@ end
 -- Longitudinal sections, from tail to nose. Each station is
 -- z, centre height, half width, upper radius, lower radius, material.
 local function loft(n,rows,x,cap)
+    -- Share the original cross-sections with the parked model. Later
+    -- pitot, detail and flight LOD passes must not replace the source.
+    if (section=="" or section=="canopy" or section=="intake") and not M.profiles[section] then
+        M.profiles[section]=rows
+    end
     local prev
     for r,s in ipairs(rows) do
         local ring={}

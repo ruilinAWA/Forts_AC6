@@ -1,6 +1,6 @@
 """Build the hangar's layered 1920 x 1080 controls and Lua catalogue.
-Run from AC6. All drawings, including aircraft plans and status diagrams,
-are UI primitives. No scene, screen capture, movie frame or font file ships.
+The live scene uses Lua geometry. This tool produces interface elements,
+diagrams, localized type and small coverage masks.
 """
 from pathlib import Path
 from functools import lru_cache
@@ -11,6 +11,8 @@ import numpy as np
 from hangar_data import FLEET, MARKS, SP
 from hangar_pages import PAGES
 from ui_text import pages
+from gallery_ui import trail
+from menu_type import mission_name
 
 root=Path('media/menu/hangar_ui')
 root.mkdir(exist_ok=True)
@@ -180,28 +182,7 @@ def square(x,y,s,active=False):
     for a,b in [(0,s),(s,0)]:
         d.line((x,y+a,x+s,y+b),fill='#112738' if active else WHITE,width=2)
 
-def backdrop():
-    # The bottom section and header remain free of scene geometry.
-    global im,d
-    y,x=np.ogrid[0:1080,0:1920]
-    pool=np.exp(-((y-544)/531)**2-((x-730)/981)**2)
-    focus=np.exp(-((x-908)/395)**2-((y-396)/260)**2)
-    band=np.exp(-((y-446)/353)**2)
-    grain=(((x//3+y//3)%2)*2-1)*1.04
-    color=np.stack([6+17*pool+6*focus,16+39*pool+24*focus,24+39*pool+26*focus],axis=2)
-    color[:,1462:1784,:]=np.stack([6+16*band,11+35*band,25+80*band],axis=2)
-    color+=grain[:,:,None]
-    im=Image.fromarray(color.astype('uint8'))
-    d=ImageDraw.Draw(im,'RGBA')
-    for x in range(0,1462,48):d.line((x,0,x,828),(147,222,207,8))
-    for y in range(12,824,48):d.line((0,y,1461,y),(147,222,207,8))
-    for x in [1461,1784]:d.line((x,0,x,1080),(161,190,222,80))
-    d.line((1476,160,1770,160),(139,176,221,68))
-    d.line((1247,266,1410,266),(215,238,222,160),width=2)
-    d.line((153,157,1410,157),(134,184,187,68))
-    d.line((157,157,270,157),(159,226,214,160),width=2)
-    for x in range(156,1411,48):d.line((x,157,x,162),(134,184,187,80))
-    save('base')
+def common_controls():
     start(856,314,(3,12,23,246))
     d.rectangle((1,1,854,312),outline='#61828d',width=2)
     d.line((28,157,825,157),fill='#315061')
@@ -265,73 +246,6 @@ def aircraft(i,code,full,role,price,ammo,rates,weapons):
         d.line(((116,116),vertex(j,1)),fill=(207,237,232,165))
     for x,y in pts:d.ellipse((x-2,y-2,x+2,y+2),fill=FG)
     save('radar'+str(i))
-    # Span, root, tip, tip chord, trailing edge, tail span, engine spacing.
-    values=[(107,-63,35,16,38,52,0),(142,-65,78,8,81,0,0),
-        (196,-36,-24,44,24,82,39),(149,-58,36,18,46,70,15),
-        (126,-52,10,28,48,75,17),(116,-71,25,21,38,52,0),
-        (180,-46,45,20,40,83,29),(139,-61,34,18,63,75,22),
-        (120,-65,13,19,47,69,17),(114,-69,71,15,85,0,13),
-        (168,-103,105,8,58,58,21),(115,-69,65,14,81,0,17),
-        (143,18,-55,28,66,77,19),(130,-69,20,11,69,82,17),
-        (150,-82,48,16,83,68,20)]
-    spread,rootY,tip,chord,aft,tail,twin=values[i-1]
-    start(546,352)
-    mid=273
-    def xy(x,y):return (mid+x,176+y)
-    edge=(197,246,242,194)
-    hair=(161,230,225,105)
-    fill=(81,164,181,47)
-    for rad in (121,155):
-        d.ellipse((mid-rad,176-rad,mid+rad,176+rad),outline=(121,195,204,54))
-    for j in range(0,360,5):
-        x,y=math.cos(math.radians(j)),math.sin(math.radians(j))
-        t=149 if j%30==0 else 152
-        d.line((xy(t*x,t*y),xy(156*x,156*y)),fill=hair)
-    for r in range(-240,240,13):d.line((xy(r,0),xy(r+5,0)),fill=hair)
-    for r in range(-168,166,12):d.line((xy(0,r),xy(0,r+6)),fill=hair)
-    for side in (-1,1):
-        def shape(points,outline=edge,inside=fill):
-            plot([xy(side*x,y) for x,y in points],outline,inside)
-        def stroke(points,col=hair):
-            d.line([xy(side*x,y) for x,y in points],fill=col)
-        if i==11:
-            shape([(0,-147),(spread,tip),(78,76),(42,114),(0,90)])
-            stroke([(0,-129),(85,57),(0,93)])
-            stroke([(0,-82),(49,-3),(17,33),(0,-52)])
-            shape([(25,66),(84,87),(63,123),(33,102)])
-        else:
-            shape([(15,rootY),(spread,tip),(spread-3,tip+chord),(25,aft),(15,aft-4)])
-            stroke([(24,rootY+15),(spread-7,tip+6)])
-            stroke([(30,aft-12),(spread-7,tip+chord-6)])
-            stroke([(int(spread*.72),tip+chord-3),(int(spread*.72),tip+chord-12)])
-            if tail:
-                shape([(14,68),(tail,111),(tail-3,132),(14,119)])
-                stroke([(21,89),(tail-4,123)])
-            if i in (8,10,12,13,15):
-                shape([(13,-73),(62,-39),(63,-30),(15,-40)])
-            if i in (5,7,8,9,13,14,15):shape([(17,-75),(twin+21,-48),(twin+16,97),(14,117)])
-            if twin:
-                shape([(twin-11,2),(twin+12,-2),(twin+12,97),(twin+8,117),(twin-8,117),(twin-11,97)])
-                stroke([(twin-11,99),(twin+11,99)])
-                shape([(twin+6,48),(twin+18,91),(twin+19,107),(twin+9,97)],hair)
-            for x in [42,63,80]:
-                y=round(tip+(rootY-tip)*(spread-x)/(spread-15))+14
-                stroke([(x,y-9),(x,y+9)])
-                stroke([(x-3,y+4),(x+3,y+4)])
-    if i!=11:
-        half=[(0,-144),(5,-131),(11,-102),(14,-73),(19,-38),(20,46),(14,90),(10,117),(0,121)]
-        plot([xy(x,y) for x,y in half]+[xy(-x,y) for x,y in reversed(half)],edge,(26,73,86,209))
-        if not twin:
-            plot([xy(x,y) for x,y in [(-13,92),(13,92),(11,121),(-11,121)]],edge,fill)
-            d.line((xy(0,44),xy(0,121)),fill=edge,width=2)
-        for x in [-1,1]:d.line((xy(x*9,-38),xy(x*13,44),xy(x*5,94)),fill=hair)
-        d.line((xy(-14,44),xy(14,44)),fill=hair)
-    plot([xy(x,y) for x,y in [(0,-111),(7,-91),(9,-71),(7,-49),(0,-38),(-7,-49),(-9,-71),(-7,-91)]],edge,(110,184,193,97))
-    d.line((xy(-7,-78),xy(7,-78)),fill=edge)
-    for s in [-1,1]:
-        d.line((xy(s*218,-130),xy(s*218,-151),xy(s*196,-151)),fill=hair)
-        d.line((xy(s*218,130),xy(s*218,151),xy(s*196,151)),fill=hair)
-    save('plan'+str(i))
 
 def weapon(code):
     line('short'+code,code,557,49,34,mono=True)
@@ -339,7 +253,7 @@ def weapon(code):
     text(2,16,code,26,WHITE,80,1,mono=True)
     text(87,15,':',25,WHITE)
     save('code'+code)
-    # One silhouette definition serves the rack selector and the enlarged view.
+    # Small selector glyph only. The trolley and the fitted weapons are 3D.
     missile=code in ('XMA4','XMA6','XLAA','QAAM','SAAM','LASM','XAGM','ADMM')
     if code=='RCL':half=[(0,-31),(7,-31),(7,31),(0,31)]
     elif code=='ECMP':half=[(0,-31),(9,-16),(9,30),(0,30)]
@@ -355,16 +269,6 @@ def weapon(code):
     d.rectangle((0,0,81,81),outline=WHITE,width=2)
     plot([(41+x,41+y) for x,y in pts],WHITE,(255,255,255,36),2)
     save('icon'+code)
-    start(520,220)
-    plot([(260+y*6,106+x*5) for x,y in pts],(197,240,236,208),(109,202,208,46),2)
-    for x in [151,216,265,359,401]:
-        d.line((x,92,x,121),fill=(195,235,232,147))
-    d.line((51,186,470,186),fill=(143,192,199,135))
-    for x in [68,452]:d.line((x,174,x,196),fill=PALE)
-    for x in range(25,504,16):d.line((x,106,x+6,106),fill=(159,209,213,121))
-    for y in [72,140]:
-        d.line((477,y,495,y),fill=CYAN)
-    save('profile'+code)
     start(190,190,(5,19,26,149))
     d.rectangle((1,1,188,188),outline='#65858a',width=2)
     def arrow(x,y,size,full=True):
@@ -405,60 +309,82 @@ def weapon(code):
     save('guide'+code)
 
 def deployment_controls():
-    global im
     start(82,82)
     d.rectangle((0,0,81,81),outline=WHITE,width=2)
     save('empty')
-    # One small, reusable translucent gradient under all language variants.
-    y,x=np.ogrid[0:270,0:480]
-    alpha=81+75*np.clip((230-x)/143,0,1)+85*np.clip((61-y)/38,0,1)
-    alpha=np.maximum(alpha,90+112*np.clip((y-161)/63,0,1))
-    pixels=np.empty((270,480,4),dtype=np.uint8)
-    pixels[:,:,:3]=(1,21,28)
-    pixels[:,:,3]=np.minimum(alpha,222)
-    im=Image.fromarray(pixels)
-    save('shade')
+    bay_masks()
 
-def page(is_weapon,unknown=False,standby=False,mission=1):
-    start(1920,1080)
-    d.rectangle((156,53,253,151),outline=PALE,width=2)
+def bay_masks():
+    # Colourless, dimensionless coverage functions for the native sprite
+    # compositor. All sizes, locations, tints and light levels come from Lua.
+    def coverage(name,field):
+        pixels=np.full((*field.shape,4),255,dtype=np.uint8)
+        pixels[:,:,3]=np.rint(field.clip(0,1)*255)
+        Image.fromarray(pixels).save(root/(name+'.png'))
+    y,x=np.ogrid[-1:1:128j,-1:1:128j]
+    coverage('falloff',np.exp(-4.7*(x*x+y*y))*(1-x*x-y*y))
+    t=np.linspace(0,1,128)
+    curve=t*t*(3-2*t)
+    coverage('fadeX',np.tile(1-curve,(4,1)))
+    coverage('fadeY',np.tile(curve,(4,1)).T)
+
+def page(is_weapon,unknown=False,standby=False,mission=1,sortie=False):
+    # Only typography and the small header glyph. The bay and lighting are
+    # constructed by the Lua camera at run time, including on standby.
+    start(1290,118)
+    d.rectangle((8,9,105,107),outline=PALE,width=2)
     hull=[(0,-39),(3,-31),(5,-10),(20,8),(20,13),(6,7),(4,20),(11,31),(10,34),(0,30)]
-    plot([(194+x,103+y) for x,y in hull]+[(194-x,103+y) for x,y in reversed(hull)],FG,None,2)
-    d.line((194,70,194,138),fill=PALE,width=2)
-    plot([(233,76),(236,81),(236,122),(240,130),(227,130),(231,122),(231,81)],FG,None,2)
-    title=('»  任务  02/Vitoze 防空战|»  Mission 02 / Vitoze Aerial Defense|»  Задание 02 / Оборона Витозе'
-           if mission==2 else '»  任务  01/Gracemeria(首都)侵攻作战|»  Mission 01 / Invasion of Gracemeria|»  Задание 01 / Вторжение в Грейсмэрию')
-    if mission==3:
-        title='»  任务  03/Sipli 平原战|»  Mission 03 / Sipli Field|»  Задание 03 / Битва на равнине Сипли'
-    text(273,72,title,22,FG,1110,4 if not lang else 2)
+    plot([(46+x,59+y) for x,y in hull]+[(46-x,59+y) for x,y in reversed(hull)],FG,None,2)
+    d.line((46,26,46,94),fill=PALE,width=2)
+    plot([(85,32),(88,37),(88,78),(92,86),(79,86),(83,78),(83,37)],FG,None,2)
+    action='选择武器|Select weapon|Выбор вооружения' if is_weapon else '格纳库|Hangar|Ангар'
+    if sortie: action='选择飞机|Select aircraft|Выбор самолёта'
+    if standby: action='待机|Standby|Готовность'
+    trail(im,127,30,[mission_name(mission,lang)[1],action],lang,(177,190,191))
     if standby:
-        text(273,103,'»»  待机|»»  Standby|»»  Готовность',22,FG,640,3)
-        label(155,183,'玩家|Player|Игрок')
-        if standby=='formation':
-            label(155,356,'僚机|Wingman|Ведомый')
         save('standby' if standby=='formation' else 'hangar' if mission in (2,3) else 'solo')
-        return
-    text(273,103,'»»  选择武器|»»  Select weapon|»»  Выбор вооружения' if is_weapon else '»»  机库|»»  Hangar|»»  Ангар',22,FG,640,3)
-    label(155,183,'武器名称|Weapon name|Тип вооружения' if is_weapon else '飞机|Aircraft|Самолёт')
-    label(1477,183,'飞机|Aircraft|Самолёт' if is_weapon else '选择|Select|Выбор',280)
-    label(1230,183,'账户|Balance|Счёт',190)
-    if unknown:
-        text(155,232,'------',43,PALE,500,2,mono=True)
-        save('unknown')
-        return
-    label(155,387,'选择|Select|Выбор' if is_weapon else '涂装|Livery|Окраска')
-    if is_weapon:
-        label(155,543,'状态|Status|Свойства')
     else:
-        text(155,419,'EMMERIA',29,FG,340,3,mono=True)
-        label(924,640,'信息|Record|Статистика',270)
-        for j,row in enumerate(['出击|Sorties|Вылеты','使用率|Usage|Доля','摧毁|Kills|Сбито']):
-            text(924,669+33*j,row,25,PALE,156,5 if not lang else 1)
-            text(1080,669+33*j,':',25,PALE)
-    label(1251,640,'武器|Arms|Оружие',190)
-    text(1252,669,'导弹|MSSL|УР',25,PALE,80,2)
-    text(1337,669,':',25,PALE)
-    save('weapons' if is_weapon else 'aircraft')
+        save('unknown' if unknown else 'choose' if sortie else 'weapons' if is_weapon else 'aircraft')
+
+def bay_labels():
+    for key,width,words in [
+        ('aircraftLabel',280,'飞机|Aircraft|Самолёт'),
+        ('weaponLabel',435,'武器名称|Weapon name|Тип вооружения'),
+        ('selectLabel',280,'选择|Select|Выбор'),
+        ('statusLabel',420,'状态|Status|Свойства'),
+        ('balance',190,'账户|Balance|Счёт'),
+        ('leadLabel',380,'玩家|Player|Игрок'),
+        ('wingLabel',380,'僚机|Wingman|Ведомый')]:
+        start(width,40)
+        label(1,20,words,width-2)
+        save(key)
+    start(438,72)
+    label(1,20,'涂装|Livery|Окраска')
+    text(1,52,'EMMERIA',29,FG,340,3,mono=True)
+    save('paintLabel')
+    start(287,136)
+    label(1,20,'信息|Record|Статистика',270)
+    for j,row in enumerate(['出击|Sorties|Вылеты','使用率|Usage|Доля','摧毁|Kills|Сбито']):
+        text(1,49+33*j,row,25,PALE,151,5 if not lang else 1)
+        text(156,49+33*j,':',25,PALE)
+    save('recordLabel')
+    start(191,72)
+    label(1,20,'武器|Arms|Оружие',189)
+    text(1,49,'导弹|MSSL|УР',25,PALE,80,2)
+    text(86,49,':',25,PALE)
+    save('armsLabel')
+    start(220,68)
+    d.rounded_rectangle((1,17,47,51),radius=6,outline=CYAN,width=2)
+    text(24,34,'V',21,FG,41,1,'center',True)
+    text(58,34,'显示|Display|Вид',23,FG,151,3 if not lang else 0)
+    save('display')
+    start(393,68)
+    text(0,34,'小键盘|Num|Num',23,PALE,92,1)
+    for button,x,y in [('8',127,18),('4',91,50),('2',127,50),('6',163,50)]:
+        d.rounded_rectangle((x,y-14,x+31,y+14),radius=5,outline=CYAN,width=2)
+        text(x+16,y,button,20,FG,28,0,'center',True)
+    text(210,34,'调整视角|Move camera|Камера',23,FG,173,3 if not lang else 0)
+    save('camera')
 
 def meter():
     start(610,326)
@@ -482,8 +408,18 @@ def prompts(dialog):
     key(475,pick('右键|RMB|ПКМ'),'取消|Back|Назад',166)
     save('buttons' if dialog else 'keys')
 
+def plane_name(i,full,role):
+    start(1020,154)
+    text(3,32,full,43,FG,1000,2,mono=True)
+    text(4,90,{'multi':'多用途|Multirole|Многоцелевой','attack':'攻击机|Attacker|Штурмовик',
+                   'fighter':'战斗机|Fighter|Истребитель'}[role],28,PALE,790,5 if not lang else 2)
+    insignia(MARKS[i-1])
+    save('plane'+str(i))
+
 def localized():
     deployment_labels()
+    bay_labels()
+    page(False,sortie=True)
     page(False)
     page(True)
     page(False,unknown=True)
@@ -501,12 +437,7 @@ def localized():
         text(41,19,'购买|Buy|Купить' if i<2 else '出售|Sell|Продать',21,WHITE,94,4 if not lang else 0)
         save('action'+str(i+1))
     for i,(code,full,role,*_) in enumerate(FLEET,1):
-        start(1020,154)
-        text(3,32,full,43,FG,1000,2,mono=True)
-        text(4,90,{'multi':'多用途|Multirole|Многоцелевой','attack':'攻击机|Attacker|Штурмовик',
-                       'fighter':'战斗机|Fighter|Истребитель'}[role],28,PALE,790,5 if not lang else 2)
-        insignia(MARKS[i-1])
-        save('plane'+str(i))
+        plane_name(i,full,role)
         descriptions(i,code)
     for code,(flags,name) in SP.items():
         start(1060,125)
@@ -561,12 +492,14 @@ def deployment_labels():
         line(name,words,1548,60,31,FG,5 if not lang else 1)
     page(False,standby='formation')
     page(False,standby='solo')
-    line('pilot','»»»  玩家|»»»  Player|»»»  Игрок',630,38,21,FG,3)
-    line('wing','»»»  僚机|»»»  Wingman|»»»  Ведомый',630,38,21,FG,3)
+    for key,title in [('pilot','玩家|Player|Игрок'),('wing','僚机|Wingman|Ведомый')]:
+        start(630,38)
+        trail(im,2,19,[title],lang,(177,190,191),depth=2)
+        save(key)
 
 if __name__=='__main__':
     catalog()
-    backdrop()
+    common_controls()
     deployment_controls()
     for i,p in enumerate(FLEET,1):aircraft(i,*p)
     for code in SP:weapon(code)

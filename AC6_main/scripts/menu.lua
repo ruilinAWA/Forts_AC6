@@ -4,6 +4,7 @@ local M={mission=1,view=1,weapon=1,level=2,stats={0,0,0,0,0}}
 local D,A,S=AC6Draw,AC6Music,AC6Settings
 local briefing,departure=AC6Briefing,AC6Departure
 local store=AC6Hangar
+local galleryPages={[3]="results",[4]="battle",[7]="player"}
 local floor,min,max=math.floor,math.min,math.max
 local main={"campaign","online","options","stats"}
 local sizes={main=#main,campaign=5,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=5}
@@ -20,6 +21,7 @@ local markers={{1195,372,0},{377,522,0},{445,418,3},{513,371,3},{662,477,3},
     {772,429,6},{888,329,4},{985,421,3},{1030,642,0},{1112,280,3},
     {1143,332,4},{1188,332,0},{1195,372,6},{1195,372,0},{1277,115,0}}
 local white=Colour(255,255,255,255)
+local menuText=Colour(203,206,213,255)
 local pale=Colour(163,187,230,205)
 local dim=Colour(134,149,184,140)
 local off=Colour(76,96,140,90)
@@ -62,6 +64,7 @@ local function number(n,x,y)
     for i=1,#s do box("num"..s:sub(i,i),x+36*i,y,36,60) end
 end
 local function count(page)
+    if page=="battle" then return AC6Gallery.count() end
     if page=="campaign" and not AC6Sortie.saved then return 4 end
     if page=="pause" then return 5 end
     return sizes[page] or (page=="player" and 40) or (page=="map" and 15) or 1
@@ -81,7 +84,7 @@ local function disabled(k,row)
     return (k=="main" and id==1 and AC6Coop.active)
         or ((k=="campaign" or k=="prep") and id==4)
         or (k=="difficulty" and id==6 and not M.free)
-        or (k=="gallery" and id~=7)
+        or (k=="gallery" and not galleryPages[id])
 end
 local function move(k,row,delta)
     local n=count(k)
@@ -107,6 +110,7 @@ local function updatePlayer()
     if not ok then M.status=id>=39 and 15 or 16 end
 end
 local function page(key,row)
+    if hangarPages[key] and not hangarPages[M.page] then AC6HangarScene.reset() end
     M.standby=false
     if M.page=="wingplane" or M.page=="wingloadout" then A.wingPrompt(nil) end
     if M.page=="brief" then briefing.stop() end
@@ -123,7 +127,9 @@ local function page(key,row)
     if M.paused then return end
     if key=="player" then stopPlayer()
     elseif key=="intro" then A.stop()
-    elseif key=="brief" then briefing.start(M.mission)
+    elseif key=="brief" then
+        AC6Gallery.reach(M.mission)
+        briefing.start(M.mission)
     elseif key=="departure" then departure.start()
     elseif key=="store" then store.enter() A.play("HANGAR")
     elseif hangarPages[key] then
@@ -134,7 +140,8 @@ local function page(key,row)
         M.row=store.slot or store.index
         A.play(track[30])
     elseif key=="prep" or key=="map" then A.play("CAMPAIGN_MENU1")
-    elseif M.preparing and (key=="options" or fields[key] or lists[key] or key=="gallery") then A.play("CAMPAIGN_MENU1")
+    elseif M.preparing and (key=="options" or fields[key] or lists[key] or key=="gallery"
+        or key=="results" or key=="battle") then A.play("CAMPAIGN_MENU1")
     elseif key=="online" then A.play("ONLINE_MENU")
     else A.play("CAMPAIGN_MENU2") end
 end
@@ -211,6 +218,7 @@ function M.configureWing(s)
 end
 function M.configure(p)
     M.stats[1]=M.stats[1]+1
+    AC6Gallery.launch(p,store.planes[M.plane or 1])
     M.activeLevel,M.activeWeapon=M.level,M.weapon
     local s=p.weapons
     s.mode=M.weapon
@@ -236,7 +244,8 @@ local function enterHangar()
     push("hangar")
 end
 local function finishBrief()
-    if history[#history] and history[#history][1]=="prep" then back() else page("prep") end
+    local previous=history[#history]
+    if previous and previous[1]=="prep" then back() else page("prep") end
 end
 local function choose()
     local k,r=M.page,index(M.page,M.row)
@@ -276,7 +285,10 @@ local function choose()
         elseif r==5 then push("gallery")
         elseif r==6 then push("options")
         else M.home(false) push("campaign") end
-    elseif k=="gallery" then push("player")
+    elseif k=="gallery" then
+        local target=galleryPages[r]
+        push(target,target=="battle" and AC6Gallery.count() or 1)
+    elseif k=="battle" or k=="results" then return
     elseif k=="player" then
         stopPlayer()
         M.status=nil
@@ -321,7 +333,14 @@ local function pointer(click)
     elseif sizes[k] and x>=194 and x<=(fields[k] and 1720 or 890) then r=1+floor((y-198)/68)
     elseif k=="player" and x>=156 and x<1668 and y>=354 and y<804 then
         r=1+10*floor((x-156)/378)+floor((y-354)/45)
-    elseif k=="map" and x>=197 and x<197+15*52.5 and y>=310 and y<373 then r=1+floor((x-197)/52.5) end
+    elseif (k=="map" or k=="battle") and x>=197 and x<197+count(k)*52.5 and y>=310 and y<373 then
+        r=1+floor((x-197)/52.5)
+    end
+    if k=="results" or k=="battle" then
+        if r then M.row=r end
+        if click and x>=1528 and x<1780 and y>=970 and y<1040 then return "b" end
+        return
+    end
     if click and k=="pause" and y>=805 and y<=900 and x>=1090 and x<=1620 then
         return x>=1350 and "b" or "enter"
     end
@@ -372,7 +391,8 @@ local function handle(name,k)
     if hangarPages[k] then
         local action=name and store.key(name)
         M.row=store.slot or store.index
-        if action=="back" then return back()
+        if action=="display" then return nil,"select"
+        elseif action=="back" then return back()
         elseif action=="loadout" then
             if store.wing then
                 if M.wingPlane~=store.index then M.wingSlot=1 end
@@ -407,7 +427,7 @@ local function handle(name,k)
         if volumeRow() then repeatKey,repeatRow,repeatAt=name,M.row,M.time+.28 end
     elseif k=="player" then
         M.row=((floor((M.row-1)/10)+dx)%4)*10+(M.row-1+dy)%10+1
-    elseif k=="map" or dy~=0 then
+    elseif k=="map" or k=="battle" or dy~=0 then
         M.row=move(k,M.row,dy+dx)
     elseif dx<0 then return back() else return choose() end
 end
@@ -418,6 +438,10 @@ end
 -- before the new sound starts. Only actual navigation should tick.
 function M.key(name)
     local k,row,choice,tab=M.page,M.row,store.choice,store.page
+    if hangarPages[k] and (name=="bay8" or name=="bay4" or name=="bay2" or name=="bay6") then
+        if not store.dialog then AC6HangarScene.press(name) end
+        return
+    end
     if k=="departure" then
         if not departure.ready then return end
         if M.mission==3 then
@@ -445,7 +469,8 @@ function M.key(name)
     local field=fields[k] and fields[k][row]
     local value=field and S[field]
     if name=="mouseleft" and k~="brief" then name=pointer(true) end
-    local command=handle(name,k)
+    local command,cue=handle(name,k)
+    if cue then return command,cue end
     if M.page=="departure" then return end
     if command or k~=M.page or ready~=M.standby or panel~=store.dialog then
         local cancel=name=="backspace" or name=="b" or name=="mouseright" or name=="a"
@@ -462,7 +487,8 @@ local function standard(k,r)
     if k=="prep" and (M.mission==2 or M.mission==3) then
         local dir=M.mission==3 and "m03/" or "m02/"
         box(dir..S.locale..(M.free and "/prep" or "/campaign")..M.level,202,51,1650,108)
-    else ui(k=="prep" and ("prephead"..M.level) or k.."_head",202,51,1650,108) end
+    elseif k=="prep" then ui((M.free and "freehead" or "prephead")..M.level,202,51,1650,108)
+    else ui(k.."_head",202,51,1650,108,menuText) end
     local y=231+68*(r-1)
     local tree=not fields[k] and not lists[k]
     if tree and r>1 then box(false,840,231,2,y-230,grid) end
@@ -470,7 +496,7 @@ local function standard(k,r)
         local inactive=disabled(k,j)
         local yy=199+68*(j-1)
         local row=k..index(k,j)
-        ui(row..(j==r and tree and not inactive and "line" or ""),204,yy,670,65,inactive and off or j==r and white or dim)
+        ui(row..(j==r and tree and not inactive and "line" or ""),204,yy,670,65,inactive and off or j==r and menuText or dim)
         if lists[k] and S[k]==j then box("arrow",938,yy+13,38,38) end
         if fields[k] then
             local n=S[fields[k][j]]
@@ -492,7 +518,7 @@ local function standard(k,r)
     local h=k..item.."h"
     if k=='main' and item==2 and AC6Coop.active then h='rejoin' end
     if volumeRow() and S[fields.audio[r-1]]==2 then h="linked" end
-    ui(h,202,820,1460,80)
+    ui(h,202,820,1460,80,menuText)
     if tree then
         local preview=k..item.."s"
         if k=="main" and item==1 and AC6Sortie.saved then preview="savedTree" end
@@ -570,6 +596,7 @@ local function player(r)
     ui("songlist",132,340,1560,480)
     local x,y=156+floor((r-1)/10)*378,354+(r-1)%10*45
     ui("song"..r,x-16,y-16,410,77)
+    box("ui/playerInk",0,824,1920,256)
     ui("musicbuttons",0,824,1920,256)
 end
 function M.draw(dt,held,suspended)
@@ -591,18 +618,20 @@ function M.draw(dt,held,suspended)
         end
     end
     local r=M.row
-    D.begin()
+    if k=="departure" then departure.update(dt,suspended==true) end
+    local inBay=hangarPages[k] or (k=="departure" and not departure.ready)
+    D.begin(inBay)
     D.sprite(1,0,0,D.w,D.h,-70,ink)
-    if k~="brief" and k~="departure" and not hangarPages[k] then box("base",0,0,1920,1080) end
+    if k~="brief" and k~="departure" and k~="results" and k~="battle" and not hangarPages[k] then box("base",0,0,1920,1080) end
     if sizes[k] then standard(k,r)
     elseif M.standby or k=="departure" then
-        if k=="departure" then departure.update(dt,suspended==true) end
         if k=="departure" and departure.ready then
             departure.draw(box,M.level,M.free,M.mission,M.row)
         else
-            store.standby(box,M.plane,M.slot,selectWing() and M.wingPlane or nil,M.wingSlot,k=="departure")
+            store.standby(box,M.plane,M.slot,selectWing() and M.wingPlane or nil,M.wingSlot,
+                k=="departure" and departure.elapsed(),suspended and 0 or dt,held)
         end
-    elseif hangarPages[k] then store.draw(box,dt,M.stats)
+    elseif hangarPages[k] then store.draw(box,suspended and 0 or dt,M.stats,selectWing(),held)
     elseif k=="map" then chart(r)
     elseif k=="intro" then
         if M.mission==2 or M.mission==3 then
@@ -613,6 +642,7 @@ function M.draw(dt,held,suspended)
     elseif k=="brief" then
         if briefing.draw(box,dt,M.level,M.free,suspended) then finishBrief() end
     elseif k=="player" then updatePlayer() player(r)
+    elseif k=="results" or k=="battle" then AC6Gallery.draw(box,k,r,markers)
     else
         ui(k,205,161,1490,680)
         if k=="stats" then
@@ -624,12 +654,25 @@ function M.draw(dt,held,suspended)
     end
     if M.status and M.status~=13 then val(M.status,995,836) end
     if sizes[k] or k=="stats" or k=="online" then
-        ui((k=="main" or k=="prep") and "accept" or fields[k] and "adjust" or "buttons",1270,976,530,60)
+        ui((k=="main" or k=="prep") and "accept" or fields[k] and "adjust" or "buttons",1270,976,530,60,menuText)
     end
     if k~="departure" and M.time<.16 then
         box(false,0,0,1920,1080,Colour(2,3,14,floor(168*(1-M.time/.16))))
     end
-    if mx and my and (k~="departure" or departure.ready) then box("cursor",mx,my,26,31) end
+    if inBay then
+        -- Line segments are clipped by their centre. Cover any remaining
+        -- line width and partial light pools outside the 16:9 frame.
+        if ox>.01 then
+            D.sprite(1,0,0,ox,D.h,-70,ink)
+            D.sprite(1,D.w-ox,0,ox,D.h,-70,ink)
+        elseif oy>.01 then
+            D.sprite(1,0,0,D.w,oy,-70,ink)
+            D.sprite(1,0,D.h-oy,D.w,oy,-70,ink)
+        end
+    end
+    if mx and my and (k~="departure" or departure.ready) and not (hangarPages[k] and store.inspect) then
+        box("cursor",mx,my,26,31)
+    end
     D.finish()
 end
 function M.overlay(p,dt)

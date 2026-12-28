@@ -324,7 +324,7 @@ local function advanceSpeech()
 end
 -- Allocate rounding points to the largest remainders so the shown
 -- percentages add up to 100, including the mixed-weapon category.
-local function weaponShares(a,sipli)
+function E.weaponShares(a,sipli)
     local last=sipli and 3 or 2
     if a.own==0 or a.types[0]+a.types[1]+a.types[2]+(a.types[3] or 0)~=a.own then return {} end
     local out,rem,left={},{},100
@@ -528,7 +528,7 @@ local function victory(p,world)
     local a=E.stats
     local total=a.own+a.team
     if total>0 then a.share=floor(100*a.own/total+.5) end
-    a.weapons=weaponShares(a,f.sipli)
+    a.weapons=E.weaponShares(a,f.sipli)
     a.combo=a.weapons[3]
     E.damage=f.damage
     if f.damageByClient then E.damage=f.damageByClient[p.client] end
@@ -540,14 +540,15 @@ local function victory(p,world)
         if tally[a].n==tally[b].n then return a<b end
         return tally[a].n>tally[b].n
     end)
+    E.mission=f.sipli and 3 or f.vitoze and 2 or 1
     if E.awarded~=f then
         E.awarded=f
         AC6Menu.record(p,false)
+        AC6Gallery.report(E.mission,p,f,E)
         if f.sipli then AC6Menu.recordSipli(f,E.grade,E.ranks) end
         AC6Hangar.credits=AC6Hangar.credits+(f.score or 0)
     end
     AC6Sortie.clear()
-    E.mission=f.sipli and 3 or f.vitoze and 2 or 1
     E.narration=reports[E.mission]
     stage("report")
 end

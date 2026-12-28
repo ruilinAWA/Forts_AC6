@@ -118,6 +118,7 @@ for slot=2,3 do
     o.x,o.y,o.z=t.x,t.y+500,t.z-6000
     o.vx,o.vy,o.vz=0,0,320
     local shots,ammo,kills=0,o.specialAmmo,M.stats[3]
+    local wingKills=AC6Gallery.log.kills.wingGround
     local resumed=false
     order(p)
     for tick=1,3000 do
@@ -154,5 +155,6 @@ for slot=2,3 do
     print(code,shots,"allied rounds, target health",t.health)
     assert(resumed and shots==(slot==2 and 1 or 12) and o.specialAmmo==ammo-1)
     assert(t.health==0 and #s.replay.shots==0 and #s.shots==0 and M.stats[3]==kills and s.racks[2].ammo==40)
+    assert(AC6Gallery.log.kills.wingGround>wingKills)
 end
 """)

@@ -51,7 +51,7 @@ function practiceLoadout()
     assert(M.page=='hangar' and M.level==6)
     tap('enter','enter') assert(M.page=='wingplane')
     tap('enter','enter') assert(M.standby and active('menu/m02/zh/standby'))
-    tap('enter') run(95,1/30)
+    tap('enter') run(105,1/30)
     assert(AC6Departure.ready)
     tap('enter')
 end

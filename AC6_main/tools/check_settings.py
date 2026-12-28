@@ -127,11 +127,11 @@ for _,n in ipairs({"schinese","English","russian"}) do
     M.page,M.standby,M.free='wingloadout',true,true
     run(2)
     assert(active("menu/hangar_ui/"..lang.."/deploy_question") and active("menu/ui/"..lang.."/buttons"))
-    assert(active("menu/hangar_ui/"..lang.."/standby") and active("menu/hangar_f16/formation"))
+    assert(active("menu/hangar_ui/"..lang.."/standby") and AC6HangarScene.wing==1 and active("menu/hangar_ui/"..lang.."/wingLabel"))
     M.page,M.free='loadout',false
     run(2)
-    assert(active("menu/hangar_ui/"..lang.."/solo") and active("menu/hangar_f16/solo"))
-    assert(not active("menu/hangar_ui/"..lang.."/standby") and not active("menu/hangar_f16/formation"))
+    assert(active("menu/hangar_ui/"..lang.."/solo") and not AC6HangarScene.wing and active("menu/hangar_ui/"..lang.."/leadLabel"))
+    assert(not active("menu/hangar_ui/"..lang.."/standby") and not active("menu/hangar_ui/"..lang.."/wingLabel"))
     M.standby=false
 end
 function textures()

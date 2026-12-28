@@ -196,7 +196,7 @@ function R.finish(s,p)
     local ticks=math.ceil((AC6RadioClips.vhome.length+1.5)*120)
     s.finale={phase="egress",vitoze=true,time=0,zones={},exitLeft=ticks,exitTicks=ticks,
         score=p.score+2000,bonus=2000,endTick=s.tick,damage=p.damage}
-    s.targets,s.airMissiles,s.enemyMissiles,s.queue,s.shots={},{},{},{},{}
+    s.targets,s.airMissiles,s.enemyMissiles={},{},{}
     s.selected,s.salvo,s.candidates,s.scan=nil,{},{},0
     p.incoming=nil
 end

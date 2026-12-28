@@ -260,6 +260,21 @@ function AC6CreateConsole()
             output(table.concat(t,"   "))
         end
     end
+    -- This is the same session account the shop and result screen use.
+    -- Apply the delta once here, never in the pending sortie or checkpoint.
+    local function money(cmd)
+        local h=AC6Hangar
+        if cmd~="money" and cmd~="show money" then
+            local sign,digits=cmd:match("^money%s*([+-]?)%s*(%d+)$")
+            local amount=tonumber(digits)
+            if not amount or amount>9999999999 then error("Use money +5000 or money -5000 (up to 10 digits)",0) end
+            local balance=math.max(0,h.credits+(sign=="-" and -amount or amount))
+            if balance>9999999999 and balance>h.credits then error("Balance exceeds 10 digits",0) end
+            h.credits=balance
+            if h.notice=="funds" then h.notice,h.timeout=nil,0 end
+        end
+        output("Money = "..h.credits)
+    end
     local function execute(line,p,staging,start)
         if not C.open or not allowed() then return end
         line=line:match("^%s*(.-)%s*$")
@@ -276,9 +291,12 @@ function AC6CreateConsole()
             output(hint(p.mission))
             output("mssl ammo 999    xma4 lock 45000    xma4 lifetime 15")
             output("sp xma4 / sp ugb / sp rcl    show sp    refill all    reset all")
+            output("money    money +5000    money -5000    /    Hangar balance")
             output("Lua: mssl.damage=8    p.damage=0    =s.tick/120")
             output("Distances: HUD ft    Times: s    Speed: m/s    Angle: deg")
             output("Up / Down: history    Ctrl+U: clear line    Esc: close")
+        elseif cmd=="money" or cmd=="show money" or cmd:match("^money[%s+-]") then
+            money(cmd)
         elseif cmd:match("^sp%s+%a+$") and slots[cmd:match("%a+$")] then
             local slot=slots[cmd:match("%a+$")]
             W.equip(s,slot)
@@ -440,7 +458,7 @@ function AC6CreateConsole()
                     replace("")
                     AC6Video.pause(true)
                     AC6Music.pauseBrief(true)
-                    if #lines==0 then output("sp ugb    sp rcl    sp xma4    show sp    refill all    help") end
+                    if #lines==0 then output("sp ugb    sp rcl    sp xma4    show sp    refill all    money +5000    help") end
                 end
             elseif not down then mods.ins=nil end
             return true
@@ -449,6 +467,8 @@ function AC6CreateConsole()
         if not C.open then return false end
         if not down then return true end
         C.dirty=true
+        -- Forts key names can be DIK_ADD, NumPad +, or Keypad Plus.
+        local sign=k:match("^num") and raw:match("([+-])$")
         k=k:gsub("^numpad",""):gsub("^num(%d)","%1")
         if k=="esc" or k=="escape" then C.close()
         elseif k=="return" or k=="enter" or k=="numenter" then
@@ -472,7 +492,7 @@ function AC6CreateConsole()
             if cursor>0 then input=input:sub(1,cursor-1)..input:sub(cursor+1) cursor=cursor-1 end
         elseif k=="del" or k=="delete" then input=input:sub(1,cursor)..input:sub(cursor+2)
         else
-            local char=#raw==1 and raw or #k==1 and k or specials[k:gsub("^oem","")]
+            local char=sign or #raw==1 and raw or #k==1 and k or specials[k:gsub("^oem",""):gsub("^num","")]
             if char and #input<1024 then
                 if char:match("%a") then
                     if (not not held("shift"))~=(not not C.caps) then char=char:upper() end

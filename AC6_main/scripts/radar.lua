@@ -11,10 +11,11 @@ local urgentRange,mediumRange,wideRange=600,1600,4800
 local overview,mission=tex("overview"),tex("mission")
 local ring,charge,header=tex("ring"),tex("charge"),tex("destroyed")
 local wing={standby=tex("standby"),attack=tex("attack"),cover=tex("cover")}
-local sipliOps={}
+local sipliOps,sipliDone={},{}
 for i=0,3 do
     sipliOps[i]=tex("sipli"..i)
     D.warningSkin(sipliOps[i])
+    if i>0 then sipliDone[i]=tex("sipli_done"..i) end
 end
 local operations={[0]=mission}
 for i=1,#AC6Orders.sectors do operations[i]=tex("op"..i) end
@@ -277,6 +278,7 @@ function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small,region)
         if hi<=lo then return end
         local color=guide and green or solid
         local step=dashed and min(26,max(8,scale*2600)) or hi-lo+1
+        if dashed and dx==1 then step=min(31,max(8,scale*1560)) end
         local start=dashed and floor(lo/step)*step or lo
         for t=start,hi,step do
             local l,r=max(lo,t),min(hi,t+(dashed and step*.42 or step))
@@ -298,6 +300,9 @@ function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small,region)
     edge(west,north,1,0,east-west)
     if f and f.returnX and f.returnX>west then
         edge(f.returnX,south,0,1,north-south,true,true)
+    end
+    if region and region.returnZ and not f then
+        edge(west,region.returnZ,1,0,east-west,true,true)
     end
 end
 
@@ -445,6 +450,25 @@ local function tactical(m)
 end
 local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
     local s=p.weapons
+    if p.atBase then
+        -- During the detached approach the battle map is frozen. The blue
+        -- runway is in local airfield coordinates and rotates with the pilot.
+        local cx,cy=x+side*.5,y-side*.5
+        local angle=math.rad(p.heading or 0)
+        local ca,sa=math.cos(angle),math.sin(angle)
+        local scale,h=side/9600,side*.5-3
+        local u,v=-p.x*scale,(AC6Airfield.threshold-p.z)*scale
+        local a,b=u*ca-v*sa,-u*sa-v*ca
+        local lo,hi=clip(0,(AC6Airfield.finish-AC6Airfield.threshold)*scale,a,-sa,h)
+        lo,hi=clip(lo,hi,b,-ca,h)
+        draw(wide,x,y-side,side,side)
+        if hi>lo then
+            local id,l,t,w,d=D.lineBounds(cx+a-sa*lo,cy+b-ca*lo,cx+a-sa*hi,cy+b-ca*hi,max(2,5*k))
+            draw(id,l,t,w,d,blue)
+        end
+        draw(jets[0],cx-9*k,cy-9*k,18*k,18*k,white)
+        return
+    end
     local region=p.mission==3 and AC6Sipli or p.mission==2 and AC6Vitoze or AC6Region
     local ox,oz,ca,sa=p.x,p.z,1,0
     local heading=math.rad(p.heading or 0)
@@ -584,8 +608,17 @@ function R.hud(p,alert,zoom,dt)
     local span,chart=scope(p,zoom or R.threat(p),dt)
     D.radarAnchor()
     if p.mission==2 or p.mission==3 then D.radarPass(true) end
-    local strip=s.sipli and not (s.sipli.sweepTick or s.sipli.regroup) and sipliOps[s.operation] or operations[s.operation] or mission
+    local ids=s.sipli and not (s.sipli.sweepTick or s.sipli.regroup) and s.sipli.zones
+    local strip=ids and sipliOps[s.operation] or operations[s.operation] or mission
     draw(alert and D.red[strip] or strip,x,y,288*k,28*k)
+    if ids then
+        for i,zone in ipairs(ids) do
+            if zone.cleared then
+                local left=round(x+(120+i*24)*k)
+                draw(sipliDone[i],left,y,round(x+(144+i*24)*k)-left,28*k)
+            end
+        end
+    end
     local wx=x+(mode==1 and 304 or 532)*k
     local call=s.signal or s.support
     local modeLabel=call and not call.wingOverride and call.mode or s.wing

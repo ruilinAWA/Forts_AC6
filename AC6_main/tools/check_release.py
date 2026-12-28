@@ -1,4 +1,4 @@
-"""Check the actual release under a numeric workshop path, without uploading."""
+"""Check local and Workshop installs without a data/mods/AC6_map fallback."""
 from pathlib import Path
 from PIL import Image
 import os
@@ -16,7 +16,19 @@ for asset in (maps/'media').rglob('*'):
     assert not (pack/rel).exists(),rel
     assert re.fullmatch(r'media/(?:(?:bay|vapor)/.+\.png|menu/chart\.png|menu/m0[123]/[^/]+\.(?:png|ogv))',rel.as_posix()),rel
     assert asset.read_bytes()==(map_source/rel).read_bytes(),rel
-for name in ('f16','menu/hangar_f16','weapons'):
+assert not any(f.is_file() for f in (pack/'media/menu/hangar_f16').rglob('*'))
+bay=Path('media/menu/hangar_ui')
+for lang in ('zh','en','ru'):
+    assert not (pack/bay/lang/'review.png').exists()
+    for label in ('camera','display'):
+        rel=bay/lang/(label+'.png')
+        assert (source/rel).read_bytes()==(pack/rel).read_bytes(),rel
+for mask in ('falloff','fadeX','fadeY'):
+    rel=bay/(mask+'.png')
+    assert (source/rel).read_bytes()==(pack/rel).read_bytes(),rel
+for pat in ('base.png','shade.png','plan[0-9]*.png','profile*.png'):
+    assert not list((pack/bay).glob(pat)),pat
+for name in ('f16','weapons'):
     for file in (source/'media'/name).glob('*.png'):
         assert file.read_bytes()==(pack/file.relative_to(source)).read_bytes(),file
 assert (pack/'media/cockpit.png').read_bytes()==(source/'media/cockpit.png').read_bytes()
@@ -28,6 +40,8 @@ os.chdir(pack)
 entry = Path("script.lua").read_text(encoding="utf-8")
 modules = set(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', entry))
 assert modules and all(p.startswith("scripts/") and Path(p).is_file() for p in modules)
+assert {'scripts/hangar_'+part+'.lua' for part in ('scene','aircraft','geometry')} <= modules
+assert {'scripts/gallery.lua','scripts/resupply.lua','scripts/resupply_view.lua','scripts/resupply_clips.lua'} <= modules
 assert modules == {p.as_posix() for p in Path("scripts").glob("*.lua")}
 assert not ({p.name for p in Path(".").glob("*.lua")} -
             {"script.lua","mod.lua","displayname.lua","itemversion.lua","publishedfileid.lua"})
@@ -50,12 +64,13 @@ for sound in ('select','confirm','back','garuda','reveal','wingplane','wingweapo
 with Image.open('preview.jpg') as im:
     assert im.width*9==im.height*16 and im.format=='JPEG'
     im.verify()
-prefix=(source.parent/'9999999999').as_posix()
+workshop='../../../workshop/content/410900'
+prefix=workshop+'/9999999999'
 base=(source/'tools/check.py').read_text().split("tex={}")[0]
 base=base.replace("path='.'","path='"+prefix+"'").replace('    if s:sub(1,5)=="mods/" then return raw("../"..s:sub(6)) end',"""
     if s:sub(1,#path+1)==path.."/" then return raw(s:sub(#path+2)) end
-    if s:find("/3858208257/") then return raw((s:gsub("/3858208257/", "/AC6_music/"))) end
     if s:find("^mods/") then error("virtual path unavailable") end
+    if s:find("/3858208257/") then return raw("../../AC6_music/"..s:match("/3858208257/(.*)$")) end
 """)
 exec(base)
 map_prefix=prefix.rsplit('/',1)[0]+'/'+map_id
@@ -100,7 +115,7 @@ function atlas()
     end
 end
 """)
-assert Path(g.bgm.replace("/3858208257/", "/AC6_music/")).resolve()==(music/'music/1.mp3').resolve(),g.bgm
+assert g.bgm==workshop+'/3858208257/music/1.mp3' and (music/'music/1.mp3').is_file(),g.bgm
 atlas=g.atlas()
 assert atlas and len(atlas)>500
 for i,uri in atlas.items():
@@ -108,15 +123,27 @@ for i,uri in atlas.items():
 for owner in (pack,maps):
     for png in (owner/'media').rglob("*.png"):
         with Image.open(png) as im: im.verify()
-# Run the shipped resolver unchanged in local and numeric Workshop installations.
+# Run the shipped resolver directly, bypassing the test harness. Both types
+# of main must read every terrain texture and briefing movie from Workshop.
 resolver=(pack/'scripts/map_assets.lua').read_text('utf8')
-for root,expected in (('mods/AC6_main','mods/AC6_map'),('mods/9999999999','mods/'+map_id)):
+media={p.relative_to(maps/'media') for p in (maps/'media').rglob('*') if p.is_file()}
+assert media and media=={p.relative_to(map_source/'media') for p in (map_source/'media').rglob('*') if p.is_file()}
+apps='X:/Steam Library/steamapps'
+for root,base in (
+    ('mods/AC6_main',workshop),
+    ('mods/9999999999',workshop),
+    (prefix,workshop),
+    (apps+'/common/Forts/data/mods/AC6_main',apps+'/workshop/content/410900'),
+    (apps+'/workshop/content/410900/9999999999',apps+'/workshop/content/410900'),
+    ((apps+'/common/Forts/data/mods/AC6_main').replace('/','\\'),apps+'/workshop/content/410900'),
+):
     g.path=root
     lua.execute(resolver)
-    assert g.AC6Media('bay/vitoze/overview')==expected+'/media/bay/vitoze/overview'
-    assert g.AC6Media('bay/sipli/overview')==expected+'/media/bay/sipli/overview'
-    assert g.AC6Media('menu/m03/start3')==expected+'/media/menu/m03/start3'
-    assert g.AC6Media('menu/m03/zh/c12')==root+'/media/menu/m03/zh/c12'
-    assert g.AC6Media('menu/m01/zh/ready')==root+'/media/menu/m01/zh/ready'
-    assert g.AC6Media('f16/body')==root+'/media/f16/body'
-print("Numeric event route, sibling Steam music package, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")
+    for asset in media:
+        key=asset.with_suffix('').as_posix()
+        expected=f'{base}/{map_id}/media/{key}'
+        assert g.AC6Media(key)==expected,(root,key,g.AC6Media(key))
+    for key in ('menu/m03/zh/c12','menu/m01/zh/ready','f16/body','menu/hangar_ui/falloff'):
+        assert g.AC6Media(key)==root+'/media/'+key,(root,key)
+print(len(media),"map files resolved through Workshop",map_id,"for local and subscribed main")
+print("Numeric event route, Steam music, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")

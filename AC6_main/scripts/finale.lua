@@ -25,7 +25,7 @@ end
 function F.shotStart(s,a)
     a.path=nil
     local r=s.replay
-    if not r or (a.kind==0 and r.gun and s.tick<r.gun) then return end
+    if not r or r.closed or (a.kind==0 and r.gun and s.tick<r.gun) then return end
     if a.kind==0 then r.gun=s.tick+60 end
     local shot={s.tick,a.x,a.y,a.z,kind=a.kind}
     r.shots[#r.shots+1]=shot
@@ -38,15 +38,19 @@ function F.shotSample(s,a,hit)
     if hit then shot.hit=true end
 end
 
--- The return line and the last bomber both clear live weapons immediately.
--- Preserve the last partial interval without inventing a future impact.
+-- Stop the report at victory, not the gun, racks or airborne rounds.
+-- In M01/M02 the old targets leave the world at the same time.
 function F.finishReplay(p)
     local s=p.weapons
-    if not s.replay then return end
-    F.positionSample(p)
+    if s.replay then
+        F.positionSample(p)
+        s.replay.closed=true
+    end
     for _,a in ipairs(s.shots) do
         if a.path and a.path[#a.path-3]<s.tick then F.shotSample(s,a,false) end
+        a.path,a.target=nil,nil
     end
+    for _,q in ipairs(s.queue) do q.target=nil end
 end
 
 -- Kill totals are independent of the visual replay.
@@ -103,11 +107,11 @@ local function clearSurface(s)
     end
     s.friends=air
 end
-local function ceaseFire(p)
+local function leaveBattle(p)
     F.finishReplay(p)
     local s=p.weapons
     p.incoming=nil
-    s.notice,s.shots,s.queue,s.feed=0,{},{},{}
+    s.notice,s.feed=0,{}
     s.targets,s.salvo,s.candidates={},{},{}
     s.selected,s.designate,s.manual,s.cycles,s.scan=nil,nil,false,0,0
     s.wingOrder,s.support,s.signal=nil,nil,nil
@@ -315,9 +319,9 @@ function F.step(s,p,room)
                 for id,pilot in pairs(room.pilots) do
                     f.damageByClient[id]=pilot.damage
                     clearSurface(pilot.weapons)
-                    ceaseFire(pilot)
+                    leaveBattle(pilot)
                 end
-            else ceaseFire(p) end
+            else leaveBattle(p) end
             f.damage=p.damage
             local wing=s.wingman and s.friends[s.wingman]
             if wing and wing.health then f.wing=wing.health>0 end

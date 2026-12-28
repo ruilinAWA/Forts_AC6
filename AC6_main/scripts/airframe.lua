@@ -64,6 +64,67 @@ end
 -- of intersecting planes and their flicker at grazing angles.
 local bombDark=Colour(66,75,54,255)
 local bombLight=Colour(124,133,92,255)
+-- The return camera passes directly below the loaded stations. Give the
+-- pods a round face and the bombs a nose and fins in these close-ups only.
+-- The combat orbit still uses one two-triangle strip per store.
+local function filmedStore(a,b,code)
+    local dx,dy=b.sx-a.sx,b.sy-a.sy
+    local len=math.sqrt(dx*dx+dy*dy)
+    local ux,uy=1,0
+    if len>.01 then ux,uy=dx/len,dy/len end
+    local nx,ny=-uy,ux
+    if ny<0 then nx,ny=-nx,-ny end
+    local pod,bomb=code=="RCL",code=="UGB"
+    local radius=pod and .25 or bomb and .185 or .083
+    local function point(t,side)
+        local r=radius*side*(a.scale+(b.scale-a.scale)*t)
+        return floor(a.sx+dx*t+nx*r+.5),floor(a.sy+dy*t+ny*r+.5)
+    end
+    local function section(ink,l,r,top,base,top2,base2)
+        local x1,y1=point(l,top)
+        local x2,y2=point(r,top2 or top)
+        local x3,y3=point(r,base2 or base)
+        local x4,y4=point(l,base)
+        D.tri(x1,y1,x2,y2,x3,y3,-61,ink)
+        D.tri(x1,y1,x3,y3,x4,y4,-61,ink)
+    end
+    local light=bomb and bombLight or pod and palette[1][26] or palette[12][34]
+    local dark=bomb and bombDark or pod and palette[3][18] or palette[1][22]
+    local back,fore=pod and .15 or bomb and .27 or .02,pod and .85 or bomb and .77 or .84
+    if not pod then
+        local fin=bomb and 1.55 or 2.55
+        section(dark,bomb and .10 or 0,bomb and .31 or .17,-fin,fin,-.54,.54)
+        section(light,fore,bomb and .90 or 1,-1,1,-.10,.10)
+        section(dark,fore,bomb and .90 or 1,-.1,1,0,.10)
+    end
+    section(light,back,fore,-1,-.25)
+    section(dark,back,fore,-.25,1)
+    section(palette[6][25],back,back+.025,-1,1)
+    section(bomb and palette[13][33] or palette[3][33],fore-.065,fore-.045,-1,1)
+    if not pod then return end
+    local t=a.d<b.d and back or fore
+    local x,y=point(t,0)
+    local r=radius*(a.scale+(b.scale-a.scale)*t)
+    local facing=min(1,abs(a.d-b.d)/2.96)
+    if r*facing<1.2 then return end
+    local function rim(i,k)
+        local u,v=r*facing*cos(i)*k,r*sin(i)*k
+        return floor(x+ux*u+nx*v+.5),floor(y+uy*u+ny*v+.5)
+    end
+    local x0,y0=rim(0,1)
+    for j=1,10 do
+        local x1,y1=rim(j*math.pi/5,1)
+        D.tri(x,y,x0,y0,x1,y1,-61,palette[8][22])
+        x0,y0=x1,y1
+    end
+    if facing>.23 then
+        local d=max(1,floor(r*.29))
+        for j=0,6 do
+            local u,v=rim(j*math.pi/3,j==0 and 0 or .60)
+            D.sprite(1,floor(u-d*.5),floor(v-d*.5),d,d,-61,palette[6][3])
+        end
+    end
+end
 local function storeStrip(a,b,code)
     local dx,dy=b.sx-a.sx,b.sy-a.sy
     local len=math.sqrt(dx*dx+dy*dy)
@@ -132,7 +193,11 @@ local function chase(p)
     local k=min(D.h,D.w*.71)/1440
     local cx,cy=D.cx,D.h*.733
     if p.gear then
-        D.sprite(gearRear[floor(p.gear*32+.5)],floor(cx-200*k+.5),floor(cy+24*k+.5),
+        -- The high chase view compresses the whole wheel track behind
+        -- the stabilators. Expose the legs below their silhouette, still
+        -- drawing them behind the tail, and fold the offset with the gear.
+        if p.atBase then cy=cy-40*p.gear*k end
+        D.sprite(gearRear[floor(p.gear*32+.5)],floor(cx-200*k+.5),floor(cy+(24+90*p.gear)*k+.5),
             floor(400*k+.5),floor(220*k+.5),-61,neutral)
     end
     local alt=p.weapons and p.weapons.racks and AC6StoreLayers and AC6StoreLayers[p.weapons.racks[2].code]
@@ -164,7 +229,7 @@ local function same(k,x)
     cached[k]=x
     return not changed
 end
-function D.jet(p,cam)
+function D.jet(p,cam,first)
     local sa,ca,sb,cb,t=cam.sa,cam.ca,cam.sb,cam.cb,cam.mix
     if layers and t==0 then
         -- Rotation of the chase boom affects the world and the nose HUD.
@@ -192,12 +257,28 @@ function D.jet(p,cam)
     reuse=same(13,p.weapons and p.weapons.mountMask or 63) and reuse
     reuse=same(14,p.gear or 0) and reuse
     reuse=same(15,p.weapons and p.weapons.slot or 1) and reuse
+    reuse=same(16,cam.filmRange or 0) and reuse
+    reuse=same(17,first) and reuse
     if D.airspace(reuse) then return end
+    if first then D.padTo(first) end
+    D.projectJet(p,cam)
+    D.retain()
+end
+-- Also used by the return field's off-screen preparation. Leave the live
+-- aircraft cache, airspace boundary and camera untouched in that pass.
+function D.projectJet(p,cam)
+    local sa,ca,sb,cb,t=cam.sa,cam.ca,cam.sb,cam.cb,cam.mix
     local zoom=min(D.h,D.w*.71)
     local focus=(1.44-(.025+.121*abs(sb))*t)*zoom
     local range=17.6+8.1*t
     local cx,cy=D.cx,D.h*(.733-.197*t)
     local offset=.172*(1-t)*zoom
+    -- The contact patch of each wheel stays on the runway during the
+    -- base fly-by. Project through the same camera as the field and shadow.
+    if cam.filmRange then
+        range,focus,offset=cam.filmRange,D.focal,.04*D.h
+        cy=D.cy+offset
+    end
     pose(p)
     for i=1,#vertices do
         local v=vertices[i]
@@ -259,6 +340,7 @@ function D.jet(p,cam)
             local obj=M.stores[i]
             if not p.weapons or p.weapons.loaded[obj.mount] then
                 obj.depth=1.5*(obj[1].d+obj[2].d)+(obj.section=="store" and 4*sb or -.3)
+                if cam.filmRange and sb<0 then obj.depth=obj.depth+3*sb end
                 n=n+1
                 list[n]=obj
             end
@@ -272,7 +354,10 @@ function D.jet(p,cam)
         local f=list[i]
         local a,b,c=f[1],f[2],f[3]
         if c then tri(a.u,a.v,b.u,b.v,c.u,c.v,-61,f.color)
-        else storeStrip(a,b,f.mount>2 and p.weapons and p.weapons.racks and p.weapons.racks[2].code) end
+        else
+            local code=f.mount>2 and p.weapons and p.weapons.racks and p.weapons.racks[2].code
+            if cam.filmRange then filmedStore(a,b,code) else storeStrip(a,b,code) end
+        end
     end
     M.visible=n
     lamp(M.beacon,white,.048)
@@ -286,5 +371,4 @@ function D.jet(p,cam)
         local h=floor(w*ca*cb+.5)
         D.sprite(8,b.u-floor(w*.5),b.v-floor(h*.5),w,h,-62,white)
     end
-    D.retain()
 end

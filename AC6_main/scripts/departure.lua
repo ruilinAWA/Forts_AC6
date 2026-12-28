@@ -1,8 +1,7 @@
 -- Hold the selected aircraft and stores on screen for the Garuda call.
--- Wait for the actual stream to finish. The clock covers mute and missing callbacks.
+-- The doors continue moving after the last syllable, even on mute.
 local A,S=AC6Music,AC6Settings
-local Departure={}
-local duration=2.05
+local Departure={shot=3.03,cut=.17}
 local time,paused,voice
 
 function Departure.start()
@@ -17,6 +16,10 @@ function Departure.stop()
     Departure.ready=false
 end
 
+function Departure.elapsed()
+    return time or 0
+end
+
 function Departure.update(dt,suspended)
     if Departure.ready then return end
     if paused~=suspended then
@@ -26,11 +29,9 @@ function Departure.update(dt,suspended)
     end
     if paused then return end
     time=time+dt
-    if voice then
-        if A.menuActive(voice) and time<duration+.2 then return end
-    elseif time<duration-.00001 then
-        return
-    end
+    local length=Departure.shot+Departure.cut
+    if time<length-.00001 then return end
+    if voice and A.menuActive(voice) and time<length+.2 then return end
     voice=nil
     A.stop()
     Departure.ready=true
@@ -48,6 +49,11 @@ function Departure.hit(x,y)
     return best
 end
 
+local function confirm(box)
+    -- Knock out only the recorded console glyphs, retaining the scan lines.
+    box("ui/cardInk",1613,972,128,64)
+    box("ui/"..S.locale.."/accept",1270,976,530,60,Colour(192,193,200,255))
+end
 function Departure.draw(box,level,free,mission,start)
     if mission==3 then
         local ui="m03/"..S.locale.."/"
@@ -63,8 +69,7 @@ function Departure.draw(box,level,free,mission,start)
             box(ui.."select",144,837,960,48)
         end
         if level~=2 or S.locale~="zh" then box("m01/"..S.locale.."/sortie_level"..level,309,90,360,30) end
-        box(false,1592,978,210,59,Colour(8,7,27,255))
-        box("ui/"..S.locale.."/accept",1270,976,530,60)
+        confirm(box)
         return
     end
     if mission==2 then
@@ -78,8 +83,7 @@ function Departure.draw(box,level,free,mission,start)
             box(ui.."goal",179,567,910,95)
         end
         if level~=2 or S.locale~="zh" then box("m01/"..S.locale.."/sortie_level"..level,309,90,360,30) end
-        box(false,1592,978,210,59,Colour(8,7,27,255))
-        box("ui/"..S.locale.."/accept",1270,976,530,60)
+        confirm(box)
         return
     end
     box("m01/departure_card",0,0,1920,1080)
@@ -94,9 +98,7 @@ function Departure.draw(box,level,free,mission,start)
         box(ui.."head",324,119,720,32)
         box(ui.."title",179,196,910,103)
     end
-    -- Cover the captured controller prompt with the live mouse legend.
-    box(false,1592,978,210,59,Colour(8,7,27,255))
-    box("ui/"..lang.."/accept",1270,976,530,60)
+    confirm(box)
     if level==6 or lang~="zh" then
         box(ui..(level==6 and "practice" or "goal"),179,567,910,95)
     end

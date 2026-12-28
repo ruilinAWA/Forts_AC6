@@ -45,7 +45,10 @@ local function slab(x,dx,a,b,lo,hi)
     local t,u=(a-x)/dx,(b-x)/dx
     return max(lo,min(t,u)),min(hi,max(t,u))
 end
-function A.hit(x,y,z,dx,dy,dz,r,limit)
+function A.hit(x,y,z,dx,dy,dz,r,limit,eastRamp)
+    -- The return strip has the tower and main apron to pilot right.
+    -- Transform the whole swept segment into the common runway frame.
+    if eastRamp then x,dx=-x,-dx end
     if min(y,y+dy)>44+r or min(x,x+dx)>320+r or max(x,x+dx)<-530-r
         or min(z,z+dz)>2050+r or max(z,z+dz)<100-r then return limit end
     for _,o in ipairs(boxes) do
@@ -67,16 +70,18 @@ for i=0,16 do
     for j=0,35 do row[j]=AC6Draw.texture("bay/vitoze/b"..i.."_"..j) end
     profiles[i]=row
 end
+-- Low level and elevated views from the south end of the runway.
+A.approachArt={profiles[7][0],profiles[14][0],profiles[3][0],profiles[13][0]}
 local function further(a,b)
     if a.distance==b.distance then return a.index<b.index end
     return a.distance>b.distance
 end
 -- The projected local vertical determines bank even off the optical axis.
 -- Overhead, use the ridge line instead of the foreshortened vertical.
-local function buildings(p,stamp)
+local function buildings(p,stamp,side)
     local n=0
     for _,o in ipairs(models) do
-        local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+        local x,y,z=o.x*side-p.x,o.y-p.y,o.z-p.z
         local d=x*p.fx+y*p.fy+z*p.fz
         local u=x*p.rx+y*p.ry+z*p.rz
         if d>1 and abs(u)<d*1.25+o.size then
@@ -104,13 +109,15 @@ local function buildings(p,stamp)
     for i=#visible,n+1,-1 do visible[i]=nil end
     table.sort(visible,further)
     for _,o in ipairs(visible) do
-        stamp(o.tex,o.x,o.y,o.z,o.size,o.size,o.color)
+        stamp(o.tex,o.x*side,o.y,o.z,o.size,o.size,o.color)
     end
 end
-function A.draw(p,low,q,line,stamp)
+function A.draw(p,low,q,line,stamp,eastRamp)
     local range=max(abs(p.x),abs(p.z-1070)-1250,p.y)
     if range>16000 then return end
+    local sign=eastRamp and -1 or 1
     local function rect(col,l,r,s,n)
+        if eastRamp then l,r=-r,-l end
         local h=(col==paint or col==dash or col==seams) and .01 or 0
         q(col,l,h,s,r,h,s,r,h,n,l,h,n)
     end
@@ -124,12 +131,12 @@ function A.draw(p,low,q,line,stamp)
     for _,z in ipairs({-125,450,1080,1590,2060,2260}) do
         rect(shoulder,-144,(z==1590 or z==2060) and 152 or 0,z-17,z+17)
         if range<3800 then
-            line(-141,0,z,(z==1590 or z==2060) and 143 or 0,0,z,1,amber)
+            line(-141*sign,0,z,(z==1590 or z==2060) and 143*sign or 0,0,z,1,amber)
         end
     end
     if range<3800 then
-        line(-141,0,s,-141,0,n,1,amber)
-        for j=0,5 do line(-363,0,195+j*122,-141,0,195+j*122,.6,amber) end
+        line(-141*sign,0,s,-141*sign,0,n,1,amber)
+        for j=0,5 do line(-363*sign,0,195+j*122,-141*sign,0,195+j*122,.6,amber) end
     end
     AC6Draw.landBand("apron")
     local w=A.width/2
@@ -210,8 +217,8 @@ function A.draw(p,low,q,line,stamp)
         AC6Draw.landBand("lights")
         for j=0,6 do
             local z=j*325
-            line(-183,0,z,-183,23,z,.65,shade)
-            line(-183,23,z-3,-183,23,z+3,1.8,bulb)
+            line(-183*sign,0,z,-183*sign,23,z,.65,shade)
+            line(-183*sign,23,z-3,-183*sign,23,z+3,1.8,bulb)
         end
         for _,z in ipairs({s-35,n+35}) do
             if range<700 and abs(z-p.z)<1300 then
@@ -219,7 +226,7 @@ function A.draw(p,low,q,line,stamp)
             end
         end
         AC6Draw.landBand("approach")
-        buildings(p,stamp)
+        buildings(p,stamp,sign)
     end
 end
 AC6Airfield=A

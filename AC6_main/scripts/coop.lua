@@ -173,7 +173,7 @@ end
 function AC6FlightInput(id,seq,mask,mode,launch,tap,target,operation,sight)
     -- Late designations from the crossing frame must not discard flight input.
     if N.active and data.ac6Flight.world.finale and data.ac6Flight.world.finale.phase=="egress" then
-        target,launch,tap,operation,sight=0,0,0,0,0
+        target,operation,sight=0,0,0
     end
     if sight==nil then sight=0 end
     if operation==nil then operation=0 end

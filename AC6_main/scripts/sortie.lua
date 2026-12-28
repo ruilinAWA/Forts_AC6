@@ -27,7 +27,10 @@ function R.start()
     R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
 end
 local function snapshot(p,view)
-    return {pilot=copy(p),view=view,kills=AC6Menu.stats[3]}
+    -- Rewind kills with the targets. Flight time continues to count the
+    -- time actually flown and a checkpoint is not a second launch.
+    return {pilot=copy(p),view=view,kills=AC6Menu.stats[3],gallery=copy(AC6Gallery.log.kills),
+        wingPlane=AC6Menu.wingPlane,wingSlot=AC6Menu.wingSlot}
 end
 -- Snapshot at the end of the kill tick, once damage, score and remaining
 -- ammo have settled. A retry clones the snapshot, never the crashed world.
@@ -42,8 +45,11 @@ function R.advance(p,view)
     elseif not R.save and R.final(s) then R.save=snapshot(p,view) end
 end
 function R.leave(p,view,failed)
+    if not failed and p.service then
+        R.slot,R.wingPlane,R.wingSlot=p.service.slot,p.service.wingPlane,p.service.wingSlot
+    end
     if failed then R.saved=R.save or {restart=true}
-    else R.saved={pilot=p,view=view,kills=AC6Menu.stats[3]} end
+    else R.saved={pilot=p,view=view,kills=AC6Menu.stats[3],gallery=copy(AC6Gallery.log.kills)} end
 end
 -- Browsing the briefing, mission directory or loadout never consumes the save.
 function R.prepare()
@@ -72,9 +78,21 @@ function R.restore(resume)
     R.saved=nil
     if state.restart then return end
     AC6Menu.stats[3]=state.kills
+    if state.gallery then AC6Gallery.log.kills=copy(state.gallery) end
     local pilot=copy(state.pilot)
     if resume then AC6Weapons.equip(pilot.weapons,R.slot) end
     AC6Menu.slot=pilot.weapons.slot or 1
+    if not resume and pilot.weapons.sipli then
+        R.slot,R.wingSlot=AC6Menu.slot,state.wingSlot or R.wingSlot
+        R.wingPlane=state.wingPlane or R.wingPlane
+        AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane,R.wingSlot
+    end
+    if resume and pilot.service then
+        local b=pilot.service
+        b.slot,b.wingPlane,b.wingSlot=R.slot,R.wingPlane or 1,R.wingSlot or 1
+        b.hold,b.repaint,b.options,b.mx,b.my=0,true,nil,nil,nil
+        AC6Weapons.equip(b.pilot.weapons,b.slot)
+    end
     if resume or not pilot.weapons.sipli then AC6Menu.configureWing(pilot.weapons) end
     if resume and pilot.weapons.mode~=R.weapon then
         AC6Weapons.press(pilot,{},tostring(R.weapon))

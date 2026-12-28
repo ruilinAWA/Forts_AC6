@@ -32,7 +32,7 @@ assert(M.page=='prep')
 tap('down','return') run(12)
 assert(M.page=='store' and H.index==1 and not H.slot and H.inventory[1] and H.quote()==0)
 assert(music:find('/music/36.mp3') or music:find('/music/37.mp3'),music)
-assert(active("menu/hangar_f16/aircraft") and shown('desc1_1') and locked)
+assert(AC6HangarScene.lead==1 and active("menu/hangar_ui/falloff") and shown('desc1_1') and locked)
 assert(not active("menu/hangar_f16/overlay") and not active("menu/hangar_ui/plan1"))
 assert(H.credits==0 and H.aircraftState('F-16C')=='owned' and not H.unlockAircraft('bad'))
 assert(#H.planes==15)
@@ -57,7 +57,7 @@ def preview(name,ui_only=False):
     if '--preview' not in sys.argv:return
     canvas=Image.new('RGBA',(g.screenW,g.screenH),0 if ui_only else 'black')
     for c in sorted([v for _,v in g.controls.items() if v.show and v.file and v.parent],key=lambda o:o.serial):
-        if ui_only and c.file.endswith('/hangar_f16/aircraft.png'):
+        if ui_only and c.file.endswith('/hangar_ui/fadeX.png'):
             canvas=Image.new('RGBA',canvas.size)
             continue
         w,h=round(c.size.x),round(c.size.y)
@@ -77,7 +77,7 @@ for i=2,15 do
     tap('down','tab','enter','space')
     assert(H.index==i and not H.dialog and not H.slot and H.page==1 and shown('unknown'))
     assert(not shown('plane'..i) and not shown('desc'..i..'_1') and not active('menu/hangar_ui/plan'..i))
-    assert(not active('menu/hangar_ui/radar'..i) and not active('menu/hangar_f16/aircraft'))
+    assert(not active('menu/hangar_ui/radar'..i) and not AC6HangarScene.lead and not AC6HangarScene.wing)
     assert(select(2,H.quote())=='locked' and not H.inventory[i])
 end
 H.pointer(1530,80,true) assert(not H.dialog)
@@ -102,7 +102,7 @@ preview('available')
 g.tap('down','down')
 g.tap('enter','enter')
 for code in ('UGB','XMA4','RCL'):
-    assert g.active('menu/hangar_f16/'+code)
+    assert g.AC6HangarScene.leadWeapon==code and g.AC6HangarScene.phase=='weapon'
     assert not g.active('menu/hangar_ui/profile'+code)
     preview('f16-'+code)
     g.tap('left')
@@ -118,7 +118,7 @@ checkPage(1,2)
 tap('tab','tab') checkPage(1,1)
 tap("s","s","s","s","s")
 assert(H.index==6 and H.page==1)
-assert(active('menu/hangar_ui/base') and active('menu/hangar_ui/plan6'))
+assert(AC6HangarScene.lead==6 and not active('menu/hangar_ui/base') and not active('menu/hangar_ui/plan6'))
 assert(not active('menu/hangar_f16/overlay'))
 """)
 for pg in range(1,4):
@@ -144,9 +144,9 @@ if '--profile' in sys.argv:
         count,swaps=0,0
         for i=1,n do
             if cycle then H.key("tab") end
-            M.draw(1/60,{})
+            M.draw(0,{})
         end
-        print("hangar",cycle and "TAB" or "idle","slots",AC6Draw.count(),"frames",n,"writes",count,"sprite changes",swaps)
+        print("frozen hangar",cycle and "TAB" or "idle","slots",AC6Draw.count(),"frames",n,"writes",count,"sprite changes",swaps)
         assert(swaps==(cycle and n or 0) and (cycle or count==0))
     end
     profile(600,false)

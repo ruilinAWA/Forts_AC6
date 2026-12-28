@@ -141,7 +141,6 @@ local function localize(box,ui,level,free)
     -- Keep the recorded Chinese panels intact. Replace just the dynamic
     -- values, or overlay the localized labels for the other menu languages.
     if S.locale~="zh" or not free then
-        box(false,315,54,178,S.locale=="zh" and 36 or 98,Colour(16,10,31,255))
         if S.locale=="zh" then box(ui.."campaign",319,52,166,42)
         else box(ui..(free and "head1" or "head0"),319,52,810,108) end
     end

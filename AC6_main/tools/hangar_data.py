@@ -38,7 +38,7 @@ FLEET = [
 # Large stars, small diamonds and crosses in the supplied record, in fleet order.
 # These are display marks. They are not level requirements for liveries.
 MARKS = [
-    (4,9,2), (0,0,0), (9,1,2), (1,1,3), (0,7,4),
+    (4,4,0), (0,0,0), (9,1,2), (1,1,3), (0,7,4),
     (2,0,9), (0,4,4), (6,8,2), (9,9,2), (0,5,0),
     (0,0,0), (1,8,6), (9,0,2), (3,2,4), (9,9,9),
 ]

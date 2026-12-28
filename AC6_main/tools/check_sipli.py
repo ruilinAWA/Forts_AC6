@@ -80,11 +80,12 @@ tap('enter','enter')
 assert(M.standby and active('menu/m03/zh/standby'))
 tap('enter')
 assert(not AC6Departure.ready and not active('menu/m03/start1'))
-run(174)
+run(210)
 assert(AC6Departure.ready and M.row==1 and active('menu/m03/start1'))
 tap('up') assert(M.row==3 and active('menu/m03/start3'))
 tap('a') assert(M.row==2)
 tap('left','1') assert(M.row==1)
+tap('numpad2') assert(M.row==2)
 tap('numpad3') assert(M.row==3)
 hover(1448,569) assert(M.row==2)
 hover(203,385) assert(M.row==1)
@@ -106,7 +107,7 @@ function airborne(point)
     if p.practice then
         assert(#s.friends==1 and #s.targets==0 and not s.sipli and s.friends[s.wingman].role=="wing" and not s.stations and s.objectives==0)
     else
-        assert(s.sipli and #s.targets==96 and #s.friends==37 and s.objectives==57)
+        assert(s.sipli and #s.targets==120 and #s.friends==28 and s.objectives==57)
         local wing=s.friends[s.wingman]
         assert(wing and wing.role=="wing" and wing.name=="SHAMROCK" and wing.callsign=="Garuda2")
         assert(wing.z<p.z and s.wing=="cover")
@@ -143,8 +144,21 @@ function airborne(point)
         end
         assert(airTgt==16 and landTgt==41)
         assert(counts["1howitzer"]==8 and counts["2ah64"]==8 and counts["3launcher"]==8)
-        assert(counts["3tower"]==2 and counts["3sub"]==1 and counts["1apc"]==6)
-        assert(ground[1]==76 and ground[2]==26 and air[1]==20 and air[2]==11)
+        assert(counts["3tower"]==2 and counts["3sub"]==1 and counts["1apc"]==9)
+        assert(ground[1]==100 and ground[2]==18 and air[1]==20 and air[2]==10)
+        for zone,n in ipairs({45,34,41}) do
+            local enemies,allies=0,0
+            for _,t in ipairs(s.targets) do if t.zone==zone then enemies=enemies+1 end end
+            for _,t in ipairs(s.friends) do if t.zone==zone then allies=allies+1 end end
+            assert(enemies==n and allies==({12,6,9})[zone])
+        end
+        for i=77,100 do
+            local t=s.targets[i]
+            assert(t.kind=="ground" and not t.required and t.z>({7500,7000,8500})[t.zone])
+            for _,u in ipairs(s.targets) do
+                if u~=t and u.kind=="ground" then assert((u.x-t.x)^2+(u.z-t.z)^2>250^2) end
+            end
+        end
         assert(counts["1mir"]==4 and counts["3mir"]==4 and not counts["2mir"])
         for _,t in ipairs(s.targets) do
             if t.model=="mir" or t.model=="ah64" then assert(t.required) end
@@ -228,6 +242,10 @@ do
         assert(not AC6Crash.active and p~=saved and p.weapons~=s)
         s=p.weapons
         assert(s.sipli.cleared==1 and s.sipli.zones[1].left==0 and s.operation==2)
+        assert(active("hud_r_sipli_done1") and not active("hud_r_sipli_done2"))
+        for _,t in ipairs(s.targets) do if t.zone==1 then assert(t.health==0) end end
+        tap("left") assert(s.operation==0)
+        tap("right") assert(s.operation==2)
         assert(s.tick>=frozen.tick and s.tick<frozen.tick+50 and p.damage==27)
         assert(s.targets[id].health==frozen.targets[id].health and s.targets[id].health>0)
         assert(s.friends[14].health==3 and s.friends[15].health==0)
@@ -261,20 +279,78 @@ for point=1,3 do
     assert(not W.damage(a,s.targets[1],0,"ally"))
     for i=1,3 do
         local op=(point+i-2)%3+1
+        local extra
+        for _,t in ipairs(s.targets) do
+            if t.zone==op and not t.required and t.health>0 then extra=t break end
+        end
+        assert(extra)
+        s.operation,s.selected,s.manual=op,extra,true
+        extra.visible,extra.locked,extra.secondary=true,true,true
+        s.queue={{target=extra,slot=2,due=s.tick+1}}
+        s.candidates,s.salvo={extra},{extra}
+        local total=(s.summary and s.summary.total or 0)
+        local score=a.score
         for _,t in ipairs(s.targets) do
             if t.zone==op and t.required then
+                total,score=total+1,score+t.points
                 assert(W.damage(a,t,10,i==1 and "ally" or "player"))
                 assert(not W.damage(a,t,10,"player"))
             end
         end
         assert(s.sipli.cleared==i and s.sipli.zones[op].left==0)
+        assert(s.operation==0 and not s.selected and not s.manual)
+        assert(not extra.locked and not extra.visible and not extra.secondary)
+        assert(#s.salvo+#s.queue+#s.candidates==0)
+        assert(a.score==score and s.summary.total==total)
+        for _,t in ipairs(s.targets) do
+            assert((t.health<=0)==(s.sipli.zones[t.zone].cleared~=nil))
+        end
+        for _,dir in ipairs({"left","right"}) do
+            local step=dir=="right" and 1 or -1
+            local expect=0
+            repeat
+                repeat expect=(expect+step)%4 until expect==0 or not s.sipli.zones[expect].cleared
+                AC6Orders.input(a,{},dir,true)
+                assert(s.operation==expect)
+            until expect==0
+        end
+        for mode=1,3 do
+            s.radar=mode
+            AC6Draw.begin() AC6Radar.hud(a,mode==2) AC6Draw.finish()
+            assert(active(mode==2 and "hud_r_alert_sipli0" or "hud_r_sipli0"))
+            for id,zone in ipairs(s.sipli.zones) do
+                assert((active("hud_r_sipli_done"..id)~=nil)==(zone.cleared~=nil))
+            end
+        end
         if i==1 then assert(not s.sipli.complete)
         elseif i==2 then assert(s.sipli.complete and s.remaining>0)
         else assert(s.remaining==0 and not s.awaitingRetreat) end
         W.step(a,{},P)
         AC6Finale.step(s,a)
-        assert(#s.targets==96 and not s.finale and not s.raid)
+        assert(#s.targets==120 and not s.finale and not s.raid)
     end
+end
+-- A blast clearing A still scores an escort caught in that same explosion.
+-- An untouched escort is withdrawn, and the pilot's selection of B survives.
+do
+    local a={score=0,mission=3}
+    P.reset(a) W.reset(a)
+    local s=a.weapons
+    local last,extra
+    for _,t in ipairs(s.targets) do
+        if t.zone==1 then
+            if t.required then
+                if not last then last=t else W.damage(a,t,t.health,"skip") end
+            elseif not extra then extra=t end
+        end
+    end
+    s.operation=2
+    extra.x,extra.y,extra.z=last.x+1,last.y,last.z
+    local bomb={kind=2,x=last.x,y=last.y,z=last.z,profile={radius=25,damage=6}}
+    assert(W.splash(a,bomb,nil,P))
+    assert(s.operation==2 and s.sipli.zones[1].cleared and s.summary.total==2)
+    assert(a.score==last.points+extra.points and not s.lastMissileHit)
+    for _,t in ipairs(s.targets) do assert((t.health==0)==(t.zone==1)) end
 end
 -- Move through the west radar, enter C once, clear C, let the column
 -- respond, and clear A. Redrawing a frozen frame must not replay audio.
@@ -283,7 +359,9 @@ do
     P.reset(a) W.reset(a)
     local s=a.weapons
     local dish=s.stations[2]
-    local lead=s.friends[19]
+    local lead
+    for _,o in ipairs(s.friends) do if o.callsign=="steel" then lead=o end end
+    assert(lead and lead.zone==3)
     local fx={}
     local original=StartStream
     function StartStream(file,volume)
@@ -370,8 +448,19 @@ for mode=1,2 do
         assert(s.selected.zone==3)
     end
     if mode==2 then
+        -- Cycling uses the moving contacts' screen positions. The last
+        -- pick can be an out-of-range F-4E instead of a close Mirage.
+        -- Designate a member of the four-ship group for the salvo test.
+        local escort
+        for _,o in ipairs(s.targets) do
+            if o.zone==3 and o.model=="f4e" then escort=o break end
+        end
+        s.designate,s.scan=escort.id,0
+        W.step(a,keys,P)
+        assert(s.selected==escort and not escort.inRange and #s.salvo==0)
+        s.designate,s.scan=first[3].id,0
         for i=1,84 do W.step(a,keys,P) end
-        assert(#s.salvo==4)
+        assert(s.selected==first[3] and #s.salvo==4)
         s.racks[2].profile.interval=12
         W.step(a,{launch=2},P)
         assert(#s.queue==3)
@@ -386,6 +475,134 @@ for mode=1,2 do
     s.designate=first[1].id
     W.step(a,keys,P)
     assert(s.selected.zone==1)
+end
+-- Pull the opening pair south, then return to the fight. Fixed-wing
+-- defenders should turn back under their own power, even if a pursuing
+-- friendly offers a target outside the assigned operation.
+do
+    local centres={{-1200,5400},{2230,4800},{-3720,7050},{-1500,10100}}
+    for _,zone in ipairs({1,3,4}) do
+        local a={score=0,mission=3}
+        P.reset(a) W.reset(a)
+        local s,c=a.weapons,centres[zone]
+        if zone==4 then assert(AC6SipliOps.skip(s,a,4)) end
+        local jets,returned,intercepted={},false,false
+        for _,t in ipairs(s.targets) do
+            if t.role and t.zone==zone then
+                jets[#jets+1]=t
+                t.nextShot=999999
+            else t.health=0 end
+        end
+        for _,t in ipairs(s.friends) do t.health=0 end
+        assert(#jets>=6)
+        local bait=s.friends[1]
+        bait.kind,bait.zone,bait.health,bait.model="air",zone,9,"f16"
+        bait.x,bait.y,bait.z=c[1],1410,c[2]-4400
+        bait.route,bait.leg={},1 -- stationary target with no flight AI
+        for tick=1,100*120 do
+            s.tick=tick
+            if tick<60*120 then
+                a.z,a.fz=-7400-180*tick/120,-1
+            else
+                a.x,a.y,a.z,a.fz=c[1],1420,c[2]-500,1
+            end
+            W.advanceMission(s,P,a)
+            for _,t in ipairs(jets) do
+                if t.prevX then assert((t.x-t.prevX)^2+(t.z-t.prevZ)^2<=5.01^2) end
+                t.prevX,t.prevZ=t.x,t.z
+                local radius2=(t.x-c[1])^2+(t.z-c[2])^2
+                -- Some Mirages enter from north of the patrol perimeter.
+                if tick>12*120 then assert(radius2<2700^2,t.model.." left zone "..zone) end
+                if t.returning then returned=true end
+                if tick>60*120 and (t.tactic=="headOn" or t.tactic=="six") then intercepted=true end
+            end
+        end
+        assert(returned and intercepted)
+    end
+end
+-- A nearer aircraft outside the patrol must not suppress a legal attack.
+do
+    local a={score=0,mission=3}
+    P.reset(a) W.reset(a)
+    local s=a.weapons
+    local guard
+    for _,t in ipairs(s.targets) do
+        if t.zone==1 and t.model=="mir" and t.slot==2 then guard=t end
+    end
+    guard.x,guard.z,guard.vx,guard.vz=-1200+2000,5400,-220,0
+    local function decoy(id,x)
+        local t=s.friends[id]
+        t.kind,t.model,t.zone,t.health="air","f16",1,9
+        t.x,t.y,t.z=-1200+x,guard.y,5400
+        t.route,t.leg={},1
+    end
+    decoy(1,2600)
+    decoy(2,300)
+    s.tick=1
+    W.advanceMission(s,P,a)
+    assert(guard.engage==2)
+end
+-- Switching to an incompatible weapon must leave every objective marked,
+-- even for a stale primary and several distant vehicles in one formation.
+do
+    local D=AC6Draw
+    local a={score=0,mission=3,remainingTicks=216000}
+    P.reset(a) W.reset(a)
+    local s=a.weapons
+    local t,u=s.targets[1],s.targets[2]
+    assert(t.required and u.required and t.kind=="ground" and u.kind=="ground")
+    s.mode,s.friends,s.wingman,s.targets,s.selected=2,{},nil,{t,u},t
+    W.equip(s,1)
+    t.x,t.y,t.z,t.visible=a.x,a.y,a.z+1000,true
+    u.visible=false
+    local function render()
+        D.begin()
+        W.hud(a,a)
+        D.finish()
+        return active("hud_w_blocked"),active("hud_w_tgt")
+    end
+    local x,tag=render()
+    local k=math.min(D.h/1080,D.w/1580)
+    assert(x and tag and x.size.x==math.floor(32*k+.5) and x.size.y==x.size.x)
+    assert(x.color[4]==132 and tag.color[4]==250 and not W.eligible(t,2,s))
+    assert(tag.pos.x<x.pos.x and tag.pos.y<x.pos.y)
+    s.selected=nil
+    local behind=D.behindPanel
+    D.behindPanel=function() return true end
+    x,tag=render()
+    D.behindPanel=behind
+    assert(x.color[4]==66 and tag.color[4]==125)
+    s.operation=2
+    x,tag=render()
+    assert(x.color[4]==40 and tag.color[4]==75)
+    s.operation=0
+    t.z=a.z+6200
+    u.x,u.y,u.z,u.visible,u.formation=a.x+510,a.y,t.z,true,t.formation
+    assert(t.formation)
+    x,tag=render()
+    assert(x.color[4]>0 and x.color[4]<132 and tag.color[4]==250)
+    local function count(file)
+        local n=0
+        for _,q in pairs(controls) do
+            if q.show and q.file==AC6Media(file)..".png" then n=n+1 end
+        end
+        return n
+    end
+    assert(count("hud_w_blocked")==2 and count("hud_w_tgt")==2)
+    t.required,u.required=false,false
+    x,tag=render()
+    assert(x and not tag and count("hud_w_blocked")==1)
+    u.visible=false
+    t.kind,t.model,t.required="air","mir",true
+    W.equip(s,2)
+    x,tag=render()
+    assert(x and tag and not W.eligible(t,2,s))
+    W.equip(s,3)
+    x,tag=render()
+    assert(not x and tag and W.eligible(t,2,s))
+    s.mode=1
+    x,tag=render()
+    assert(not x and tag)
 end
 -- Fire one real MSSL at the first tank, then call a separate B operation.
 do
@@ -464,7 +681,7 @@ do
     assert(not s.sipli.complete)
     for z=1,3 do assert(attack["E"..z] and attack["F"..z],z) end
     assert(moved[1] and moved[2] and moved[3] and damaged[1] and damaged[2])
-    assert(#s.targets==96 and #s.friends==37 and not s.finale and not s.raid)
+    assert(#s.targets==120 and #s.friends==28 and not s.finale and not s.raid)
 end
 -- Win each pair in both orders without the console. The remaining force
 -- withdraws before the clock changes. Reuse player inventory, not target IDs.
@@ -498,7 +715,7 @@ do
                 local old=s.targets[1]
                 s.queue={{target=old}} s.shots={{}} s.airMissiles={{}} ops.shells={{}} s.support={mode="attack"}
                 s.tick=ops.complete+599 F.step(s,a)
-                assert(#s.targets==96 and not ops.regroup)
+                assert(#s.targets==120 and not ops.regroup)
                 s.tick=s.tick+1 F.step(s,a)
                 assert(not s.support and ops.regroup and #s.queue==0 and #s.targets==0)
                 assert(#s.shots+#s.airMissiles+#ops.shells==0 and not s.selected)
@@ -525,8 +742,15 @@ do
                 AC6CombatAI.attackPlan(s,a,plan)
                 for id in pairs(plan.assignments) do assert(not stopped[id]) end
                 local cnt={}
+                assert(#s.targets==41)
                 for i,o in ipairs(s.targets) do
                     assert(o.zone==4 and o.id==i and o.health>0 and o.z>8200)
+                    if i>=26 and i<=33 then
+                        assert(not o.required and o.kind=="ground" and o.z>11000)
+                        for _,u in ipairs(s.targets) do
+                            if u~=o and u.kind=="ground" then assert((u.x-o.x)^2+(u.z-o.z)^2>300^2) end
+                        end
+                    end
                     if o.required then cnt[o.model]=(cnt[o.model] or 0)+1 end
                     if o.kind=="ground" then
                         assert(P.isLand(o.x,o.z) and o.y==P.surface(o.x,o.z)+1.5)
@@ -556,8 +780,10 @@ do
                 assert(s.finale.score==F.results(s).points+5200 and s.finale.operations[6-first-second].cleared==nil)
                 assert(F.clock(s,1)==a.remainingTicks)
                 local z=wing.z
-                for i=1,45 do W.step(a,{launch=true,mouseleft=true},P) F.step(s,a) end
-                assert(wing.z~=z and not s.selected and #s.shots+#s.airMissiles==0)
+                local points,stock=a.score,s.racks[1].ammo
+                for i=1,45 do W.step(a,{launch=i==1 and 1 or nil,mouseleft=true},P) F.step(s,a) end
+                assert(wing.z~=z and #s.shots>1 and #s.airMissiles==0 and s.racks[1].ammo==stock-1)
+                assert(a.score==points and s.finale.score==F.results(s).points+5200)
                 for id,b in pairs(stopped) do
                     local o=s.friends[id]
                     assert(o.x==b[1] and o.y==b[2] and o.z==b[3] and o.reload==b[4] and o.nextShot==b[5])
@@ -748,10 +974,10 @@ for point=1,3 do
     Load(true) run(4)
     tap('enter','down','enter','up','up','enter','right','right','enter')
     assert(M.page=='hangar')
-    tap('enter','enter','enter','enter','enter') run(95,1/30)
+    tap('enter','enter','enter','enter','enter') run(105,1/30)
     assert(M.page=='departure' and M.level==6 and AC6Departure.ready)
     tap('mouse right') assert(M.page=='wingloadout')
-    tap('enter','enter') run(95,1/30)
+    tap('enter','enter') run(105,1/30)
     if point==2 then
         function GetMousePos() return Vec3(1448*screenW/1920,569*screenH/1080) end
         tap("mouse left") GetMousePos=nil

@@ -47,10 +47,16 @@ function exercise(mission)
         assert(a.replay.frames[3].cut and #history.frames==11)
         s.finale={phase="clear",bonus=2000,endTick=s.tick,damage=0,score=2000}
     else
+        local live=#s.shots
         AC6VitozeRaid.finish(s,p)
-        assert(#history.frames==11 and #s.shots==0)
+        assert(live>0 and #s.shots==live and #history.frames==11 and history.closed)
+        for _,a in ipairs(s.shots) do assert(not a.path and not a.target) end
         local last=history.shots[2]
         assert(last[#last-3]==s.tick)
+        local count,ammo=#last,s.racks[1].ammo
+        W.step(p,{tap=true,launch=1},scene)
+        assert(s.gun>0 and s.racks[1].ammo==ammo-1)
+        assert(#last==count and #history.shots==3 and #history.frames==11)
         s.finale.phase="clear"
     end
     E.update(p,0,false)

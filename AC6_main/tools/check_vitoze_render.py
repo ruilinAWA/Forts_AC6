@@ -208,7 +208,8 @@ def setup(folder, plain=False):
                 end
             end)
             assert(buildings==17*36 and arcs==100 and overview==1 and charts>0)
-            assert(sipli==130 and stores==36 and groups==1234+charts+buildings+arcs+overview+sipli+stores,groups)
+            assert(db.AC6_BayLight.Normal.Frames[1].texture==AC6Media("menu/hangar_ui/falloff")..".png")
+            assert(sipli==130 and stores==36 and groups==1235+charts+buildings+arcs+overview+sipli+stores,groups)
         """)
     engine.execute(track)
     return engine.globals()

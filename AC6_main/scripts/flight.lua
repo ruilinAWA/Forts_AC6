@@ -114,6 +114,10 @@ local function engine(p,k,dt)
     p.highG=not not (shift and ctrl)
     local trim,limit=F.limits(F.altitude(p.y,p))
     local minimum=p.easyFlight and spec.easyMinimum or spec.minimum
+    -- At the return field the wheels stay out until 1,300 ft. Keep the
+    -- runway acceleration into the climb instead of jumping to combat thrust.
+    local departing=p.atBase and p.gear and not p.approach
+    if departing then limit=310 end
     local command=p.highG and 1 or ctrl and -1 or shift and 1 or 0
     if p.easyFlight and command<0 and p.speed<=minimum then
         -- Release the brake without alternating between braking and cruise.
@@ -124,6 +128,7 @@ local function engine(p,k,dt)
         p.speed=approach(p.speed,minimum,12+133*max(0,-p.throttle),75,dt)
     elseif command>0 then
         local rate=p.afterburner and 87 or 8+42*max(0,p.throttle)
+        if departing then rate=min(rate,.08*(limit-p.speed)) end
         -- High G keeps the engine at full command. Only a change in
         -- flight direction costs energy, never a bank or a held chord.
         if p.highG then
@@ -134,8 +139,8 @@ local function engine(p,k,dt)
             rate=rate-(rate+141)*pull
         end
         if rate<0 then p.speed=approach(p.speed,minimum,-rate,75,dt)
-        else p.speed=approach(p.speed,limit,rate,160,dt) end
-    else
+        else p.speed=approach(p.speed,limit,rate,departing and 1 or 160,dt) end
+    elseif not p.atBase then
         -- The readout retracts smoothly, but speed starts returning to
         -- the current altitude's trim as soon as the key is released.
         p.speed=approach(p.speed,trim,44,135,dt)
@@ -219,11 +224,10 @@ function F.step(p,k,dt)
     local roll = axis(k,"d","a")
     local pitch = axis(k,"s","w")
     local yaw = axis(k,"e","q")
-    p.autoPilot=not not (k.q and k.e)
+    p.autoPilot=not p.atBase and not not (k.q and k.e)
     engine(p,k,dt)
-    -- Only supply a gentle pull-up if the stick has not been touched.
-    -- All three axes, high G and throttle use the normal flight integrator.
-    if p.liftAssist then
+    -- The opening runway in M02 retains its own rotation behaviour.
+    if p.liftAssist and not p.atBase then
         if pitch~=0 or p.autoPilot then p.liftAssist=nil
         else pitch=min(.25,max(0,(.14-p.fy)*3.8)) end
     end
@@ -252,7 +256,7 @@ function F.step(p,k,dt)
     p.ux,p.uy,p.uz = ux,uy,uz
     p.fx,p.fy,p.fz = fx,fy,fz
     if p.autoPilot or drop or p.levelRoll~=0 or p.levelPitch~=0 then recover(p,dt) end
-    if p.gear then F.retract(p,dt) end
+    if p.gear and not p.atBase then F.retract(p,dt) end
     local stall=F.stallSpeed(p)
     p.stalled=not p.easyFlight and p.speed<stall
     p.sink=p.stalled and (stall-p.speed)/(stall-spec.minimum)*.35 or 0

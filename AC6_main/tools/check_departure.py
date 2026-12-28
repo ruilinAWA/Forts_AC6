@@ -1,4 +1,4 @@
-"""M01 deployment is gated by a static hangar voice cue, then by a fresh confirmation."""
+"""M01 low tracking shot, pausable doors and Garuda call, then a fresh confirmation."""
 import os
 from pathlib import Path
 import subprocess
@@ -43,7 +43,8 @@ local function prepare()
     local prompt=active("menu/hangar_ui/zh/deploy_question")
     assert(prompt and active("menu/ui/zh/buttons") and not active("menu/hangar_ui/zh/deploy_order"))
     local x,y=prompt.pos.x,prompt.pos.y
-    local aircraft=active("menu/hangar_f16/solo")
+    local bay=AC6HangarScene
+    assert(bay.phase=="ready" and bay.lead==1 and not bay.wing and active("menu/hangar_ui/falloff"))
     hangarTrack=nil
     for id in pairs(streams) do
         if voices[id]:find("music/31.mp3",1,true) then hangarTrack=id end
@@ -52,7 +53,9 @@ local function prepare()
     local before=movies
     tap("enter")
     assert(M.page=="departure" and not Departure.ready and locked)
-    assert(aircraft and active("menu/hangar_f16/solo")==aircraft)
+    assert(bay.phase=="departure" and bay.lead==1 and not bay.wing)
+    assert(bay.motion>0 and bay.openFraction==0 and bay.height<1)
+    assert(AC6HangarGeometry.z<0 and AC6HangarGeometry.fz>0)
     assert(active("menu/hangar_ui/zh/solo") and not active("menu/hangar_ui/zh/deploy_buttons"))
     local order=active("menu/hangar_ui/zh/deploy_order")
     assert(order and order.pos.x==x and order.pos.y==y)
@@ -65,34 +68,51 @@ local initial=prepare()
 local voice=#voices
 assert(voices[voice]:find("menu/garuda.mp3",1,true) and math.abs(streams[voice]-.7)<.001)
 tap("enter") tap("mouseleft") tap("space") tap("b")
+local bay=AC6HangarScene
+local early=bay.motion
+local z=AC6HangarGeometry.z
 paused=true run(360)
-assert(muted[voice] and muted[hangarTrack] and not Departure.ready)
+assert(muted[voice] and muted[hangarTrack] and not Departure.ready and early==bay.motion)
 paused=false run(109)
 assert(not muted[voice] and not muted[hangarTrack] and #voices==voice and not Departure.ready)
-assert(active("menu/hangar_f16/solo") and not active("menu/m01/departure_card"))
-OnKey("enter",true) run(8)
+assert(active("menu/hangar_ui/zh/solo") and not active("menu/m01/departure_card"))
+assert(bay.openFraction>.25 and bay.openFraction<.7 and AC6HangarGeometry.z>z)
+OnKey("enter",true) run(8) OnKey("enter",false)
 assert(not Departure.ready and streams[voice] and active("menu/hangar_ui/zh/deploy_order"))
 assert(streams[hangarTrack])
 streams[voice]=nil OnStreamComplete(voice,false) run(1)
+local opening=bay.openFraction
+paused=true run(45) assert(opening==bay.openFraction)
+paused=false
+OnKey("enter",true)
+while Departure.elapsed()<3.0 do
+    run(1)
+    assert(bay.openFraction>=opening and not Departure.ready and streams[hangarTrack])
+    opening=bay.openFraction
+end
+assert(opening>.96)
+run(4)
+assert(not Departure.ready and bay.openFraction==1 and active("menu/hangar_ui/zh/deploy_order"))
+run(12)
 assert(not streams[hangarTrack])
 assert(#voices==voice+1 and voices[#voices]:find("menu/reveal.mp3",1,true))
 assert(Departure.ready and locked and movies==initial)
 local card=active("menu/m01/departure_card")
 assert(card and card.pos.x==320 and card.size.y==1080 and active("menu/ui/zh/accept"))
 assert(not active("menu/hangar_ui/zh/deploy_order"))
-assert(not active("menu/m01/screen") and not active("menu/hangar_f16/solo"))
+assert(not active("menu/m01/screen") and not active("menu/hangar_ui/falloff") and not active("menu/hangar_ui/zh/solo"))
 OnKey("enter",true) run(400)
 assert(flights==0 and M.stats[1]==0 and M.page=="departure")
 OnKey("enter",false) tap("a") run(3)
 assert(flights>0 and M.stats[1]==1 and not M.page)
-print("Static loadout, Garuda call, pause, fresh confirmation and mission clock passed")
+print("Live loadout, Garuda call, pause, fresh confirmation and mission clock passed")
 
 S.fxVolume=0
 initial=prepare()
 local serial=#voices
 run(105)
 assert(not Departure.ready and #voices==serial and streams[hangarTrack])
-run(24)
+run(94)
 assert(Departure.ready and movies==initial and #voices==serial and not streams[hangarTrack])
 for _,lang in ipairs({"zh","en","ru"}) do
     S.locale=lang

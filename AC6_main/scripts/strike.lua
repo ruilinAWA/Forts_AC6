@@ -120,7 +120,9 @@ function B.wingFire(o,t,s,scene,timers)
         solve(a,o,rack.next,g,scene,speed)
         if not a.time then return end
         local dx,dz=t.x+t.vx*a.time-a.ix,t.z+t.vz*a.time-a.iz
-        if dx*dx+dz*dz+(t.y-a.iy)^2>(g.radius*.55)^2 then return end
+        -- Keep the attack run aligned with the lethal centre. Expanding
+        -- the blast alone must not make Shamrock release earlier.
+        if dx*dx+dz*dz+(t.y-a.iy)^2>(g.radius*.375)^2 then return end
         -- Transfer the prediction to the live bomb instead of casting
         -- a second trajectory or overwriting it on the next pass.
         round(s,o,rack.code,g,a)
@@ -131,7 +133,7 @@ function B.wingFire(o,t,s,scene,timers)
     else
         local side=x*o.rx+y*o.ry+z*o.rz
         local up=x*o.ux+y*o.uy+z*o.uz+forward*depression
-        if side*side+up*up>(g.radius*.75)^2 or scene.shot(o.x,o.y,o.z,x,y,z)<.98 then return end
+        if side*side+up*up>(g.radius*.625)^2 or scene.shot(o.x,o.y,o.z,x,y,z)<.98 then return end
         o.burst={index=1,due=s.tick,profile=g}
         B.ripple(o,s,false)
     end
@@ -172,6 +174,7 @@ local function rocket(a,s,scene)
     local step=a.speed/120
     local dx,dy,dz=a.fx*step,a.fy*step,a.fz*step
     local t=scene.shot(a.x,a.y,a.z,dx,dy,dz)
+    local direct
     for _,o in ipairs(s.targets) do
         if o.health>0 and not o.unmarked then
             local x,y,z=o.x-a.x,o.y-a.y,o.z-a.z
@@ -179,34 +182,20 @@ local function rocket(a,s,scene)
             local r=o.kind=="air" and 8 or 4
             if along>=-r and along<step*t+r then
                 local gap=x*x+y*y+z*z-along*along
-                if gap<r*r then t=min(t,max(0,(along-sqrt(r*r-gap))/step)) end
+                if gap<r*r then
+                    local q=max(0,(along-sqrt(r*r-gap))/step)
+                    if q<t then t,direct=q,o end
+                end
             end
         end
     end
     a.travel=a.travel+step*t
     a.x,a.y,a.z=a.x+t*dx,a.y+t*dy,a.z+t*dz
-    if t<1 then return true end
+    if t<1 then return true,direct end
 end
 
-local function detonate(a,s,p)
-    local radius=a.profile.radius
-    local hit=false
-    for _,o in ipairs(s.targets) do
-        if o.health>0 and not o.unmarked then
-            local dx,dy,dz=o.x-a.x,o.y-a.y,o.z-a.z
-            if dx*dx+dy*dy+dz*dz<=radius*radius then
-                AC6Weapons.damage(p,o,a.profile.damage,a.ally and "ally" or "player",false,2,true)
-                hit=true
-            end
-        end
-    end
-    if #s.effects<10 then
-        s.effects[#s.effects+1]={x=a.x,y=a.y,z=a.z,size=min(260,radius*1.35),age=0}
-    end
-    return hit
-end
-function B.advance(a,s,p,scene)
-    local impact
+function B.advance(a,s,p,scene,room)
+    local impact,direct
     if a.store=="UGB" then
         local t=a.age/120
         if a.time and t>=a.time then
@@ -216,8 +205,14 @@ function B.advance(a,s,p,scene)
             a.x,a.y,a.z=a.ox+a.vx*t,a.oy+(a.vy-.5*gravity*t)*t,a.oz+a.vz*t
             attitude(a,a.vx,a.vy-gravity*t,a.vz)
         end
-    else impact=rocket(a,s,scene) end
-    local hit=impact and detonate(a,s,p)
+    else impact,direct=rocket(a,s,scene) end
+    local hit
+    if impact then
+        hit=AC6Weapons.splash(p,a,direct,scene,room)
+        if #s.effects<10 then
+            s.effects[#s.effects+1]={x=a.x,y=a.y,z=a.z,size=min(260,a.profile.radius*1.35),age=0}
+        end
+    end
     local done=impact or a.age>=a.lifetime
     if a.path and (done or a.age%60==0) then AC6Finale.shotSample(s,a,hit) end
     return done
@@ -243,7 +238,7 @@ function B.reticle(p,c,k,project,mark)
     if AC6Camera.external then return end
     local s=p.weapons
     local r=s.racks[2]
-    if s.mode~=2 or r.ammo==0 or (s.finale and s.finale.phase=="egress") then return end
+    if s.mode~=2 or r.ammo==0 then return end
     local x,y
     if r.code=="UGB" then
         local aim=s.solution
@@ -254,7 +249,7 @@ function B.reticle(p,c,k,project,mark)
             p.z+2500*(p.fz-depression*p.uz))
     end
     if not x or x<0 or x>D.w or y<0 or y>D.h then return end
-    if r.code=="UGB" then
+    if r.code=="UGB" and (not c.head or c.hudX) then
         local u,v=c.hudX or D.cx,c.hudY or D.cy
         local dx,dy=x-u,y-v
         local length=sqrt(dx*dx+dy*dy)

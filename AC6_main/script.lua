@@ -40,15 +40,22 @@ dofile(path.."/scripts/video.lua")
 dofile(path.."/scripts/briefing.lua")
 dofile(path.."/scripts/departure.lua")
 dofile(path.."/scripts/hangar_catalog.lua")
+dofile(path.."/scripts/hangar_geometry.lua")
+dofile(path.."/scripts/hangar_aircraft.lua")
+dofile(path.."/scripts/hangar_scene.lua")
 dofile(path.."/scripts/hangar.lua")
+dofile(path.."/scripts/gallery.lua")
 dofile(path.."/scripts/menu.lua")
 dofile(path.."/scripts/debrief.lua")
 dofile(path.."/scripts/radio_clips.lua")
 dofile(path.."/scripts/vitoze_clips.lua")
 dofile(path.."/scripts/sipli_clips.lua")
+dofile(path.."/scripts/resupply_clips.lua")
 dofile(path.."/scripts/sipli_radio.lua")
 dofile(path.."/scripts/vitoze_radio.lua")
 dofile(path.."/scripts/radio.lua")
+dofile(path.."/scripts/resupply.lua")
+dofile(path.."/scripts/resupply_view.lua")
 dofile(path.."/scripts/console.lua")
 local ending=AC6Debrief
 local console,preview
@@ -103,11 +110,13 @@ local function chargePaint(duration)
 end
 local uiPage,uiElapsed=nil,0
 local samplePage,sampleAge,callbacks,redraws,peak,reported=nil,0,0,0,0,0
+local bayRuns,bayTime,bayBinds,bayFirst=0,0,0,0
 -- An engine display callback can reuse the last scene. Keep the callback
 -- and repaint rates separate, with only two short reports per phase.
 local function measure(phase,delta)
     if phase~=samplePage then
         samplePage,sampleAge,callbacks,redraws,peak,reported=phase,0,0,0,0,0
+        bayRuns,bayTime,bayBinds,bayFirst=0,0,0,0
         return
     end
     if not phase or reported>=2 then return end
@@ -116,9 +125,44 @@ local function measure(phase,delta)
     peak=math.max(peak,delta)
     if sampleAge>=(reported==0 and 2 or 6) then
         local extra=phase=="brief" and string.format(" %s %.2fs",AC6Briefing.clip or "",AC6Briefing.position or 0) or ""
+        if menu.inHangar() or phase=="departure" then
+            local n=math.max(1,bayRuns)
+            extra=string.format(" bay3d=%d entry=%.1fms moving=%.2fms binds=%.1f",
+                bayRuns,1000*bayFirst,1000*bayTime/n,bayBinds/n)
+            if phase=="departure" and reported==0 then
+                extra=extra.." prepared="..(draw.bayPrepared or 0)
+            end
+            bayRuns,bayTime,bayBinds,bayFirst=0,0,0,0
+        end
         Log(string.format("[AC6] %s callbacks=%.1f/s draw=%.1f/s peak=%.1fms%s",
             phase,callbacks/sampleAge,redraws/sampleAge,peak*1000,extra))
         sampleAge,callbacks,redraws,peak,reported=0,0,0,0,reported+1
+    end
+end
+-- A manual orbit may begin after the two ordinary startup samples. Report
+-- the first sustained input separately, without including idle time.
+local orbit={n=0,time=0,binds=0}
+local function drawMenu(dt,held,paused,suspended)
+    local inBay=menu.inHangar()
+    local watch=not suspended and reported<2 and (inBay or menu.page=="departure")
+    local turning=inBay and not suspended and not orbit.done and held and
+        (held.bay6 or held.bay4 or held.bay2 or held.bay8)
+    local started=(watch or turning) and GetRealTime()
+    menu.draw(dt,held,paused)
+    if not inBay then orbit.n,orbit.time,orbit.binds,orbit.done=0,0,0,nil end
+    if started and draw.bayUpdated then
+        local cost=GetRealTime()-started
+        if turning then
+            orbit.n,orbit.time,orbit.binds=orbit.n+1,orbit.time+cost,orbit.binds+draw.binds
+            if orbit.n>=48 then
+                orbit.done=true
+                Log(string.format("[AC6] orbit draw=%d moving=%.2fms binds=%.1f slots=%d",
+                    orbit.n,1000*orbit.time/orbit.n,orbit.binds/orbit.n,draw.capacity()))
+            end
+        end
+        if not watch then return end
+        if reported==0 and redraws==1 then bayFirst=cost
+        else bayRuns,bayTime,bayBinds=bayRuns+1,bayTime+cost,bayBinds+draw.binds end
     end
 end
 local interpolation
@@ -252,7 +296,7 @@ local function action(command)
             selectScene(p.mission)
             camera.reset()
             elapsed,lookTime,credit=0,0,1/BASE_RATE
-            AC6Music.startMatch(p.mission)
+            AC6Music.startMatch(p.mission,p.service~=nil)
             return
         end
     end
@@ -346,6 +390,7 @@ local function update(callbackTime)
         draw.prepareVitoze(true)
     end
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
+    if menu.standby then phase="standby" end
     measure(not suspended and phase or nil,delta)
     -- The native player and the retained controls continue independently.
     -- Skip duplicate high-rate UI polls, but never delay a page change,
@@ -380,7 +425,7 @@ local function update(callbackTime)
         if suspended then held={} end
         draw.resize()
         if menu.page and menu.paused and coop.active then coop.send(keys,"pause") end
-        if menu.page and not overlay then menu.draw(dt,held,paused) return end
+        if menu.page and not overlay then drawMenu(dt,held,paused,suspended) return end
         if coop.active and not overlay then
             coop.send(keys)
             local v=coop.view(dt,interpolation)
@@ -391,7 +436,18 @@ local function update(callbackTime)
         end
         if crash.active then crash.draw(dt) return end
     end
+    if p.service and not coop.active then
+        if suspended then held={} end
+        if AC6Resupply.update(p,keys,dt,mode,overlay) then
+            keys,held,elapsed,lookTime,credit={},{},0,0,1/BASE_RATE
+            lastPaint,previousTime=nil,nil
+        end
+        return
+    end
     local inland=scene==AC6Vitoze or scene==AC6Sipli
+    if scene==AC6Sipli and not overlay and not suspended and not coop.active then
+        AC6Resupply.prepare(p)
+    end
     if inland and not overlay and not suspended then
         if not cost then cost={age=0,n=0,slow=0,frames=0,land=0,air=0,hud=0,rad=0,sim=0,binds=0,submit=0,build=0} end
         cost.age,cost.n=cost.age+delta,cost.n+1
@@ -401,6 +457,8 @@ local function update(callbackTime)
     elseif coop.active then coop.send(keys)
     else elapsed=elapsed+dt end
     while not coop.active and elapsed>=tick do
+        local log=AC6Gallery.log
+        if not (p.weapons.finale and p.weapons.finale.endTick) then log.ticks=log.ticks+1 end
         -- The collision solver resets the pilot before returning true.
         local x,y,z,fx,fz=p.x,p.y,p.z,p.fx,p.fz
         if inland then camera.beforeStep(p) end
@@ -431,6 +489,10 @@ local function update(callbackTime)
             if not p.weapons.finale then p.weapons.finale={phase="timeout",time=0,zones={}} end
         end
         sortie.advance(p,mode)
+        if scene==AC6Sipli and AC6Resupply.stepLine(p,z,mode) then
+            keys,held,elapsed,lookTime,credit={},{},0,0,0
+            return
+        end
         if AC6Finale.frozen(p.weapons) then keys,elapsed={},0 return end
         elapsed=elapsed-tick
     end
@@ -466,9 +528,9 @@ local function update(callbackTime)
     if painted==1 or painted==4 then draw.resize() end
     draw.begin()
     local hudTime=(paused or overlay) and 0 or lookTime
-    if not overlay then camera.look(keys,lookTime) end
+    if not overlay then camera.look(keys,lookTime,mode) end
     lookTime=0
-    local view=camera.external and 1 or mode
+    local view=mode
     local pilot=p
     local p=adaptive and rate>BASE_RATE and camera.presentation(pilot,elapsed/tick) or pilot
     local cam=camera.view(p,view)
@@ -533,6 +595,7 @@ local function update(callbackTime)
             -- Interpolated poses are temporary. Changing the paint rate
             -- must never look like changing aircraft to the radio.
             AC6Radio.hud(pilot,cam)
+            if scene==AC6Sipli then AC6Resupply.cue(pilot) end
         end
     end
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
@@ -551,7 +614,7 @@ local function update(callbackTime)
     end
     -- Only restrict a sustained expensive orbit. Keep the simulation at 120 Hz.
     -- Some Forts builds advance the clock once per callback, so also check delta.
-    if camera.external then
+    if camera.external or cam.head then
         local cost=GetRealTime()-now
         if not limitOrbit then
             if cost>.011 or delta>.025 then overruns=overruns+1
@@ -661,6 +724,7 @@ function Load(gameStart)
     if InReplay and InReplay() then return end
     AC6Settings.refresh()
     coop.start(gameStart)
+    AC6Gallery.load(gameStart)
     -- Forts only permits dofile at script initialization. Load also runs
     -- on restart, when we need a fresh editor but must not reload the file.
     console=AC6CreateConsole()
@@ -691,6 +755,14 @@ local aliases={["return"]="enter",numpadenter="enter",uparrow="up",downarrow="do
     mouse1="mouseleft",mouse2="mouseright",spacebar="space",numpad1="1",numpad2="2",numpad3="3",
     leftctrl="lctrl",rightctrl="rctrl"}
 local pad={up=true,down=true,left=true,right=true}
+-- Keep the physical keypad separate from the number row. In particular,
+-- Num 2 still selects start point 2 on the Sipli deployment map.
+local bayKeys={}
+for _,n in ipairs({"8","4","2","6"}) do
+    for _,prefix in ipairs({"numpad","num","keypad","kp","diknumpad"}) do
+        bayKeys[prefix..n]="bay"..n
+    end
+end
 local controls={w=true,a=true,s=true,d=true,q=true,e=true,up=true,down=true,left=true,right=true,
     tab=true,["1"]=true,["2"]=true,mouseleft=true,mouseright=true,space=true,
     c=true,i=true,j=true,k=true,l=true,x=true,r=true,
@@ -705,7 +777,7 @@ function OnKey(key,down)
         return false
     end
     if type(key)~="string" then return true end
-    if console and open and not crash.active and not ending.phase then
+    if console and open and not crash.active and not ending.phase and (not p.service or menu.page and not menu.paused) then
         local wasOpen=console.open
         if console.key(key,down) then
             if wasOpen~=console.open then
@@ -716,7 +788,9 @@ function OnKey(key,down)
         end
     end
     local name=key:lower():gsub("[%s_%-]","")
-    name=key==" " and "space" or aliases[name] or name
+    local view=bayKeys[name]
+    if view and (menu.inHangar() or held[view]) then name=view
+    else name=key==" " and "space" or aliases[name] or name end
     if name=="escape" or name=="esc" or name=="pause" or name=="`" then
         keys={}
         return false
@@ -740,7 +814,7 @@ function OnKey(key,down)
             and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
         if down and not held[code] then
             held[code]=true
-            if menu.page=="pause" and p.weapons.sipli and not p.weapons.sipli.sweepTick and (code=="a" or code=="d") then
+            if menu.page=="pause" and not p.service and p.weapons.sipli and not p.weapons.sipli.sweepTick and (code=="a" or code=="d") then
                 AC6Orders.input(p,keys,code=="a" and "left" or "right",true)
                 AC6Music.menu("select")
             elseif crash.active then
@@ -758,6 +832,11 @@ function OnKey(key,down)
         return true
     end
     if held[code] then return true end
+    if p.service and down and AC6Resupply.key(p,name) then
+        held[code]=true
+        keys={}
+        return true
+    end
     if name=="space" and down and not keys.space and p.weapons and p.weapons.finale then
         local f=p.weapons.finale
         if (f.vitoze or f.sipli) and f.phase=="egress" then
@@ -779,6 +858,11 @@ function OnKey(key,down)
     if not pad[name] then name=AC6Settings.flightKey(name) end
     if not controls[name] then return true end
     local pressed=down and not keys[name]
+    if p.service then
+        if pressed and name=="v" then mode=mode%3+1 end
+        keys[name]=down or nil
+        return true
+    end
     if pad[name] and not coop.active and (pressed or not down) then
         if not p.weapons.solo or p.weapons.sipli or (p.weapons.raid and (name=="up" or name=="down")) then
             AC6Orders.input(p,keys,name,down)

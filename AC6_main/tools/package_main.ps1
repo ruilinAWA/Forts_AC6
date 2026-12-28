@@ -28,7 +28,7 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','strike','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','menu','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
+foreach ($module in @('coop','strike','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','hangar_geometry','hangar_aircraft','hangar_scene','menu','gallery','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
@@ -43,6 +43,19 @@ if ($env:LUAPLUSC) {
     if ($LASTEXITCODE -ne 0) { throw 'Forts LuaPlus syntax check failed' }
     Write-Output "LuaPlusC verified $($luaFiles.Count) Lua files"
 }
+# Both local and Workshop installs of the release must use Steam's map pack.
+$includes = Get-Content -LiteralPath $files['mod.lua'] -Raw
+$resolver = Get-Content -LiteralPath $files['scripts\map_assets.lua'] -Raw
+if (-not $includes.Contains('Include = {"3858208257","3861990452"}') -or
+    -not $resolver.Contains('local mapPackage = "3861990452"')) {
+    throw 'Expected Workshop music 3858208257 and map 3861990452'
+}
+function Test-RetiredHangarAsset([string]$relative) {
+    $name = $relative.Replace('\','/')
+    return ($name -match '^media/menu/hangar_f16/(aircraft|XMA4|UGB|RCL|solo|formation)\.png$' -or
+            $name -match '^media/menu/hangar_ui/(zh|en|ru)/review\.png$' -or
+            $name -match '^media/menu/hangar_ui/(base|shade|plan([1-9]|1[0-5])|profile[A-Z0-9]+)\.png$')
+}
 function Test-RetiredAsset([string]$relative) {
     # Keep archived generator output in development only. Match the old
     # flat menu separately from its localized replacements and hangar.
@@ -54,17 +67,17 @@ function Test-RetiredAsset([string]$relative) {
         '^media/menu/(bgm|caption|maplevel|records|song|title|val)\d+\.png$' { return $true }
         '^media/menu/(audio|campaign|difficulty|gallery|loadout|main|options|prep)(_head|\d+[hs]?)\.png$' { return $true }
         '^media/menu/ui/(zh|en|ru)/(confirm|credits|help[12][12]|prep_head|loadout_head|val(11|12|2[0-6])|main[56](line|h|s)?|loadout[12](line|h|s)?)\.png$' { return $true }
-        '^media/menu/ui/(zh|en|ru)/(campaign4|prep4|gallery[1-6])line\.png$' { return $true }
+        '^media/menu/ui/(zh|en|ru)/(campaign4|prep4|gallery[1256])line\.png$' { return $true }
         '^media/menu/ui/(en|ru)/(aircraft\d+|brief|fly|hangar|preview|world)\.png$' { return $true }
         '^media/menu/ui/zh/(chartlabels|leave|retry|return)\.png$' { return $true }
         '^media/menu/m01/zh/(area|bay|bridge|coords|forces|goal|head[01]|level2|stamp|title|weather)\.png$' { return $true }
-        '^media/menu/hangar_ui/plan1\.png$' { return $true }
+        '^media/menu/hangar(_f16|_ui)/' { return (Test-RetiredHangarAsset $relative) }
     }
     return $false
 }
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -Recurse) {
     if (Test-RetiredAsset $file.FullName.Substring($source.Length+1)) { continue }
-    # No intermediary video or video fallback frames on the static deployment page.
+    # No intermediary movie or fallback frames between the live hangar and the map.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/](departure\.ogv|still_(hangar|doors|reveal)\.png|(en|ru)[\\/]sortie_voice\.png)$') { continue }
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
@@ -127,13 +140,30 @@ foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.pn
 foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','intro.png','start1.png','start2.png','start3.png','world.png','forces.png','plain.png','front.png','grid.png','orbit.png','ready.png','outro.png') + (1..13 | ForEach-Object { "line$_.mp3" })) {
     if (-not $files.ContainsKey("media\menu\m03\$item")) { throw "Missing Sipli briefing asset $item" }
 }
-foreach ($item in @('aircraft.png','XMA4.png','UGB.png','RCL.png','formation.png','solo.png')) {
-    if (-not $files.ContainsKey("media\menu\hangar_f16\$item")) { throw "Missing F-16 hangar asset: $item" }
+foreach ($item in 'falloff','fadeX','fadeY') {
+    if (-not $files.ContainsKey("media\menu\hangar_ui\$item.png")) { throw "Missing hangar mask: $item" }
 }
-if ($files.Keys -like 'media\menu\hangar_f16\*.ogv' -or $files.ContainsKey('media\menu\hangar_f16\screen.png')) {
-    throw "The static F-16 hangar must not ship a movie or its playback surface"
+if ($files.Keys -like 'media\menu\hangar_f16\*') {
+    throw 'Unexpected pre-rendered hangar artwork'
+}
+foreach ($item in 'ui\cardInk','ui\playerInk','logbook\map','logbook\sky','logbook\route2','logbook\route3','logbook\here','logbook\stop') {
+    if (-not $files.ContainsKey("media\menu\$item.png")) { throw "Missing gallery/menu asset $item" }
+}
+foreach ($i in 1..15) {
+    foreach ($tile in 'pick','slot') {
+        if (-not $files.ContainsKey("media\menu\logbook\$tile$i.png")) { throw "Missing gallery tile $tile$i" }
+    }
 }
 foreach ($locale in @('zh','en','ru')) {
+    foreach ($item in 'gallery3line','gallery4line','gallery7line','musicbuttons') {
+        if (-not $files.ContainsKey("media\menu\ui\$locale\$item.png")) { throw "Missing menu selection $item for $locale" }
+    }
+    $art = @('battle','results','alive','lost','points','ops')
+    foreach ($i in 1..15) { $art += "title$i","caption$i" }
+    foreach ($i in 1..6) { $art += "level$i" }
+    foreach ($item in $art) {
+        if (-not $files.ContainsKey("media\menu\logbook\$locale\$item.png")) { throw "Missing gallery asset $item for $locale" }
+    }
     $pages = @('campaignBrief','campaignHead','campaign1','campaign2','campaign3','campaign4','campaign5','aircraft','weapons','unknown','hangar','standby','hint','objective','prep1','prep2','prep3','prep4','prep5','c1','c2','c3','c4','c5','c6')
     if ($locale -ne 'zh') { $pages += @('intro','head','title','goal','brief','info','forces','date','weather') }
     $steps = @(7,10,16,16,10,20)
@@ -156,12 +186,15 @@ foreach ($locale in @('zh','en','ru')) {
     foreach ($n in 0..4) {
         if (-not $files.ContainsKey("media\finale\${locale}sreport$n.png")) { throw "Missing Sipli debrief line $n for $locale" }
     }
-    if (-not $files.ContainsKey("media\finale\$($locale)sipli.png")) { throw "Missing Sipli results for $locale" }
     foreach ($n in 0..2) {
         if (-not $files.ContainsKey("media\finale\$($locale)vreport$n.png")) { throw "Missing Vitoze debrief line $n for $locale" }
     }
     if (-not $files.ContainsKey("media\finale\$($locale)vitoze.png")) { throw "Missing Vitoze results for $locale" }
-    foreach ($panel in @('aircraft','weapons','unknown','unowned','unsupported','standby','solo','deploy_buttons','deploy_question','deploy_order','wing','pilot')) {
+    foreach ($mission in 'm02','m03') {
+        if (-not $files.ContainsKey("media\menu\$mission\$locale\choose.png")) { throw "Missing $mission aircraft selection for $locale" }
+    }
+    foreach ($panel in @('aircraft','weapons','choose','unknown','unowned','unsupported','standby','solo','deploy_buttons','deploy_question','deploy_order','wing','pilot',
+                         'aircraftLabel','weaponLabel','selectLabel','balance','statusLabel','recordLabel','paintLabel','armsLabel','leadLabel','wingLabel','camera','display')) {
         if (-not $files.ContainsKey("media\menu\hangar_ui\$locale\$panel.png")) { throw "Missing $panel for $locale" }
     }
 }

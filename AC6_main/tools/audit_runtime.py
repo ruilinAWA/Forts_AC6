@@ -7,6 +7,7 @@ import argparse
 import csv
 import os
 import re
+import string
 
 dev = Path(__file__).resolve().parents[1]
 cli = argparse.ArgumentParser()
@@ -43,7 +44,7 @@ for _,locale in ipairs({"zh","en","ru"}) do
         controller=3,subtitles=5,language=4,display=2,audio=5,loadout=3,
         map=15,hangar=15,player=40,stats=1,online=1,intro=1}) do
         for r=1,n do
-            if not ((k=="campaign" or k=="prep") and r==4 or k=="gallery" and r~=7) then
+            if not ((k=="campaign" or k=="prep") and r==4 or k=="gallery" and r~=7 and r~=3 and r~=4) then
                 if k=="hangar" then H.enter(r)
                 elseif k=="loadout" then H.enter(1,r) end
                 show(k,r)
@@ -67,6 +68,17 @@ for _,locale in ipairs({"zh","en","ru"}) do
     show("controller") show("audio",4)
     S.pitch,S.fxMode=1,1
     show("player",1,15) show("player",1,16)
+    local log=AC6Gallery.log
+    log.reached=3
+    show("results")
+    for i=1,3 do show("battle",i) end
+    for level=1,6 do
+        log.missions[3]={level=level,aircraft="F/A-18F",ticks=12345,
+            score=100,damage=5,grade="S",ranks={"A","B",nil,"S"},
+            share=80,weapons={[0]=10,20,70,0},wing=level%2==1}
+        show("battle",3)
+    end
+    log.missions[3]=nil
     AC6Sortie.saved=nil
     show("main")
     AC6Coop.active=true show("main",2)
@@ -206,7 +218,7 @@ used.update(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', Path('script.lua').
 used.update(['mod.lua','displayname.lua','script.lua'])
 used.update('media/'+s+'.mp3' for s in ['gameover_1','gameover_2','impact','switch_mssl','switch_xma4'])
 used.update('media/weapons/'+s+'.mp3' for s in ('gun','lock','mssl','xma4','ugb','rcl','tracked','inbound1','inbound2','inbound3'))
-used.update('media/menu/'+s+'.mp3' for s in ('select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready','wingplane','wingweapon','wingready'))
+used.update('media/menu/'+s+'.mp3' for s in ('select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready'))
 used.update(f'media/menu/{mission}/{locale}/standby.png' for mission in ('m02','m03') for locale in ('zh','en','ru'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
 used.add(Path(lua.globals().AC6Media('menu/m01/departure_card.png')).as_posix())
@@ -227,6 +239,15 @@ for sprite in lua.globals().Sprites.values():
     for state in sprite.States.values():
         used.add(Path(state.Frames[1].texture).as_posix())
 assert 'scripts/cockpit.lua' in used and 'media/f16/pit_static.png' in used
+assert {'scripts/gallery.lua','media/menu/logbook/map.png','media/menu/logbook/sky.png'} <= used
+# Scores and aircraft codes are variable. The later mission art is packed
+# in advance, but must not be reachable through the current menu.
+used.update(f'media/menu/logbook/g{ord(c)}.png' for c in string.ascii_uppercase+string.digits+':%/-.')
+for i in range(4,16):
+    for key in ('pick','slot',*(lang+'/'+k for lang in ('zh','en','ru') for k in ('title','caption'))):
+        name=f'media/menu/logbook/{key}{i}.png'
+        assert name not in used, name
+        used.add(name)
 assert {'scripts/vitoze.lua','scripts/vitoze_raid.lua','scripts/airfield.lua','scripts/sipli.lua'} <= used
 from radio_motion import takes
 for key,(_,_,count) in takes.items():
@@ -261,11 +282,12 @@ used.update('media/finale/'+name+'.mp3' for name in 'nimbus burst update mission
 used.add('media/finale/nimbus.ogv')
 used.update('media/menu/ui/'+code+'/'+tag+'.png' for code in ('zh','en','ru') for tag in ('survive','evac'))
 assert len([p for p in used if '/hangar_ui/' in p and '/desc' in p])==243
+assert not any('/hangar_f16/' in p or re.search(r'/hangar_ui/(base|shade|plan\d+|profile\w+)\.png$',p) for p in used)
 for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/m03','media/menu/hangar_ui','media/menu/hangar_f16','media/menu','media/bay/sea',
+    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/m03','media/menu/hangar_ui','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'
