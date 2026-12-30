@@ -6,8 +6,7 @@ local c={}
 local sin,cos,sqrt,abs,min,max,floor=math.sin,math.cos,math.sqrt,math.abs,math.min,math.max,math.floor
 local function round(x) return floor(x+.5) end
 local function dot(x,y,z,a,b,f) return x*a+y*b+z*f end
--- Camera angles live outside the flight state. Releasing C restores the
--- previous view, including when the pilot started in the cockpit.
+-- Camera angles live outside the flight state. The cockpit stays fixed.
 local yaw,elev,goalYaw,goalElev,mix,lastX,lastY=0,0,0,0,0,nil,nil
 local edgeX,edgeY=0,0
 
@@ -40,14 +39,21 @@ function C.presentation(p,t)
     display.rx,display.ry,display.rz=b*z-c*y,c*x-a*z,a*y-b*x
     return display
 end
-function C.reset()
-    previous.owner=nil
-    for k in pairs(display) do display[k]=nil end
+function C.centerLook()
     yaw,elev,goalYaw,goalElev,mix,lastX,lastY=0,0,0,0,0,nil,nil
     C.external=false
     edgeX,edgeY=0,0
 end
+function C.reset()
+    previous.owner=nil
+    for k in pairs(display) do display[k]=nil end
+    C.centerLook()
+end
 function C.look(keys,dt,mode)
+    if mode==2 then
+        if mix>0 or C.external then C.centerLook() end
+        return
+    end
     if keys.c then
         local mouse=GetMousePos and GetMousePos()
         if mouse and mouse.x and mouse.y then
@@ -77,7 +83,7 @@ function C.look(keys,dt,mode)
         yaw=(yaw+math.pi)%(2*math.pi)-math.pi
         goalYaw,goalElev=0,0
         mix=max(0,mix-dt*3.6)
-        if mix==0 then C.reset() return end
+        if mix==0 then C.centerLook() return end
     end
     local t=1-math.exp(-dt*(keys.c and 24 or 18))
     yaw=yaw+(goalYaw-yaw)*t
@@ -86,9 +92,11 @@ function C.look(keys,dt,mode)
 end
 function C.view(p,mode,orbitYaw,orbitPitch,distance)
     c.filmRange=nil
-    c.head=mode~=1 and mix>0
-    c.chase,c.cockpit=mode==1,mode==2 and not c.head
+    c.hudX,c.hudY,c.headBottom,c.headHalf=nil,nil,nil,nil
+    c.chase,c.cockpit=mode==1,mode==2
+    c.head=mode==3 and mix>0
     C.external=c.chase and mix>0
+    c.free=c.head or C.external
     if mode~=1 then
         c.mix=0
         -- Rotate the head at the pilot's eye, around the aircraft's own
@@ -109,7 +117,9 @@ function C.view(p,mode,orbitYaw,orbitPitch,distance)
         c.arm=1
         return c
     end
-    local f=mix*mix*(3-2*mix)
+    -- Pull back with the viewing angle. Holding C without moving must
+    -- leave both the chase framing and its boresight exactly in place.
+    local f=mix>0 and min(1,3*sqrt(max(0,1-cos(yaw)*cos(elev)))) or 0
     local a=yaw+(p.yaw*.090+p.roll*.012)*.35*(1-f)
     local b=elev+p.pitch*.035*(1-f)
     if orbitYaw then f,a,b,C.external=1,orbitYaw,orbitPitch,true end
@@ -120,7 +130,7 @@ function C.view(p,mode,orbitYaw,orbitPitch,distance)
     c.ux,c.uy,c.uz=p.ux*cb+x*sb,p.uy*cb+y*sb,p.uz*cb+z*sb
     c.fx,c.fy,c.fz=x*cb-p.ux*sb,y*cb-p.uy*sb,z*cb-p.uz*sb
     local back=distance or 15.5+f*3
-    local lift=back*(.765-f*.30-D.cy/D.h)*D.h/D.focal
+    local lift=back*(.765-.195*f*abs(sb)-D.cy/D.h)*D.h/D.focal
     if orbitYaw then lift=back*.04*D.h/D.focal end
     x,y,z=c.ux*lift-c.fx*back,c.uy*lift-c.fy*back,c.uz*lift-c.fz*back
     local t=(C.scene or T).arm(p,x,y,z)
@@ -160,7 +170,7 @@ local function status(p)
     local stall=not p.easyFlight and (p.speed<F.stallSpeed(p) or F.altitude(p.y,p)>=F.spec.warning)
     if missileThreat then
         mark(missileAlert,x,D.h*.332,270*k,40*k,-69,original)
-    elseif (not p.easyFlight and p.speed<F.spec.caution) or (p.incoming and p.weapons.tick<=p.incoming) then
+    elseif (not p.easyFlight and p.speed<F.aircraft(p).caution) or (p.incoming and p.weapons.tick<=p.incoming) then
         mark(caution,x,D.h*.332,156*k,40*k,-69,original)
     end
     if stall then mark(239,x,y,114*k,40*k,-69,original) end
@@ -171,26 +181,36 @@ local function status(p)
     end
     if p.highG then mark(highG,x,y,132*k,40*k,-69,original) end
 end
--- Lower reference triangle. Its spine points along the aircraft's nose
--- relative to the pilot's gaze and its height tracks the vertical angle.
+-- Orthographic projection of a wire aircraft relative to the eye.
+-- The two wingtips share the rear spar. The keel sits below and just
+-- ahead of it, so looking along the fuselage gives a T, even edge-on.
 local headInk=Colour(71,255,121,122)
+local function referenceEdge(ax,ay,bx,by,width)
+    local id,l,t,w,h=D.lineBounds(ax,ay,bx,by,width)
+    D.sprite(id,l,t,w,h,-66,alert and D.warningInk or headInk)
+end
 local function headReference(cam)
     local k=min(D.w/1920,D.h/1080)
-    local w,h=90*k,90*k*max(.1,abs(cam.sb))
-    local u,v=-cam.sa,-cam.ca
+    local scale,width=90*k,max(1,1.25*k)
     local x,y=D.cx,D.h*.735
-    local ax,ay=x+u*h,y+v*h
-    local bx,by=x-u*h,y-v*h
-    cam.headBottom=max(ay,by+abs(u)*w)
-    cam.headHalf=abs(u)*h+abs(v)*w
-    local function edge(x1,y1,x2,y2)
-        local id,l,t,r,b=D.lineBounds(x1,y1,x2,y2,max(1,1.3*k))
-        D.sprite(id,l,t,r,b,-66,alert and D.warningInk or headInk)
+    -- Forward and right axes projected into the camera's image plane.
+    local fx,fy=-cam.sa*scale,cam.ca*cam.sb*scale
+    local rx,ry=cam.ca*scale,cam.sa*cam.sb*scale
+    local ax,ay=x+fx,y+fy
+    local bx,by=x-fx,y-fy
+    local tx,ty=x-.75*fx,y-.75*fy+.5*scale*cam.cb
+    cam.headBottom=max(ay,by+abs(ry),ty)
+    cam.headHalf=abs(fx)+abs(rx)
+    if abs(cam.sb)*scale<.5 then
+        -- Avoid stacking several translucent strokes on the same row.
+        referenceEdge(min(ax,bx-abs(rx)),y,max(ax,bx+abs(rx)),y,width)
+    else
+        referenceEdge(ax,ay,bx-rx,by-ry,width)
+        referenceEdge(ax,ay,bx+rx,by+ry,width)
+        referenceEdge(bx-rx,by-ry,bx+rx,by+ry,width)
     end
-    edge(ax,ay,bx,by)
-    edge(ax,ay,bx-v*w,by+u*w)
-    edge(ax,ay,bx+v*w,by-u*w)
-    edge(bx-v*w,by+u*w,bx+v*w,by-u*w)
+    referenceEdge(ax,ay,tx,ty,width)
+    referenceEdge(tx,ty,bx,by,width)
 end
 local function number(value,digits,x,y,advance,height)
     value=floor(value)
@@ -227,30 +247,28 @@ local function throttle(p,x,y,k)
     if span>0 then
         D.sprite(1,a,power>0 and b-span or b,width,span,-69,mint)
     end
-    if p.afterburner then
+    if p.afterburner and F.aircraft(p).reheat then
         mark(238,x-240*k,y-240*k,54*k,26*k,-69,original)
     end
 end
 
 -- The tape moves under a fixed-width heading window. When pointing
 -- straight up or down retain the last meaningful horizontal bearing.
-local retreatPanel={[218]=D.texture("hud_simple_retreat"),[219]=D.texture("hud_full_retreat"),
-    [250]=D.texture("hud_orbit_retreat")}
+local retreatPanel={[218]=D.texture("hud_simple_retreat"),[219]=D.texture("hud_full_retreat")}
 for _,id in pairs(retreatPanel) do D.warningSkin(id) end
 local gearDown,gearUp=D.texture("f16/gear_down"),D.texture("f16/gear_up")
-local function instruments(p,mode,x,y,orbit)
+local function instruments(p,mode,x,y)
     D.hudBand("gauges")
-    local k=min(D.h/1000,D.w/(orbit and 1370 or 1100))
-    local offset=orbit and 590 or 365
-    if orbit then y=D.h*.025+274*k end
+    local k=min(D.h/1000,D.w/1100)
+    local offset=365
     local heading=p.heading or 0
     local top=y-216.5*k
     local right=x+350*k
     local left=x-350*k
     local height=F.altitude(p.y,p)
-    local pw,ph=round((orbit and 1340 or 880)*k),round(530*k)
+    local pw,ph=round(880*k),round(530*k)
     local px,py=round(x-pw*.5),round(y-ph*274/530)
-    local panel=orbit and 250 or (mode==1 and 218 or 219)
+    local panel=mode==1 and 218 or 219
     local hideScore=p.weapons and p.weapons.awaitingRetreat and (not p.weapons.finale or p.weapons.finale.phase=="hold")
     if hideScore then panel=retreatPanel[panel] end
     D.sprite(alert and D.red[panel] or panel,px,py,pw,ph,-68,original)
@@ -301,20 +319,18 @@ function C.hud(p,cam,mode,panel)
     end
     if panel and not cam.head then panel(p,cam) end
     local x,y=D.cx,D.cy
-    if cam.head then
-        headReference(cam)
+    if cam.head then headReference(cam) end
+    if mode==1 or cam.head then
+        -- Keep the normal gauges on the nose as it moves through the
+        -- viewport. Warnings, radio, radar and ammunition stay on screen.
         cam.hudX,cam.hudY=nil,nil
-        -- The combiner stays on the nose. Drop it once completely
-        -- outside the viewport, including when looking behind the wing.
-        if cam.ca*cam.cb<.45 then return end
+        if cam.ca*cam.cb<=.01 then status(p) return end
         x,y=C.nose(p,cam)
-        if abs(x-D.cx)>D.cx+D.h*.48 or y<-.26*D.h or y>1.29*D.h then return end
+        if abs(x-D.cx)>D.cx+D.h*.48 or y<-.26*D.h or y>1.29*D.h then
+            status(p)
+            return
+        end
     end
-    if mode==1 and cam.mix>0 then
-        instruments(p,1,x,y,true)
-        return
-    end
-    if mode==1 then x,y=C.nose(p,cam) end
     cam.hudX,cam.hudY=x,y
     local h=D.h
     local kind=mode==1 and 71 or 72

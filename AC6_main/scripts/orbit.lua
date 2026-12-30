@@ -61,4 +61,5 @@ M.orbitMesh(function(bind,v,tri,q,loft)
             else q(3,p(4.56,.03,z-.51),p(4.78,.03,z-.51),p(4.78,.03,z+.68),p(4.56,.03,z+.68),true) end
         end
     end
+    M.rocketBanks(M,v,5)
 end)

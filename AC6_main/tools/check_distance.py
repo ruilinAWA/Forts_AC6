@@ -63,26 +63,27 @@ a.z=p.z+31000
 read(101707)
 a.z,a.y=p.z+12000*.3048,p.y+5000*.3048
 read(13000)
-for mode,limit in ipairs({7700,24000}) do
+for mode,metres in ipairs({2500,8000}) do
+    local limit=metres/.3048
     s.mode,s.scan=mode,0
     place(a,limit,0)
     step(33)
     assert(a.locked and a.inRange and #s.salvo==1)
-    read(limit)
-    place(a,limit+.05,0)
+    read(math.ceil(limit))
+    place(a,limit+1,0)
     step(1)
     assert(not a.locked and not a.inRange and #s.salvo==0)
-    read(limit+1)
+    read(math.ceil(limit+1))
 end
 local b,c,e=contact(),contact(),contact()
 place(a,12000,0)
-place(b,24000,.1)
+place(b,26246,.1)
 place(c,19234,-.2)
 place(e,12345,.3)
 step(65)
 assert(a.locked and b.secondary and c.secondary and e.secondary)
-read(12000,24000,19234,12345)
-place(b,24001,.1)
+read(12000,26246,19234,12345)
+place(b,26247,.1)
 step(1)
 assert(a.locked and not b.secondary and #s.salvo==3)
 read(12000,19234,12345)

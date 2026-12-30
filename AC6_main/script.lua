@@ -9,6 +9,8 @@ dofile(path.."/scripts/f16.lua")
 dofile(path.."/scripts/layers.lua")
 dofile(path.."/scripts/store_layers.lua")
 dofile(path.."/scripts/orbit.lua")
+dofile(path.."/scripts/aircraft.lua")
+dofile(path.."/scripts/jet_layers.lua")
 dofile(path.."/scripts/gear.lua")
 dofile(path.."/scripts/airframe.lua")
 dofile(path.."/scripts/clouds.lua")
@@ -20,9 +22,12 @@ dofile(path.."/scripts/airfield.lua")
 dofile(path.."/scripts/brillante.lua")
 dofile(path.."/scripts/vitoze.lua")
 dofile(path.."/scripts/sipli.lua")
+dofile(path.."/scripts/bartolomeo.lua")
 dofile(path.."/scripts/sipli_ops.lua")
+dofile(path.."/scripts/fortress.lua")
 dofile(path.."/scripts/vitoze_raid.lua")
 dofile(path.."/scripts/orders.lua")
+dofile(path.."/scripts/anti_air.lua")
 dofile(path.."/scripts/combat_ai.lua")
 dofile(path.."/scripts/mission01.lua")
 dofile(path.."/scripts/camera.lua")
@@ -50,8 +55,10 @@ dofile(path.."/scripts/debrief.lua")
 dofile(path.."/scripts/radio_clips.lua")
 dofile(path.."/scripts/vitoze_clips.lua")
 dofile(path.."/scripts/sipli_clips.lua")
+dofile(path.."/scripts/fortress_clips.lua")
 dofile(path.."/scripts/resupply_clips.lua")
 dofile(path.."/scripts/sipli_radio.lua")
+dofile(path.."/scripts/fortress_radio.lua")
 dofile(path.."/scripts/vitoze_radio.lua")
 dofile(path.."/scripts/radio.lua")
 dofile(path.."/scripts/resupply.lua")
@@ -201,6 +208,7 @@ local function leave()
 end
 
 local function terrainFor(mission)
+    if mission==4 then return AC6Bartolomeo end
     if mission==3 then return AC6Sipli end
     return mission==2 and AC6Vitoze or AC6Bay
 end
@@ -218,8 +226,8 @@ local function resetPilot()
     samplePage,uiPage,uiElapsed=nil,nil,0
     mode=coop.active and 1 or menu.view
     p={mission=not coop.active and menu.mission or 1,practice=not coop.active and menu.level==6}
-    if p.mission==3 then p.startPoint=menu.startPoint end
     selectScene(p.mission)
+    if scene.starts then p.startPoint=menu.startPoint end
     camera.reset()
     local reset=scene.reset or flight.reset
     reset(p)
@@ -249,14 +257,14 @@ local function action(command)
     previousTime,lastPaint=nil,nil
     local finishedMission=ending.mission -- ending.reset clears the report before navigation
     local failed=crash.active or ending.phase=="timeout"
-    if failed and command=="deploy" and sortie.mission==3 and sortie.save then
+    if failed and command=="deploy" and (sortie.mission==3 or sortie.mission==4) and sortie.save then
         command="checkpoint"
     end
     if command~="resume" then ending.reset() AC6Radio.reset() AC6Music.weaponState(nil) end
     crash.stop()
     if command=="sipliResults" then
         sortie.clear()
-        menu.missionMenu(3,false,true)
+        menu.missionMenu(finishedMission or 3,false,true)
         return
     end
     if command=="nextMission" then
@@ -296,7 +304,7 @@ local function action(command)
             selectScene(p.mission)
             camera.reset()
             elapsed,lookTime,credit=0,0,1/BASE_RATE
-            AC6Music.startMatch(p.mission,p.service~=nil)
+            AC6Music.startMatch(p.mission,p.service~=nil,p.weapons.sipli and p.weapons.sipli.sweepTick)
             return
         end
     end
@@ -328,12 +336,17 @@ local function updateConsole()
     local staging=menu.page and not menu.paused
     if staging then
         local mission=menu.page=="map" and menu.row or menu.mission
-        if not preview or preview.mission~=mission or preview.weapons.level~=menu.level then
+        local plane=menu.plane or 1
+        local slot=menu.slot or 1
+        if not preview or preview.mission~=mission or preview.weapons.level~=menu.level
+            or preview.menuPlane~=plane or preview.menuSlot~=slot then
             preview={mission=mission}
             local terrain=terrainFor(mission)
             terrain.reset(preview)
             weapons.reset(preview)
             weapons.configureDifficulty(preview,menu.level)
+            preview.menuPlane,preview.menuSlot=plane,slot
+            weapons.equip(preview.weapons,slot,plane)
             console.preview(preview)
         end
     end
@@ -386,7 +399,7 @@ local function update(callbackTime)
     end
     local page=menu.page
     local ui=page=="brief" or page=="departure" or menu.inHangar()
-    if not suspended and (menu.mission==2 or menu.mission==3) and (ui or page=="intro" or page=="prep") then
+    if not suspended and (menu.mission==2 or menu.mission==3 or menu.mission==4) and (ui or page=="intro" or page=="prep") then
         draw.prepareVitoze(true)
     end
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
@@ -444,8 +457,8 @@ local function update(callbackTime)
         end
         return
     end
-    local inland=scene==AC6Vitoze or scene==AC6Sipli
-    if scene==AC6Sipli and not overlay and not suspended and not coop.active then
+    local inland=scene==AC6Vitoze or scene==AC6Sipli or scene==AC6Bartolomeo
+    if scene.returnZ and not overlay and not suspended and not coop.active then
         AC6Resupply.prepare(p)
     end
     if inland and not overlay and not suspended then
@@ -477,7 +490,7 @@ local function update(callbackTime)
         if crashed or p.damage>=100 then
             ending.reset()
             menu.record(p,true)
-            crash.start(crash.event(x,y,z,fx,fz,not crashed),false)
+            crash.start(crash.event(x,y,z,fx,fz,not crashed,p.weapons.plane),false)
             keys,elapsed={},0
             crash.draw(0)
             return
@@ -489,7 +502,7 @@ local function update(callbackTime)
             if not p.weapons.finale then p.weapons.finale={phase="timeout",time=0,zones={}} end
         end
         sortie.advance(p,mode)
-        if scene==AC6Sipli and AC6Resupply.stepLine(p,z,mode) then
+        if scene.returnZ and AC6Resupply.stepLine(p,z,mode) then
             keys,held,elapsed,lookTime,credit={},{},0,0,0
             return
         end
@@ -595,7 +608,7 @@ local function update(callbackTime)
             -- Interpolated poses are temporary. Changing the paint rate
             -- must never look like changing aircraft to the radio.
             AC6Radio.hud(pilot,cam)
-            if scene==AC6Sipli then AC6Resupply.cue(pilot) end
+            if scene.returnZ then AC6Resupply.cue(pilot) end
         end
     end
     if coop.active then p.col,p.row=p.weapons.col,p.weapons.row end
@@ -756,7 +769,7 @@ local aliases={["return"]="enter",numpadenter="enter",uparrow="up",downarrow="do
     leftctrl="lctrl",rightctrl="rctrl"}
 local pad={up=true,down=true,left=true,right=true}
 -- Keep the physical keypad separate from the number row. In particular,
--- Num 2 still selects start point 2 on the Sipli deployment map.
+-- Num 2 still selects start point 2 on the multi-start deployment maps.
 local bayKeys={}
 for _,n in ipairs({"8","4","2","6"}) do
     for _,prefix in ipairs({"numpad","num","keypad","kp","diknumpad"}) do
@@ -810,7 +823,7 @@ function OnKey(key,down)
         return true
     end
     if menu.page or crash.active then
-        if key:lower()=="a" and menu.page~="map" and not (menu.page=="departure" and menu.mission==3)
+        if key:lower()=="a" and menu.page~="map" and not (menu.page=="departure" and terrainFor(menu.mission).starts)
             and menu.page~="player" and menu.page~="audio" and menu.page~="controller" and not menu.inHangar() then name="enter" end
         if down and not held[code] then
             held[code]=true
@@ -858,8 +871,16 @@ function OnKey(key,down)
     if not pad[name] then name=AC6Settings.flightKey(name) end
     if not controls[name] then return true end
     local pressed=down and not keys[name]
+    if mode==2 and name=="c" then return true end
+    if pressed and name=="v" then
+        mode=mode%3+1
+        if mode==2 then
+            -- Discard a held free-look key and recenter even between draws.
+            keys.c=nil
+            camera.centerLook()
+        end
+    end
     if p.service then
-        if pressed and name=="v" then mode=mode%3+1 end
         keys[name]=down or nil
         return true
     end
@@ -868,10 +889,7 @@ function OnKey(key,down)
             AC6Orders.input(p,keys,name,down)
         end
     end
-    if pressed then
-        if not coop.active then weapons.press(p,keys,name) end
-        if name=="v" then mode=mode%3+1 end
-    end
+    if pressed and not coop.active then weapons.press(p,keys,name) end
     keys[name]=down or nil
     if coop.active then coop.send(keys,pressed and name or nil) end
     return true

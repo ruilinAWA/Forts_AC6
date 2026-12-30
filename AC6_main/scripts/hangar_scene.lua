@@ -258,6 +258,23 @@ local function camera(which,standby,armament)
         target,targetZ=2.02-.36*f,4*f
     end
     local focus=which and 21 or 0
+    local model=which and H.wing or H.lead
+    -- Give the 17.5m span room when looking along the A-10's nose.
+    if model==3 then d=d+1.35+4.7*abs(sin(yaw)) end
+    if armament and model==2 then
+        local front=max(0,-sin(yaw))^2*min(1,max(0,(y-2.5)/6))
+        lens,py=lens-265*front,py+68*front
+    end
+    if not standby and not armament and (model==2 or model==3) then
+        -- Leave the tail and outer stores clear of the equipment list.
+        yaw=yaw+(which and 1 or -1)*(model==2 and .24 or .48)
+        d=d+(model==2 and 3.1 or 3.6)*abs(cos(yaw))
+        px,py=824,505
+    end
+    -- Keep the camera inside the door rails during the A-10 inspection.
+    -- Widen the lens to retain the projected wingspan at the same time.
+    local limit=min(23,26-targetZ)
+    if d>limit then lens,d=lens*limit/d,limit end
     G.camera(focus-d*cos(yaw),y,targetZ-d*sin(yaw),yaw,math.atan((y-target)/d),lens,px,py)
 end
 local function visible(x)
@@ -280,7 +297,7 @@ local function aircraft(phase,which)
         if lead then A.draw(H.lead,not onStand and H.leadWeapon,0,0,false,false) end
     end
     D.bayPart()
-    if onStand then A.display(which and H.wingWeapon or H.leadWeapon,which and 21 or 0) end
+    if onStand then A.display(which and H.wingWeapon or H.leadWeapon,which and 21 or 0,which and H.wing or H.lead) end
     G.localSpace(0,0,0)
 end
 local function weapon(id,slot)

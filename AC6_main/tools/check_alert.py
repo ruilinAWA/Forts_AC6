@@ -16,8 +16,9 @@ local p={score=0}
 b.reset(p) w.reset(p)
 local s=p.weapons
 local function draw(mode,orbit)
+    c.reset()
+    if orbit then c.look({c=true},.25,mode) end
     local cam=c.view(p,mode)
-    cam.mix=orbit and 1 or 0
     d.begin() c.hud(p,cam,mode) w.hud(p,cam) r.hud(p,cam.alert,cam.scopeLevel) d.finish()
     assert(cam.missileAlert==(active('hud_alert_warning')~=nil))
     return cam.alert
@@ -41,7 +42,7 @@ end
 s.mode=2
 table.remove(s.airMissiles)
 s.awaitingRetreat=true
-assert(draw(1,true) and active('hud_alert_orbit_retreat') and active('hud_w_alert_xma4'))
+assert(draw(1,true) and active('hud_alert_simple_retreat') and not active('hud_alert_orbit_retreat') and active('hud_w_alert_xma4'))
 s.awaitingRetreat=false
 for i=2,3 do
     s.radar=i assert(draw(1) and active('hud_r_alert_mission'))

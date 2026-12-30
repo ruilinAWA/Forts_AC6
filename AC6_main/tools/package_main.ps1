@@ -28,7 +28,7 @@ foreach ($entry in [regex]::Matches($sourceText,'dofile\(path\.\."/(scripts/[a-z
     $files[$name] = Join-Path $source $name
     if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) { throw "Missing $name" }
 }
-foreach ($module in @('coop','strike','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','hangar_geometry','hangar_aircraft','hangar_scene','menu','gallery','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio')) {
+foreach ($module in @('coop','aircraft','jet_layers','strike','combat_ai','orders','cockpit','video','departure','hangar','hangar_catalog','hangar_geometry','hangar_aircraft','hangar_scene','menu','gallery','finale','debrief','console','gear','vitoze_raid','vitoze_radio','vitoze_clips','sipli','sipli_ops','sipli_clips','sipli_radio','bartolomeo','fortress','fortress_clips','fortress_radio')) {
     if (-not $files.ContainsKey("scripts\$module.lua")) { throw "Missing module $module" }
 }
 # Forts' LuaPlus dialect has tokens that stock Lua 5.1 treats as identifiers.
@@ -81,8 +81,8 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/](departure\.ogv|still_(hangar|doors|reveal)\.png|(en|ru)[\\/]sortie_voice\.png)$') { continue }
     # The old frame sequence also contains six PNG overlays. Never ship either.
     if ($file.FullName -match '[\\/]menu[\\/]m01[\\/]motion[\\/]') { continue }
-    $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7]|m03[\\/]line([1-9]|1[0-3]))\.mp3$'
-    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2]|sreport[0-4])\.mp3$')
+    $briefing = $file.FullName -match '[\\/]menu[\\/](m01[\\/]line[0-5]|m02[\\/]line[1-7]|m03[\\/]line([1-9]|1[0-3])|m04[\\/]line([1-9]|1[0-2]))\.mp3$'
+    $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\finale') -and $file.Name -match '^(nimbus|warning|burst|update|mission_clear|report[0-8]|vreport[0-2]|sreport[0-4]|breport[0-2])\.mp3$')
     $briefing = $briefing -or ($file.DirectoryName -eq (Join-Path $source 'media\radio') -and $file.Name -match '^[a-z0-9_]+\.mp3$')
     $menuFx = $file.DirectoryName -eq (Join-Path $source 'media\menu') -and $file.Name -match '^(select|confirm|back|garuda|reveal|wingplane|wingweapon|wingready)\.mp3$'
     $weaponFx = $file.DirectoryName -eq (Join-Path $source 'media\weapons') -and $file.Name -match '^(gun|lock|mssl|xma4|ugb|rcl|tracked|inbound[123])\.mp3$'
@@ -95,15 +95,15 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $source 'media') -File -
 $mapFiles = @{}
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $mapSource 'media') -File -Recurse) {
     $rel = $file.FullName.Substring($mapSource.Length+1)
-    if ($rel -notmatch '^media\\((bay|vapor)\\.+\.png|menu\\chart\.png|menu\\m0[123]\\[^\\]+\.(png|ogv))$') {
+    if ($rel -notmatch '^media\\((bay|vapor)\\.+\.png|menu\\chart\.png|menu\\m0[1234]\\[^\\]+\.(png|ogv))$') {
         throw "Unexpected map asset $rel"
     }
     if ($files.ContainsKey($rel)) { throw "Duplicate map asset in AC6_main: $rel" }
     $mapFiles[$rel] = $file.FullName
     $files[$rel] = $file.FullName
 }
-foreach ($required in 'media\bay\sipli\overview.png','media\menu\m03\orbit.ogv','media\bay\vitoze\overview.png','media\menu\chart.png','media\vapor\p0_0.png') {
-    if (-not $mapFiles.ContainsKey($required)) { throw "Missing map file $required" }
+foreach ($required in 'media\bay\barto\overview.png','media\bay\barto\scrub29.png','media\bay\sipli\overview.png','media\menu\m03\orbit.ogv','media\menu\m04\orbit.ogv','media\bay\vitoze\overview.png','media\menu\m01\orbit.ogv','media\menu\m02\orbit.ogv','media\vapor\p0_0.png') {
+    if (-not $mapFiles.ContainsKey($required)) { throw "Missing map resource $required" }
 }
 foreach ($sound in 'select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready') {
     if (-not $files.ContainsKey("media\menu\$sound.mp3")) { throw "Missing menu sound $sound" }
@@ -115,13 +115,13 @@ if ($files.Keys -match '^media\\crash\\(land|sea)\d+\.png$') {throw 'Legacy cras
 foreach ($part in 'nimbus.ogv','nimbus.mp3','nimbus_surface.png','nimbus0.png','zhthanks.png','enthanks.png','ruthanks.png') {
     if (-not $files.ContainsKey("media\finale\$part")) { throw "Missing finale asset $part" }
 }
-foreach ($cue in 'warning','burst','mission_clear','update','report0','report1','report2','report3','report4','report5','report6','report7','report8','vreport0','vreport1','vreport2','sreport0','sreport1','sreport2','sreport3','sreport4') {
+foreach ($cue in 'warning','burst','mission_clear','update','report0','report1','report2','report3','report4','report5','report6','report7','report8','vreport0','vreport1','vreport2','sreport0','sreport1','sreport2','sreport3','sreport4','breport0','breport1','breport2') {
     if (-not $files.ContainsKey("media\finale\$cue.mp3")) { throw "Missing mission effect $cue" }
 }
 foreach ($sprite in 'glow','wave','smoke0','smoke1','smoke2','fire0','fire1','fire2','failed') {
     if (-not $files.ContainsKey("media\crash\$sprite.png")) { throw "Missing impact sprite: $sprite" }
 }
-foreach ($sprite in 'hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud_w_alert_xma4','hud_r_alert_scope') {
+foreach ($sprite in 'hud_r_barto_sky','hud_r_barto_field','hud_r_barto_monitor','hud_r_barto_shade','hud_alert_warning','hud_alert_full','hud_w_alert_mssl','hud_w_alert_xma4','hud_r_alert_scope') {
     if (-not $files.ContainsKey("media\$sprite.png")) {throw "Missing HUD alert sprite: $sprite"}
 }
 foreach ($item in @('panel','static','disc','index','search','track','missile') + (0..9)) {
@@ -139,6 +139,12 @@ foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.pn
 }
 foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','intro.png','start1.png','start2.png','start3.png','world.png','forces.png','plain.png','front.png','grid.png','orbit.png','ready.png','outro.png') + (1..13 | ForEach-Object { "line$_.mp3" })) {
     if (-not $files.ContainsKey("media\menu\m03\$item")) { throw "Missing Sipli briefing asset $item" }
+}
+foreach ($item in @('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png','world.png','forces.png','ridge.png','fortress.png','relief.png','start1.png','start2.png','start3.png','grid.png','orbit.png','ready.png','outro.png') + (1..12 | ForEach-Object { "line$_.mp3" })) {
+    if (-not $files.ContainsKey("media\menu\m04\$item")) { throw "Missing Bartolomeo briefing asset $item" }
+}
+foreach ($item in 'mir\body','a10\body','mir\lasm5','mir\gpb5','mir\sffs5','a10\rcl5','a10\faeb5') {
+    if (-not $files.ContainsKey("media\$item.png")) { throw "Missing airframe layer $item" }
 }
 foreach ($item in 'falloff','fadeX','fadeY') {
     if (-not $files.ContainsKey("media\menu\hangar_ui\$item.png")) { throw "Missing hangar mask: $item" }
@@ -183,6 +189,19 @@ foreach ($locale in @('zh','en','ru')) {
     foreach ($page in $pages) {
         if (-not $files.ContainsKey("media\menu\m03\$locale\$page.png")) { throw "Missing Sipli $page for $locale" }
     }
+    $pages = @('brief','hint','intro','aircraft','weapons','hangar','standby','unknown','head','flight')
+    $pages += 0..5 | ForEach-Object { "objective$_" }
+    $pages += 1..6 | ForEach-Object { "prep$_" }
+    $pages += 1..5 | ForEach-Object { "campaign$_" }
+    if ($locale -ne 'zh') { $pages += @('campaignBrief','info','forces','date','weather') }
+    $steps = @(9,13,8,13,18,25,17,12,17,21,13,15)
+    for ($i=1; $i -le $steps.Count; $i++) {
+        $pages += "c$i"
+        for ($j=1; $j -lt $steps[$i-1]; $j++) { $pages += "c$($i)_$j" }
+    }
+    foreach ($page in $pages) {
+        if (-not $files.ContainsKey("media\menu\m04\$locale\$page.png")) { throw "Missing Bartolomeo $page for $locale" }
+    }
     foreach ($n in 0..4) {
         if (-not $files.ContainsKey("media\finale\${locale}sreport$n.png")) { throw "Missing Sipli debrief line $n for $locale" }
     }
@@ -190,7 +209,10 @@ foreach ($locale in @('zh','en','ru')) {
         if (-not $files.ContainsKey("media\finale\$($locale)vreport$n.png")) { throw "Missing Vitoze debrief line $n for $locale" }
     }
     if (-not $files.ContainsKey("media\finale\$($locale)vitoze.png")) { throw "Missing Vitoze results for $locale" }
-    foreach ($mission in 'm02','m03') {
+    foreach ($page in 'panel4','barto','licenses','failed_ops','breport0','breport1','breport2') {
+        if (-not $files.ContainsKey("media\finale\$locale$page.png")) { throw "Missing Bartolomeo result $page for $locale" }
+    }
+    foreach ($mission in 'm02','m03','m04') {
         if (-not $files.ContainsKey("media\menu\$mission\$locale\choose.png")) { throw "Missing $mission aircraft selection for $locale" }
     }
     foreach ($panel in @('aircraft','weapons','choose','unknown','unowned','unsupported','standby','solo','deploy_buttons','deploy_question','deploy_order','wing','pilot',

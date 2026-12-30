@@ -14,7 +14,7 @@ function O.matches(o,op)
     return not op or op==0 or o.role=="wing" or (o.sector or o.area)==O.sectors[op]
 end
 
--- Operation selection is a seeker filter only on the Sipli map.
+-- Operation selection filters seekers on the two multi-operation maps.
 -- Unassigned contacts (notably Garuda 2) remain in the pilot's flight.
 function O.inScope(s,o)
     return not s.sipli or not o.zone or s.operation==0 or o.zone==s.operation
@@ -64,7 +64,7 @@ function O.input(p,k,key,down,room)
             -- ALL (0) is always available, even if all three IDs have cleared.
             repeat
                 s.operation=((s.operation or 0)+delta)%count
-            until not s.sipli or s.operation==0 or not s.sipli.zones[s.operation].cleared
+            until not s.sipli or s.operation==0 or (not s.sipli.zones[s.operation].cleared and not s.sipli.zones[s.operation].failed)
             if s.sipli then AC6Weapons.filterOperation(s) end
         end
     elseif key=="up" or key=="down" then

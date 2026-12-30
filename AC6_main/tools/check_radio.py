@@ -120,7 +120,7 @@ end
 local bounds=window(5)
 local y=active("radio/zh_ghost1").pos.y
 cam.chase,cam.mix=true,1
-show(8.3) assert(active("radio/zh_ghost1").pos.y>y)
+show(8.3) assert(active("radio/zh_ghost1").pos.y==y and window(5)==bounds)
 for mode=2,3 do
     cam=AC6Camera.view(p,mode)
     assert(cam.mix==0)

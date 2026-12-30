@@ -20,6 +20,8 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
+    if '--barto' in sys.argv and not name.startswith('barto_lost') and name not in ("watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"): return
+    if '--completed' in sys.argv and not name.startswith('sipli_done'): return
     if '--sipli' in sys.argv and name not in ('tank','launcher','aaa','howitzer','sam','tent','apc','tower','sub','container','storage','vehicle') and not name.startswith('sipli'): return
     if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
     if '--lines' in sys.argv and not (name in ('mission','overview','ring','charge','cover','attack','standby') or name.startswith(('scope','op','sheet','withdraw'))):return
@@ -69,6 +71,18 @@ for i in range(4):
         elif j: d.line(coords(x,1,x,27),dim,2)
         if label: text((x+u)*.5,13,label,23,dark if i==j else green,'mm',False)
     save('sipli'+str(i))
+if not alert:
+    # Completed IDs cover just their own cell, including in the warning skin.
+    for j,label in enumerate('ABC',1):
+        start(24,28)
+        rect(0,0,24,28,(72,169,247,255),(132,210,255,255),.8)
+        text(12,13,label,23,(4,27,46,255),'mm',False)
+        save('sipli_done'+str(j))
+        start(24,28)
+        rect(0,0,24,28,(179,57,46,255),(255,143,114,255),.8)
+        text(12,13,label,23,(255,235,213,255),'mm',False)
+        save('barto_lost'+str(j))
+if '--completed' in sys.argv: sys.exit()
 for name,caption in [('all_attack','ALL ATTACK'),('all_cover','ALL COVER'),
                      ('ask_attack','WING ATTACK'),('ask_cover','WING COVER'),('no_support','NO SUPPORT')]:
     start(220,28)
@@ -107,11 +121,40 @@ for name,label in [('b52','B-52'),('mir','MIR-2000-5'),('f18','F/A-18F'),('rafal
                    ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C'),('c17','C-17'),('abn','ABN TANK'),('ifv','IFV'),
                    ('tank','TANK'),('launcher','LAUNCHER'),('aaa','AA GUN'),('howitzer','HOWITZER'),('sam','SAM'),('tent','TENT'),
                    ('apc','APC'),('tower','ELEC. TOWER'),('sub','SUB STA'),
-                   ('container','CONTAINER'),('storage','STORAGE'),('vehicle','VEHICLE')]:
+                   ('container','CONTAINER'),('storage','STORAGE'),('vehicle','VEHICLE'),
+                   ('watch','WATCH TOWER'),('gate','GATE'),('pillbox','PILLBOX'),('armory','ARMORY'),('barracks','BARRACKS'),('antenna','ANTENNA'),('water','WATER TANK'),('train','AMD TRAIN'),('gunpost','GUN TOWER'),('radar4','ESM')]:
     start(156,28)
     text(1,13,label,25,white)
     save(name)
-if "--airlift" in sys.argv or "--sipli" in sys.argv:sys.exit(0)
+def monitor():
+    """Optical relay underlays. The target is projected by Lua in front."""
+    import numpy as np
+    rng=np.random.default_rng(6897)
+    h,w=218,314
+    v,u=np.mgrid[-1:1:h*1j,-1:1:w*1j]
+    def noise(x,y):
+        a=Image.fromarray(rng.standard_normal((y,x)).astype('float32'))
+        return np.asarray(a.resize((w,h),Image.Resampling.BICUBIC))
+    def export(name,r,g,b,a):
+        rgba=np.stack(np.broadcast_arrays(r,g,b,a),axis=2)
+        Image.fromarray(np.clip(np.round(rgba),0,255).astype('uint8')).save(out/('hud_r_barto_'+name+'.png'))
+    band=np.maximum(0,1.5-(u*u+v*v))**.7
+    ridge=noise(6,9)*18+noise(15,28)*12+noise(56,82)*11+noise(126,178)*6
+    ridge=ridge*(.7+v*.21)+band*13
+    flat=np.exp(-((v-u*.12-.11)/.29)**6)
+    rock=68+ridge+flat*(34-ridge*.6)-v*16
+    export('field',rock*.78,rock*1.18,rock*.95,255)
+    sky=113+v*40+noise(3,5)*11+noise(12,17)*4
+    export('sky',sky*.64,sky*.94,sky,255)
+    scan=(np.arange(h)[:,None]%3==2)*16
+    fog=10+noise(w,h)*7+noise(1,h)*4
+    export('monitor',fog*.15,46+fog,fog*.53+11,140+scan+noise(w,h)*14+(u*u+v*v)*12)
+    export('shade',2,12,7,215*np.maximum(0,1-u*u-v*v)**1.3)
+
+if '--barto' in sys.argv or not any(arg in sys.argv for arg in ('--completed','--airlift','--sipli')):
+    monitor()
+
+if "--airlift" in sys.argv or "--sipli" in sys.argv or "--barto" in sys.argv:sys.exit(0)
 for n in range(10):
     start(16,28)
     text(8,13,str(n),25,white,'mm')

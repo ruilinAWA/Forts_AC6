@@ -1,0 +1,246 @@
+btGhost 129.59 134.68
+0 awacs|Ghost Eye 呼叫所有战机。/立即侵入 Bartolomeo 要塞。|Ghost Eye to all aircraft./Penetrate Bartolomeo Fortress at once.|Говорит Ghost Eye. Всем самолётам/немедленно прорваться к крепости Бартоломео.
+
+btWest 135.00 138.44
+0 warlock4|我是 Warlock。/我们从西侧攻入要塞。|This is Warlock./We're moving on the fortress from the west.|Это Warlock. Штурмуем крепость с запада.
+
+btEast 138.71 142.04
+0 quox4|Quox 营报告。/我们从东面推进。|Quox Battalion reporting in./We're advancing from the east.|Докладывает Quox. Наступаем с востока.
+
+btSnake 142.31 146.81
+0 snake|我是 Snake Pit，|This is Snake Pit,|Это Snake Pit,
+1.33 snake|你的电子支援机。/开始支援地面部队。|your electronic support aircraft./Beginning support for ground forces.|самолёт электронной поддержки./Начинаем прикрытие наземных сил.
+
+btStart 147.04 151.68
+0 awacs|Garuda 队，我需要你支援各个营。|Garuda Team, I need you to support our battalions.|Группа Гаруда, поддержите наши батальоны.
+3.34 awacs|任务开始。|Commence mission.|Начинайте операцию.
+
+btID 159.49 165.93
+0 awacs|在战斗变得困难时，/使用任务 ID 来区分各个任务。|Use the operation ID device/when the battle gets too heavy.|Если бой станет слишком напряжённым,/выберите нужную операцию по её коду.
+3.49 awacs|你的雷达会显示各个任务名。|Your radar will display each operation.|На радаре появятся обозначения операций.
+
+btWestFirst 169.76 173.09
+0 awacs|Warlock 营准备向第 1 关卡进发。|Warlock Battalion is moving to checkpoint one.|Батальон Warlock выдвигается к первому рубежу.
+
+btWestTask 174.62 177.27
+0 awacs|Garuda 队，支援 Warlock 营。|Garuda Team, support Warlock Battalion.|Группа Гаруда, поддержите батальон Warlock.
+
+btRail 180.59 184.48
+0 wing|别太自负。/列车的火力很猛。|Don't get cocky./That train packs quite a punch.|Не зазнавайся. У этого поезда мощные орудия.
+
+btRailFire 1278.98 1282.82
+0 warlock|我们遭到列车上敌人的攻击。/准备交战。|We're taking fire from the enemy train./Prepare to engage.|Нас обстреливают с бронепоезда./Приготовиться к бою.
+
+btNeedAir 1273.39 1276.14
+0 tanks|我们要空中支援，才能继续前进。|We need air support to move forward.|Нам нужна поддержка с воздуха, чтобы идти дальше.
+
+btSpacing 196.49 199.57
+0 tanks|别落下。保持适当的距离。|Don't fall behind. Keep your distance.|Не отставайте. Держите дистанцию.
+
+btScatter 952.00 955.04
+0 tanks|别扎堆。我们要散开。|Don't bunch up. Spread out!|Не сбивайтесь в кучу. Рассредоточиться!
+
+btWestNear 218.88 221.67
+0 awacs|Warlock 营接近第 1 关卡中。|Warlock is approaching checkpoint one.|Warlock приближается к первому рубежу.
+
+btESMRed 222.49 226.49
+0 redradar|立即 ESM 支援。/不把 Emmerian 人挫败决不结束！|Provide ESM support now./Don't stop until the Emmerians are beaten!|Немедленно включить РЭБ!/Не отступать, пока не разобьём эммерийцев!
+
+btSaker 228.79 231.33
+0 saker|是时候给他们下点热铅弹了！|Time to rain some hot lead down on them!|Пора угостить их горячим свинцом!
+
+btWestGate 1307.88 1311.05
+0 awacs|Warlock 营到达第 1 关卡。|Warlock has reached checkpoint one.|Warlock достиг первого рубежа.
+
+btWestMove 277.46 280.79
+0 awacs|Warlock 营准备向第 2 关卡进发。|Warlock is moving to checkpoint two.|Warlock выдвигается ко второму рубежу.
+
+btGroundFire 286.57 290.14
+0 ground|击坠！击坠！|Shoot it down! Shoot it down!|Сбить его! Сбить!
+
+btWestWin 305.49 310.99
+0 warlock4|我们到达目标地点。|We've reached our destination.|Мы достигли цели.
+2.45 warlock|任务完成。/多谢你们的空中支援。|Mission accomplished./Thanks for the air support.|Задача выполнена. Спасибо за поддержку с воздуха.
+
+btSupport 318.62 321.91
+0 wing|Talisman，别顾虑盟军，呼叫支援。|Talisman, don't hesitate to call for allied support.|Талисман, смело вызывай поддержку союзников.
+
+btEastGate 324.65 327.94
+0 awacs|Quox 营到达第 1 关卡。|Quox has reached checkpoint one.|Quox достиг первого рубежа.
+
+btRotors 328.31 330.58 333.29 335.56
+0 quox4|确认敌直升机部队。/我们需要空中支援来解决它们。|Enemy helicopters confirmed./We need air support to take them out.|Обнаружены вражеские вертолёты./Нам нужна помощь авиации!
+
+btEastTask 345.01 347.49
+0 awacs|Garuda 队，去帮 Quox 营一把。|Garuda Team, give Quox a hand.|Группа Гаруда, помогите батальону Quox.
+
+btEastMove 359.30 362.64
+0 awacs|Quox 营准备向第 2 关卡进发。|Quox is moving to checkpoint two.|Quox выдвигается ко второму рубежу.
+
+btGrenade 369.46 373.82
+0 ground|扔个手雷！/快点，Miller，现在可没时间磨蹭！|Throw a grenade! Hurry up, Miller!/We don't have time for this!|Бросай гранату! Миллер, быстрее!/Нет времени возиться!
+
+btCharge 389.53 392.89
+0 tanks|油门全开！/我们一定要得到它！|Full throttle! We've got to take it!|Полный газ! Мы должны взять эту позицию!
+
+btLeft 409.52 414.27
+0 tanks|左边，炮击！/啊啊啊！|Artillery on the left! Aaaah!|Слева артиллерия! А-а-а!
+
+btHalf 431.42 435.46
+0 awacs|任务按照计划那样进行着。/我们还有一半的路要走。|The operation is going as planned./We're halfway there.|Всё идёт по плану. Половина пути позади.
+
+btEastFinal 436.29 439.07
+0 awacs|Quox 营接近第 2 关卡中。|Quox is approaching checkpoint two.|Quox приближается ко второму рубежу.
+
+btEastWin 439.94 444.17
+0 quox4|我们到达目标点。/Quox 营注意，大家都没事吗？|We've reached the objective./Quox Battalion, is everyone all right?|Мы достигли цели./Батальон Quox, все целы?
+
+btEastReport 444.47 448.47
+0 awacs|Quox 营到达目标点。|Quox has reached the objective.|Quox достиг цели.
+2.61 awacs|任务完成。|Mission accomplished.|Задача выполнена.
+
+btSnakeTask - 3.45
+0 awacs|Garuda 队，保护电子支援机 Snake Pit。|Garuda Team, protect Snake Pit, our ESM aircraft.|Группа Гаруда, прикройте самолёт РЭБ Snake Pit.
+
+btSnakeFire - 3.05
+0 snake|这里是 Snake Pit。/拦截机已经进入射程，请求掩护！|Snake Pit here. Interceptors in range./We need cover!|Это Snake Pit. Перехватчики уже близко./Нужно прикрытие!
+
+btSnakeHurt - 3.28
+0 snake|我们中弹了！/Garuda 队，快把它们赶走！|We're hit! Garuda, get them off us!|В нас попали! Гаруда, отгони их от нас!
+
+btSnakeWin - 3.4
+0 snake|拦截机已被消灭。/我们将继续提供电子支援。|The interceptors are down./We'll keep providing electronic support.|Перехватчики сбиты./Продолжаем электронную поддержку.
+
+btWestLost - 3.4
+0 awacs|Warlock 营已经失去战斗力。/西侧突破行动失败。|Warlock can no longer fight./The western assault has failed.|Warlock выведен из боя./Наступление на западе сорвано.
+
+btEastLost - 3.4
+0 awacs|Quox 营已经失去战斗力。/东侧突破行动失败。|Quox can no longer fight./The eastern assault has failed.|Quox выведен из боя./Наступление на востоке сорвано.
+
+btSnakeLost - 3.4
+0 awacs|Snake Pit 被击落。/空中电子支援已中断。|Snake Pit is down./Airborne ESM support has been lost.|Snake Pit сбит. Воздушная поддержка РЭБ потеряна.
+
+btAssault 449.40 454.62
+0 awacs|全机注意，目标为敌要塞。|All aircraft, your target is the enemy fortress.|Всем бортам, ваша цель — крепость противника.
+3.02 awacs|地面部队注意，继续交战。|All ground units, continue the assault.|Всем наземным силам продолжать наступление.
+
+btSweep 454.92 458.50
+0 wing|收到。/Talisman，是时候来洗地了。|Roger. Talisman, time to clean house.|Понял. Талисман, пора здесь прибраться.
+
+btUnknown 462.22 466.80
+0 awacs|探测到 2 架不明飞机。|Two unidentified aircraft detected.|Обнаружены два неопознанных самолёта.
+2.34 awacs|2 架敌机接近中！|Two enemy aircraft approaching!|Приближаются два самолёта противника!
+
+btStrigon 467.13 469.49
+0 strigon4|收到。立即攻击。|Roger. Commence attack.|Принято. Начинаем атаку.
+
+btEmblem 473.30 477.81
+0 wing|死神徽章！|The Grim Reaper emblem!|Эмблема с косой!
+1.39 wing|他们是那时攻击 Gracemeria 的王牌！|Those are the aces who attacked Gracemeria!|Это те асы, что напали на Грейсмерию!
+
+btWind 479.55 482.64
+0 wind|只有 2 人。/我们现在有机会击落他们。|There's only two of them./This is our chance to take them down.|Их всего двое. Сейчас мы можем их сбить.
+
+btHold 489.76 492.67
+0 tanks|坚持住。只要再一会儿……|Hang on. Just a little longer...|Держитесь. Ещё немного…
+
+btShock 509.76 514.07
+0 ground|下面怎么了？！/嗯？！他们完全被歼灭了？！|What's happening down there?!/What?! They were wiped out?!|Что там внизу?! Что?!/Их всех уничтожили?!
+
+btWeakened 519.19 523.62
+0 awacs|敌方要塞的威胁已减弱。|The threat from the fortress has diminished.|Угроза со стороны крепости уменьшилась.
+1.90 awacs|Garuda 队，别放松警惕。|Garuda Team, stay alert.|Группа Гаруда, не теряйте бдительности.
+
+btWeak 550.73 555.18
+0 awacs|敌方要塞的威胁等级已经非常低了。|The enemy fortress poses very little threat now.|Крепость противника почти не представляет угрозы.
+2.32 awacs|维持现在的警戒等级。|Maintain your current alert level.|Сохраняйте текущий уровень готовности.
+
+btQuoxPush 555.46 559.25
+0 quox4|Garuda 队，我们的状态也很好。/让我们把这里轰上天。|Garuda Team, we're in good shape, too./Let's blow this place sky-high.|Гаруда, у нас тоже всё в порядке./Разнесём здесь всё в клочья!
+
+btBullseye 575.62 577.01
+0 enemy|给我命中靶心啊！|Hit the bullseye!|Бей точно в цель!
+
+btCapture 589.52 594.22
+0 awacs|敌方要塞的抵抗已经结束。|The fortress has ceased to resist.|Сопротивление крепости сломлено.
+2.34 awacs|我们地面部队就将占领它了。|Our ground forces are about to take it.|Наши войска вот-вот займут её.
+
+btGuns 622.23 624.92
+0 awacs|我们的自行火炮已准备好交战了。|Our self-propelled artillery is ready to engage.|Наша самоходная артиллерия готова к бою.
+
+btAck 624.95 626.98
+0 av|攻击邀请，收到。|Attack request received.|Запрос на атаку принят.
+
+btBlizzard 633.19 635.49
+0 blizzard|发现目标。攻击命中了。|Target sighted. Direct hit.|Вижу цель. Прямое попадание.
+
+btVictory 643.06 647.29
+0 awacs|Bartolomeo 要塞已被我方控制。|Bartolomeo Fortress is under our control.|Крепость Бартоломео под нашим контролем.
+2.74 awacs|干得好，Garuda 队。|Well done, Garuda Team.|Отличная работа, группа Гаруда.
+
+btThanks 647.58 651.12
+0 saker|Garuda 队，你们太卖力了。/把我们的份也抢了！|Garuda Team, you worked too hard./You even took our share!|Гаруда, вы перестарались./Нам ничего не оставили!
+
+btRetreat 653.84 660.25
+0 strigon4|Emmerian 的渣滓们。|Emmerian scum.|Эммерийские мерзавцы.
+1.97 strigon4|现在没时间庆祝。/我们很快就会击溃你们。|No time to celebrate./We'll crush you soon enough.|Не спешите праздновать./Скоро мы вас разгромим.
+
+btGroundLock 205.00 207.94
+0 wing|注意。他们从地面上锁定你了。|Watch it. They've locked onto you from the ground.|Осторожно, тебя взяли на прицел с земли.
+
+btLock 208.16 209.71
+0 awacs|Talisman 已锁定。|Talisman has a lock.|Талисман захватил цель.
+
+btSAM 215.33 216.91
+0 awacs|确认摧毁 SAM。|SAM destruction confirmed.|Уничтожение ЗРК подтверждено.
+
+btFox 1175.01 1176.84
+0 awacs|Garuda 1，Fox 2。|Garuda 1, Fox 2.|Гаруда-1, Фокс-2.
+
+btAllyFox 247.13 248.47
+0 forces|Fox 2！|Fox 2!|Фокс-2!
+
+btMiss 254.40 255.76
+0 forces|我没打中。|I missed.|Промах.
+
+btVehicle 260.92 262.63
+0 awacs|摧毁敌车辆。|Enemy vehicle destroyed.|Техника противника уничтожена.
+
+btFacility 290.43 292.20
+0 awacs|摧毁敌军设施。|Enemy facility destroyed.|Объект противника уничтожен.
+
+btTracked 302.29 304.75
+0 wing|小心，敌人在雷达上锁定你了。|Watch out. They've got a radar lock on you.|Осторожно, вражеский радар захватил тебя.
+
+btESM 955.97 958.05
+0 awacs|开始为 Garuda 1 提供 ESM。|Providing ESM support to Garuda 1.|Начинаем электронную поддержку Гаруды-1.
+
+btGround 374.13 376.09
+0 awacs|地面目标已清扫完毕。|Ground target eliminated.|Наземная цель уничтожена.
+
+btAA 493.40 495.32
+0 awacs|摧毁敌防空炮。|Enemy anti-aircraft gun destroyed.|Вражеское зенитное орудие уничтожено.
+
+btRockets 581.58 584.05
+0 awacs|Garuda 1，开始发射全部火箭弹。|Garuda 1, firing a full rocket salvo.|Гаруда-1, полный залп ракетами.
+
+btFAEB 1226.00 1227.82
+0 awacs|投下 FAEB。|FAEB away.|Сброс объёмно-детонирующей бомбы.
+
+btAir 1260.22 1262.65
+0 awacs|Garuda 1，摧毁敌机。|Garuda 1, enemy aircraft destroyed.|Гаруда-1, вражеский самолёт сбит.
+
+btEnemy 1138.95 1141.18
+0 awacs|敌机接近中。小心。|Enemy aircraft approaching. Be careful.|Приближаются вражеские самолёты. Осторожно.
+
+btEvade 614.72 616.90
+0 wing|Garuda 1，回避导弹。|Garuda 1, evade that missile!|Гаруда-1, уходи от ракеты!
+
+btTail 619.00 621.48
+0 wing|Talisman，有敌机跟着你。|Talisman, there's a fighter on your tail.|Талисман, у тебя на хвосте противник!
+
+btWing 1262.99 1264.61
+0 wing|Shamrock 交战。|Shamrock engaging.|Шэмрок вступает в бой.
+
+btFollow 1328.55 1331.89
+0 forces|立即交战。/但别追得太远。|Engage now, but don't chase them too far.|Вступайте в бой, но не увлекайтесь погоней.

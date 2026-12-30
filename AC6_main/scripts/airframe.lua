@@ -5,11 +5,21 @@ local abs,sin,cos,max,min,floor=math.abs,math.sin,math.cos,math.max,math.min,mat
 local P,F=M.points,M.faces
 -- Offline mesh export/baking runs without the orbit and chase assets.
 local vertices,faces=M.orbitPoints or P,M.orbitFaces or F
+local function airframe(p)
+    return AC6Airframes and p.weapons and AC6Airframes[p.weapons.plane] or AC6Mesh
+end
+local function selectModel(p)
+    local model=airframe(p)
+    if M~=model then
+        M=model
+        vertices,faces=M.orbitPoints or M.points,M.orbitFaces or M.faces
+    end
+end
 local palette={}
 local paint={
     {122,136,144},{143,154,159},{76,94,105},{96,114,125},
     {133,139,141},{30,43,55},{45,107,139},{81,91,99},
-    {30,25,27},{255,107,38},{48,61,74},{197,206,208},{205,108,43}}
+    {30,25,27},{255,107,38},{48,61,74},{197,206,208},{205,108,43},{108,117,82}}
 M.paint=paint
 for i,col in ipairs(paint) do
     local ramp={}
@@ -28,7 +38,8 @@ local function hinge(name,a)
     part.depth=nil
 end
 local function pose(p)
-    local pitch,roll,yaw=max(-1,min(1,p.pitch/.94)),p.roll/2.45,max(-1,min(1,p.yaw/.57))
+    local cfg=AC6Flight.aircraft(p)
+    local pitch,roll,yaw=max(-1,min(1,p.pitch/cfg.pitchRate)),p.roll/cfg.rollRate,max(-1,min(1,p.yaw/cfg.yawRate))
     local brake=max(0,-p.throttle)
     for s=-1,1,2 do
         hinge("Stabilator"..s,.36*pitch+s*.205*roll)
@@ -36,12 +47,16 @@ local function pose(p)
         hinge("Brake"..s.."_1",.98*brake)
         hinge("Brake"..s.."_-1",-.98*brake)
     end
-    hinge("Rudder",-.44*yaw)
+    if M.index==3 then
+        hinge("Rudder-1",-.44*yaw)
+        hinge("Rudder1",-.44*yaw)
+    else hinge("Rudder",-.44*yaw) end
 end
 local sweep=math.atan(.71/2.07)
 local uy,uz=cos(sweep),-sin(sweep)
 local function rotate(part,x,y,z)
     if part.axis=="x" then return x,part.c*y-part.s*z,part.s*y+part.c*z end
+    if part.axis=="y" then return part.c*x+part.s*z,y,part.c*z-part.s*x end
     -- Rotate around the actual swept hinge connecting both rudder pins.
     local dot=(uy*y+uz*z)*(1-part.c)
     return part.c*x+part.s*(uy*z-uz*y),part.c*y+part.s*uz*x+dot*uy,
@@ -64,6 +79,7 @@ end
 -- of intersecting planes and their flicker at grazing angles.
 local bombDark=Colour(66,75,54,255)
 local bombLight=Colour(124,133,92,255)
+local bombs={UGB=.185,GPB=.19,SFFS=.20,FAEB=.30}
 -- The return camera passes directly below the loaded stations. Give the
 -- pods a round face and the bombs a nose and fins in these close-ups only.
 -- The combat orbit still uses one two-triangle strip per store.
@@ -74,8 +90,8 @@ local function filmedStore(a,b,code)
     if len>.01 then ux,uy=dx/len,dy/len end
     local nx,ny=-uy,ux
     if ny<0 then nx,ny=-nx,-ny end
-    local pod,bomb=code=="RCL",code=="UGB"
-    local radius=pod and .25 or bomb and .185 or .083
+    local pod,bomb=code=="RCL",bombs[code]
+    local radius=pod and AC6Flight.rocketRadius or bomb or code=="LASM" and .18 or code=="XAGM" and .13 or .083
     local function point(t,side)
         local r=radius*side*(a.scale+(b.scale-a.scale)*t)
         return floor(a.sx+dx*t+nx*r+.5),floor(a.sy+dy*t+ny*r+.5)
@@ -128,48 +144,57 @@ end
 local function storeStrip(a,b,code)
     local dx,dy=b.sx-a.sx,b.sy-a.sy
     local len=math.sqrt(dx*dx+dy*dy)
-    local r=max(1,(code=="RCL" and .27 or code=="UGB" and .18 or .083)*a.scale)
+    local bomb=bombs[code]
+    local r=max(1,(code=="RCL" and AC6Flight.rocketRadius or bomb or code=="LASM" and .18 or code=="XAGM" and .13 or .083)*a.scale)
     if len<=r then
-        lamp(a,code=="UGB" and bombDark or palette[3][26],code=="RCL" and .5 or code=="UGB" and .32 or .16)
+        lamp(a,bomb and bombDark or palette[3][26],2*r/a.scale)
         return
     end
     local x,y=-dy*r/len,dx*r/len
     local ax,ay=floor(a.sx+x+.5),floor(a.sy+y+.5)
     local bx,by=floor(a.sx-x+.5),floor(a.sy-y+.5)
-    local taper=code=="RCL" and 1 or code=="UGB" and .68 or .52
+    local taper=code=="RCL" and 1 or bomb and .68 or .52
     local cx,cy=floor(b.sx-taper*x+.5),floor(b.sy-taper*y+.5)
     local ex,ey=floor(b.sx+taper*x+.5),floor(b.sy+taper*y+.5)
-    D.tri(ax,ay,bx,by,cx,cy,-61,code=="UGB" and bombDark or palette[12][23])
-    D.tri(ax,ay,cx,cy,ex,ey,-61,code=="UGB" and bombLight or palette[12][37])
+    D.tri(ax,ay,bx,by,cx,cy,-61,bomb and bombDark or palette[12][23])
+    D.tri(ax,ay,cx,cy,ex,ey,-61,bomb and bombLight or palette[12][37])
 end
 -- Each strip of deflections shares a fixed rectangle. No remapping of
 -- subsequent control IDs when a surface changes its angle or disappears.
-local layers=AC6Layers
-if layers then
-    for _,code in ipairs({"UGB","RCL"}) do
-        local alt=AC6StoreLayers and AC6StoreLayers[code]
+local function bindLayers(model,pack,folder)
+    model.chase=pack
+    for _,alt in pairs(pack.alt or {}) do
         for i=3,6 do
-            if alt and alt[i] then alt[i].ids={[0]=D.texture("f16/"..alt[i][1])} end
+            if alt[i] then alt[i].ids={[0]=D.texture(folder..alt[i][1])} end
         end
     end
-    for _,layer in ipairs(layers) do
+    for _,layer in ipairs(pack.layers) do
         local name,steps=layer[1],layer[4]
         local ids={}
         for j=0,steps do
-            ids[j]=D.texture("f16/"..name..(steps==0 and "" or j))
+            ids[j]=D.texture(folder..name..(steps==0 and "" or j))
         end
         layer.ids=ids
-        layer.joint=layer[9] and M.parts[layer[9]] or M.parts.Brake1_1
+        layer.joint=layer[9] and model.parts[layer[9]] or model.parts.Brake1_1
+    end
+    if AC6Gear then
+        pack.gear={}
+        for i=0,32 do pack.gear[i]=D.texture(folder.."gear"..i) end
     end
 end
+if AC6Layers then
+    bindLayers(M,{layers=AC6Layers,alt=AC6StoreLayers,burner=AC6Burner},"f16/")
+end
+if AC6JetLayers then
+    for i=2,3 do bindLayers(AC6Airframes[i],AC6JetLayers[i],AC6Airframes[i].folder) end
+end
 local gear=AC6Gear
-local gearColors,gearRear={},{}
+local gearColors={}
 if gear then
     for i,col in ipairs(gear.paint) do gearColors[i]=Colour(col[1],col[2],col[3],255) end
-    for i=0,32 do gearRear[i]=D.texture("f16/gear"..i) end
 end
 local function wheels(n,extension,sa,ca,sb,cb,range,focus,cx,cy,offset)
-    gear.pose(extension)
+    gear.pose(extension,M)
     for _,v in ipairs(gear.points) do
         local depth=ca*v.z-sa*v.x
         local d=cb*depth-sb*v.y
@@ -190,6 +215,8 @@ local function wheels(n,extension,sa,ca,sb,cb,range,focus,cx,cy,offset)
     return n
 end
 local function chase(p)
+    local pack=M.chase
+    local layers=pack.layers
     local k=min(D.h,D.w*.71)/1440
     local cx,cy=D.cx,D.h*.733
     if p.gear then
@@ -197,10 +224,12 @@ local function chase(p)
         -- the stabilators. Expose the legs below their silhouette, still
         -- drawing them behind the tail, and fold the offset with the gear.
         if p.atBase then cy=cy-40*p.gear*k end
-        D.sprite(gearRear[floor(p.gear*32+.5)],floor(cx-200*k+.5),floor(cy+(24+90*p.gear)*k+.5),
-            floor(400*k+.5),floor(220*k+.5),-61,neutral)
+        local drop=M.index==3 and 2 or M.index==2 and 64 or 90
+        local width=M.gearWidth or 400
+        D.sprite(pack.gear[floor(p.gear*32+.5)],floor(cx-width*.5*k+.5),floor(cy+(24+drop*p.gear)*k+.5),
+            floor(width*k+.5),floor(220*k+.5),-61,neutral)
     end
-    local alt=p.weapons and p.weapons.racks and AC6StoreLayers and AC6StoreLayers[p.weapons.racks[2].code]
+    local alt=p.weapons and p.weapons.racks and pack.alt and pack.alt[p.weapons.racks[2].code]
     for i=1,#layers do
         local a=layers[i]
         if a.mount and alt then a=alt[a.mount] or a end
@@ -216,8 +245,8 @@ local function chase(p)
             a.mount and p.weapons and not p.weapons.loaded[a.mount])
     end
     local b=M.burner
-    b.u,b.v,b.scale=cx+AC6Burner[1]*k,cy+AC6Burner[2]*k,AC6Burner[3]*k
-    if p.afterburner then
+    if b then b.u,b.v,b.scale=cx+pack.burner[1]*k,cy+pack.burner[2]*k,pack.burner[3]*k end
+    if b and p.afterburner then
         local w=floor(1.92*b.scale+.5)
         D.sprite(8,floor(b.u-w*.5+.5),floor(b.v-w*.5+.5),w,w,-62,white)
     end
@@ -230,8 +259,9 @@ local function same(k,x)
     return not changed
 end
 function D.jet(p,cam,first)
+    selectModel(p)
     local sa,ca,sb,cb,t=cam.sa,cam.ca,cam.sb,cam.cb,cam.mix
-    if layers and t==0 then
+    if M.chase and t==0 then
         -- Rotation of the chase boom affects the world and the nose HUD.
         -- The body-local layers have one stable rear viewpoint.
         pose(p)
@@ -259,20 +289,29 @@ function D.jet(p,cam,first)
     reuse=same(15,p.weapons and p.weapons.slot or 1) and reuse
     reuse=same(16,cam.filmRange or 0) and reuse
     reuse=same(17,first) and reuse
+    reuse=same(18,M) and reuse
     if D.airspace(reuse) then return end
     if first then D.padTo(first) end
     D.projectJet(p,cam)
     D.retain()
 end
+-- The jet and its newly released stores share a lens. A horizontal orbit
+-- keeps the chase framing. At steep elevations leave room for the tail.
+function D.chaseLens(p,cam)
+    local m,t=airframe(p),cam.mix
+    local zoom=min(D.h,D.w*.71)
+    local focus=(1.44-(.025+.121*abs(cam.sb))*t)*zoom
+    local range=(m.range or 17.6)+(m.index==3 and 13.95 or 8.1)*t
+    local cy=D.h*(.733-.195*t*abs(cam.sb))
+    return focus,range,cy,.172*(1-t)*zoom
+end
 -- Also used by the return field's off-screen preparation. Leave the live
 -- aircraft cache, airspace boundary and camera untouched in that pass.
 function D.projectJet(p,cam)
+    selectModel(p)
     local sa,ca,sb,cb,t=cam.sa,cam.ca,cam.sb,cam.cb,cam.mix
-    local zoom=min(D.h,D.w*.71)
-    local focus=(1.44-(.025+.121*abs(sb))*t)*zoom
-    local range=17.6+8.1*t
-    local cx,cy=D.cx,D.h*(.733-.197*t)
-    local offset=.172*(1-t)*zoom
+    local focus,range,cy,offset=D.chaseLens(p,cam)
+    local cx=D.cx
     -- The contact patch of each wheel stays on the runway during the
     -- base fly-by. Project through the same camera as the field and shadow.
     if cam.filmRange then
@@ -336,8 +375,10 @@ function D.projectJet(p,cam)
         end
     end
     if M.stores then
-        for i=1,#M.stores do
-            local obj=M.stores[i]
+        local stores=M.rocketStores and p.weapons and p.weapons.racks and
+            p.weapons.racks[2].code=="RCL" and M.rocketStores or M.stores
+        for i=1,#stores do
+            local obj=stores[i]
             if not p.weapons or p.weapons.loaded[obj.mount] then
                 obj.depth=1.5*(obj[1].d+obj[2].d)+(obj.section=="store" and 4*sb or -.3)
                 if cam.filmRange and sb<0 then obj.depth=obj.depth+3*sb end
@@ -365,7 +406,7 @@ function D.projectJet(p,cam)
         lamp(M.lights[-1],navL,.063)
         lamp(M.lights[1],navR,.063)
     end
-    if p.afterburner and ca*cb>.6 then
+    if M.burner and p.afterburner and ca*cb>.6 then
         local b=M.burner
         local w=floor(1.92*b.scale+.5)
         local h=floor(w*ca*cb+.5)

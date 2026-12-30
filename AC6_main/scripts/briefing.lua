@@ -30,6 +30,16 @@ local plans={
         orbit={frames=720,poster="orbit",next="orbit"},
         outro={frames=63,poster="outro"},
     },
+    [4]={
+        dir="m04/",cues={237/30,332/30,454/30,563/30,668/30,918/30,
+            1255/30,1421/30,1565/30,1762/30,1937/30,2043/30},
+        reveal={9,13,8,13,18,25,17,12,17,21,13,15},
+        double={[5]=true,[7]=true,[9]=true,[10]=true},
+        report={frames=1005,poster="world",next="deploy"},
+        deploy={frames=90,poster="grid",next="orbit"},
+        orbit={frames=720,poster="orbit",next="orbit"},
+        outro={frames=63,poster="outro",silent=true},
+    },
 }
 local mission,plan
 local movie,paused,unavailable
@@ -44,7 +54,13 @@ end
 local function still(box)
     local name=plan[B.clip].poster
     local t=B.position
-    if mission==3 then
+    if mission==4 then
+        if B.clip=="report" then
+            if t>=22.27 then name="fortress"
+            elseif t>=15.1 then name="ridge"
+            elseif t>=11 then name="forces" end
+        elseif B.clip=="orbit" and t>12 then name="ready" end
+    elseif mission==3 then
         if B.clip=="report" then
             if t>=17.8 then name="front"
             elseif t>=11.3 then name="plain"
@@ -103,7 +119,8 @@ function B.advance()
     else
         change("outro")
         B.exit=true
-        A.briefLine(#plan.cues+1,mission)
+        if plan.outro.silent then A.briefLine(nil)
+        else A.briefLine(#plan.cues+1,mission) end
     end
     return false
 end
@@ -168,17 +185,24 @@ end
 local function localizeField(box,ui,level,free)
     local report=B.clip=="report"
     local t=B.position
-    if report and not unavailable and t<(mission==3 and 4.5 or .28) then return end
-    if not free or S.locale~="zh" then box(ui..(free and "brief" or "campaignBrief"),316,52,810,108) end
-    if report and t<(mission==3 and 8.5 or 4.97) then return end
+    if report and not unavailable and t<(mission>=3 and 4.5 or .28) then return end
+    -- Bartolomeo was recorded in campaign mode, the earlier clips in free mission.
+    if S.locale~="zh" or (free==true)~=(mission~=4) then
+        box(ui..(free and "brief" or "campaignBrief"),316,52,810,108)
+    end
+    if report and t<(mission==4 and 11 or mission==3 and 8.5 or 4.97) then return end
     if level~=2 or S.locale~="zh" then
         box("m01/"..S.locale.."/level"..level,202,786,454,52)
     end
     if S.locale=="zh" then return end
     box(ui.."info",202,174,454,606)
-    box(ui.."forces",1298,158,448,273)
+    -- The recorded M04 pressure unit extends beyond the normal column.
+    local width=mission==4 and 472 or 448
+    box(ui.."forces",1298,158,width,273)
     box(ui.."date",1298,741,348,45)
-    if report and t<(mission==3 and 31.7 or 16.8) then box(ui.."weather",1298,449,448,275) end
+    if report and t<(mission==4 and 33.5 or mission==3 and 31.7 or 16.8) then
+        box(ui.."weather",1298,449,width,275)
+    end
 end
 
 function B.draw(box,dt,level,free,suspended)
@@ -207,7 +231,8 @@ function B.draw(box,dt,level,free,suspended)
         local phase=min(steps,1+floor(max(0,B.time-B.since)*60+.00001))
         local suffix=mission~=1 and phase==steps and "" or "_"..phase
         local h=62
-        if plan.double then h=plan.double[B.line] and 110 or 62
+        if mission==4 and B.line==6 then h=158
+        elseif plan.double then h=plan.double[B.line] and 110 or 62
         elseif mission==2 then
             if B.line==3 or B.line==4 then h=110 elseif B.line==6 then h=158 end
         end

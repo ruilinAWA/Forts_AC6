@@ -1,23 +1,23 @@
 -- Local arcade weapons. All positions belong to the flight scene, never
 -- to Forts devices or the player's (possibly orbiting) camera.
 local D=AC6Draw
-local W={gunCapacity=800,rangeFeet={7700,24000},ranges={},
+local W={gunCapacity=800,ranges={2500,8000},rangeFeet={},
     gunAirRadius=22,gunGroundRadius=15,gunSplashRadius=90}
 -- Simulation ticks from separation, including ejection and ignition delay.
 -- Range gates acquisition only. No launch point or distance budget in flight.
 W.lifeTicks={[0]=180,10*120,15*120}
 W.aiLifeTicks=8*120
-W.reloadTicks={288,720}
+W.reloadTicks={4*120,8*120}
 W.playerTop,W.enemyAirTop,W.allyTop=1500,1200,970
 W.enemyTop=1500 -- ground strikes and Nimbus
 local rangeSquared={}
 local tolerance=1e-8 -- metres, for round-off at the inclusive limit
 for kind=1,2 do
-    local r=W.rangeFeet[kind]*AC6Flight.metresPerFoot
-    W.ranges[kind]=r
+    local r=W.ranges[kind]
+    W.rangeFeet[kind]=r*AC6Flight.feetPerMetre
     rangeSquared[kind]=(r+tolerance)^2
 end
--- Round outward so that even a contact just beyond 7700 ft shows 07701.
+-- Round outward so that a contact beyond an integer boundary reads above it.
 function W.hudDistance(metres)
     return math.ceil((metres-tolerance)*AC6Flight.feetPerMetre)
 end
@@ -31,14 +31,18 @@ local esmText,esmLevels=tex("esm"),{tex("esm_lv1"),tex("esm_lv2"),tex("esm_lv3")
 D.warningSkin(esmPanel[1])
 D.warningSkin(esmPanel[2])
 local ready,empty,drone,lock=tex("ready"),tex("empty"),tex("drone"),tex("lock")
+local missileArt={ready=ready,empty=empty}
 local spark,blast,hit,kill=tex("spark"),tex("blast"),tex("hit"),tex("kill")
 local special,tgt,primary=tex("special"),tex("tgt"),tex("primary")
 local secondary,friend,allyAir=tex("secondary"),tex("friend"),tex("friendly_air")
 local shamrock,wingBox=tex("garuda2"),tex("wingman")
 local windhover,assigned=tex("windhover"),tex("assigned")
 local ground,groundLock,blocked=tex("ground"),tex("ground_lock"),tex("blocked")
+local seekerDiamond,seekerCross,nextLabel=tex("seeker_diamond"),tex("seeker_cross"),tex("next")
+local groundSP,gpbLock=tex("ground_sp"),tex("gpb_lock")
 local callsigns={windhover={windhover,144}}
-for _,tag in ipairs({{"warlock",106},{"quox",64},{"steel",190},{"yellow",190},{"avalanche",134}}) do
+for _,tag in ipairs({{"warlock",106},{"quox",64},{"steel",190},{"yellow",190},{"avalanche",134},
+    {"snake",134},{"saker",78},{"blizzard",120}}) do
     callsigns[tag[1]]={tex(tag[1]),tag[2]}
 end
 W.callsigns=callsigns
@@ -47,7 +51,8 @@ local modelLabels,labelWidths={},{}
 for _,entry in ipairs({{"b52",60},{"mir",134},{"uh9",60},{"f18",100},{"rafale",112},
     {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76},{"c17",60},{"abn",114},{"ifv",48},
     {"tank",60},{"launcher",114},{"aaa",86},{"howitzer",114},{"sam",48},{"tent",60},
-    {"apc",48},{"tower",156},{"sub",164},{"container",128},{"storage",100},{"vehicle",100}}) do
+    {"apc",48},{"tower",156},{"sub",164},{"container",128},{"storage",100},{"vehicle",100},
+    {"watch",156},{"gate",60},{"pillbox",100},{"armory",87},{"barracks",113},{"antenna",100},{"water",140},{"train",140},{"gunpost",126},{"radar4",47}}) do
     modelLabels[entry[1]],labelWidths[entry[1]]=tex(entry[1]),entry[2]
 end
 local noticeTicks=3*120
@@ -58,7 +63,6 @@ local mint=Colour(108,255,165,245)
 local softMint=Colour(85,248,149,216)
 local amber=Colour(255,181,68,255)
 local hot=Colour(255,215,145,209)
-local gunInterval=15 -- F-16C: 120 ticks / 8 shots per second
 local tracerRange=310
 local sight=tex("gunsight")
 for _,id in ipairs({sight,ready,empty,panel[1],panel[2],banner[1],banner[2],hit,kill}) do
@@ -80,11 +84,12 @@ local rollViews={[0]=drone}
 for i=1,35 do rollViews[i]=tex("drone"..i) end
 -- Each station group owns a profile. Replace it on edit so rounds already
 -- in flight, other pilots, AI and checkpoint copies retain their own data.
-local function rack(mode,slot)
+local function rack(mode,slot,plane)
     local standard=mode==1
     local count=standard and 2 or 4
-    local sp=not standard and AC6HangarCatalog[1].weapons[slot or 1]
-    local ammo=standard and 99 or sp.ammo
+    local typeInfo=AC6HangarCatalog[plane or 1]
+    local sp=not standard and typeInfo.weapons[slot or 1]
+    local ammo=standard and typeInfo.missiles or sp.ammo
     local delay=W.reloadTicks[mode]
     local distance=W.rangeFeet[mode]
     local profile={
@@ -93,19 +98,49 @@ local function rack(mode,slot)
         ignite=standard and 0 or 24,ramp=standard and 0 or 60,full=standard and 120 or 240,
         accel=standard and 320 or 300,thrust=240,turn=standard and .91 or .79,
         lateral=standard and 420 or 360,lead=W.lifeTicks[mode]/120,drop=standard and 0 or 7.2,
-        speed=W.playerTop,boost=640,multiplier=1.35,salvo=standard and 1 or 4,interval=12,unlimited=0,
+        speed=W.playerTop,boost=640,multiplier=1.35,salvo=standard and 1 or 4,interval=standard and 0 or 20,unlimited=0,
     }
     local code=standard and "MSSL" or sp.code
-    if code=="UGB" then
-        delay=360
+    profile.code=code
+    if code=="UGB" or code=="GPB" or code=="SFFS" or code=="FAEB" then
+        count,delay=code=="UGB" and 4 or 2,4*120
+        profile.bomb=true
+        profile.lock,profile.locktime=0,0
         profile.damage,profile.radius,profile.lifetime=6,297,120*120
         profile.drop,profile.salvo,profile.interval=3,1,0
+        if code=="GPB" then
+            delay=6*120
+            profile.lock,profile.locktime=3800*AC6Flight.feetPerMetre,4
+            profile.angle,profile.damage,profile.radius=115,16,110
+        elseif code=="SFFS" then
+            delay=12*120
+            profile.damage,profile.radius=4,144
+        elseif code=="FAEB" then
+            delay=12*120
+            profile.damage,profile.radius=5,585*6
+            profile.releaseRadius=585 -- preserve the wingman's original release window
+        end
     elseif code=="RCL" then
-        count,delay=1,600
+        count,delay=1,4*120
         profile.damage,profile.radius,profile.lifetime=4,153,120*8
-        profile.speed,profile.salvo,profile.interval=1200,12,24
+        profile.lock,profile.locktime=0,0
+        profile.pods=plane==3 and 4 or 2
+        profile.speed,profile.salvo,profile.interval=1200,profile.pods*6,24
+    elseif code=="LASM" then
+        count,delay=2,8*120
+        profile.lock,profile.angle,profile.salvo,profile.interval=W.rangeFeet[2],95,1,0
+        profile.damage,profile.radius,profile.blast=12,12,145
+        profile.ignite,profile.ramp,profile.full=18,30,90
+        profile.turn,profile.lateral=1.06,540
+    elseif code=="XAGM" then
+        profile.lock,profile.angle,profile.salvo=6000*AC6Flight.feetPerMetre,116,4
+        profile.ignite,profile.ramp,profile.full=10,16,66
+        profile.turn,profile.lateral=1.47,750
+        profile.damage,profile.radius=5,9
     end
-    local r={code=code,ammo=ammo,capacity=ammo,delay=delay,baseDelay=delay,next=1,profile=profile}
+    profile.lock2=(profile.lock*AC6Flight.metresPerFoot+tolerance)^2
+    profile.cone=math.cos(math.rad(profile.angle*.5))
+    local r={code=code,ammo=ammo,capacity=ammo,delay=delay,baseDelay=delay,next=1,profile=profile,plane=plane or 1}
     for i=1,count do r[i]=0 end
     return r
 end
@@ -113,20 +148,34 @@ end
 W.lockAngles={MSSL=120,XMA4=100,QAAM=240}
 local cone={}
 for name,degrees in pairs(W.lockAngles) do cone[name]=math.cos(math.rad(degrees*.5)) end
-local names={"MSSL","XMA4"}
+local surface={LASM=true,GPB=true,SFFS=true,FAEB=true,UGB=true,XAGM=true}
+local function accepts(code,isAir)
+    if code=="MSSL" or code=="RCL" then return true end
+    if surface[code] then return not isAir end
+    return isAir
+end
 function W.inCone(name,forward,d2,isAir,threshold)
-    return d2>0 and (name=="MSSL" or isAir) and forward>=sqrt(d2)*((threshold or cone[name])-1e-9)
+    return d2>0 and accepts(name,isAir) and forward>=sqrt(d2)*((threshold or cone[name] or cone.XMA4)-1e-9)
+end
+-- The four missile gauges advance left to right, but physical launches
+-- alternate starboard/port, outboard pair first.
+function W.station(r,i)
+    if r.code=="MSSL" then return i end
+    if r.code=="RCL" then return r.profile.pods==4 and AC6Flight.rippleOrder[1] or 5 end
+    if r.code=="UGB" then return AC6Strike.bombMount[i] end
+    return #r==2 and 4+i or AC6Flight.rippleOrder[i]
 end
 -- Racks are the single source for HUD icons, baked layers and orbit geometry.
 local function syncMounts(s)
     local mask=0
+    for i=3,6 do s.loaded[i]=false end
     for mode,r in ipairs(s.racks) do
         -- Ready and reloading stations each reserve one round. A dry
         -- station (-1) never counts down or becomes ready on its own.
         local left=r.ammo
         for j=0,#r-1 do
             local i=(r.next+j-1)%#r+1
-            local slot=r.code=="UGB" and AC6Strike.bombMount[i] or (mode-1)*2+i
+            local slot=W.station(r,i)
             if left==0 then r[i]=-1 end
             if r[i]>=0 then left=left-1 end
             s.loaded[slot]=r[i]==0
@@ -134,9 +183,10 @@ local function syncMounts(s)
         end
     end
     if s.racks[2].code=="RCL" then
-        -- Both pods stay installed even during reload. One HUD gauge per salvo.
-        for i=3,6 do s.loaded[i]=i>=5 end
-        mask=mask%4+48
+        -- An empty launcher is still on the wing. One gauge serves the entire bank.
+        local four=s.racks[2].profile.pods==4
+        for i=3,6 do s.loaded[i]=four or i>=5 end
+        mask=mask%4+(four and 60 or 48)
     end
     s.mountMask=mask
 end
@@ -150,6 +200,11 @@ local difficulty={
     {hit=100,stock=75,reload=1.25},
     {hit=24}, -- free flight
 }
+function W.antiAirDamage(s)
+    -- Use the same difficulty ladder as missiles, rounded to HUD points.
+    local normal=difficulty[2].hit
+    return round(2*(s.missileDamage or normal)/normal)
+end
 local function scaleRack(r,rule)
     r.ammo=floor(r.capacity*(rule.stock or 100)/100)
     r.delay=r.baseDelay*(rule.reload or 1)
@@ -164,15 +219,15 @@ function W.configureDifficulty(p,level)
     for _,r in ipairs(s.racks) do scaleRack(r,rule) end
     syncMounts(s)
 end
-function W.stockRack(mode,level,slot)
-    return scaleRack(rack(mode,slot),difficulty[level or 2])
+function W.stockRack(mode,level,slot,plane)
+    return scaleRack(rack(mode,slot,plane),difficulty[level or 2])
 end
 -- A base visit services hardpoints, not the mission. Keep the target list,
 -- score, HUD preferences, support meter and running objective state intact.
 function W.service(p,slot)
     local s=p.weapons
     s.slot,s.reserve=slot,nil
-    s.racks={W.stockRack(1,s.level),W.stockRack(2,s.level,slot)}
+    s.racks={W.stockRack(1,s.level,nil,s.plane),W.stockRack(2,s.level,slot,s.plane)}
     s.gunAmmo=floor(W.gunCapacity*(difficulty[s.level or 2].stock or 100)/100)
     s.gun,s.switchTicks,s.scan,s.cycles,s.notice=0,0,0,0,0
     s.burst,s.solution,s.selected,s.designate,s.manual=nil,nil,nil,nil,false
@@ -184,13 +239,24 @@ function W.service(p,slot)
 end
 -- A cockpit weapon mode (MSSL/SP) is independent of the hangar slot.
 -- Keep spent stores when revisiting a suspended sortie with another loadout.
-function W.equip(s,slot)
-    if s.network or not slot or slot==s.slot then return end
-    local sp=AC6HangarCatalog[1].weapons[slot]
-    if not sp or (sp.code~="XMA4" and sp.code~="UGB" and sp.code~="RCL") then return end
+function W.equip(s,slot,plane)
+    plane=plane or s.plane or 1
+    if s.network or not AC6Flight.types[plane] or not AC6HangarCatalog[plane].weapons[slot] then return end
+    if slot==s.slot and plane==s.plane then return end
     s.reserve=s.reserve or {}
     s.reserve[s.slot]=s.racks[2]
-    s.racks[2]=s.reserve[slot] or W.stockRack(2,s.level,slot)
+    if plane~=s.plane then
+        -- A suspended sortie may be resumed through the hangar. Never
+        -- put a different type's remaining rounds on the new airframe.
+        s.parked=s.parked or {}
+        s.parked[s.plane or 1]={mssl=s.racks[1],sp=s.reserve}
+        local old=s.parked[plane]
+        s.parked[plane]=nil
+        s.plane,s.aircraftCode=plane,AC6HangarCatalog[plane].code
+        s.racks[1]=old and old.mssl or W.stockRack(1,s.level,nil,plane)
+        s.reserve=old and old.sp or {}
+    end
+    s.racks[2]=s.reserve[slot] or W.stockRack(2,s.level,slot,plane)
     s.reserve[slot]=nil
     s.slot,s.scan,s.salvo,s.queue=slot,0,{},{}
     s.burst,s.solution=nil,nil
@@ -200,7 +266,9 @@ end
 local function setup(p,previous,room,shared)
     p.damage,p.incoming=0,nil
     local slot=previous and previous.slot or 1
-    local s={mode=previous and previous.mode or 1,slot=slot,racks={rack(1),rack(2,slot)},
+    local plane=previous and previous.plane or 1
+    local s={mission=p.mission,mode=previous and previous.mode or 1,plane=plane,aircraftCode=AC6HangarCatalog[plane].code,
+        slot=slot,racks={rack(1,nil,plane),rack(2,slot,plane)},
         loaded={},switchTicks=0,targets={},salvo={},candidates={},shots={},enemyMissiles={},spares={},effects={},gun=0,gunAmmo=W.gunCapacity,notice=0,
         radar=previous and previous.radar or 1,charge=previous and previous.charge or 0,
         feed=previous and previous.feed or {},friends={},airMissiles={},wing="standby",operation=0,
@@ -209,10 +277,10 @@ local function setup(p,previous,room,shared)
         s.network=true
         s.launches={}
         s.tick=room.world.tick
-    elseif p.mission==3 then
+    elseif p.mission==3 or p.mission==4 then
         s.solo=true
         if not p.practice then
-            AC6SipliOps.deploy(s)
+            if p.mission==4 then AC6Fortress.deploy(s,p) else AC6SipliOps.deploy(s) end
             AC6CombatAI.addWingman(p,s)
         end
     elseif p.mission==2 then
@@ -303,13 +371,15 @@ local function closest(s,current,skipSeen)
     end
     return best
 end
-local function nextTarget(s,selected)
+local function nextTarget(s,selected,preview)
     local pick=closest(s,selected,true)
     if not pick then
         pick=closest(s,selected,false)
+        if preview then return pick end
         if not pick then return selected end
         for _,o in ipairs(s.targets) do o.seen=false end
     end
+    if preview then return pick end
     if selected then selected.seen=true end
     pick.seen=true
     return pick
@@ -317,8 +387,7 @@ end
 local function compatible(o,mode,s)
     if mode~=2 then return true end
     local code=s and s.racks and s.racks[2].code
-    if code=="UGB" then return o.kind~="air" end
-    return code=="RCL" or o.kind=="air"
+    return accepts(code,o.kind=="air")
 end
 function W.eligible(o,mode,s)
     return compatible(o,mode,s) and (not s or AC6Orders.inScope(s,o))
@@ -327,7 +396,7 @@ function W.filterOperation(s)
     -- The pause map updates before the next simulation tick. Release
     -- excluded locks now, including rounds waiting on a multi-shot rack.
     -- Missiles already in flight keep their original guidance.
-    s.scan,s.cycles,s.designate=0,0,nil
+    s.scan,s.cycles,s.designate,s.nextId=0,0,nil,nil
     if s.selected and (s.selected.health<=0 or not AC6Orders.inScope(s,s.selected)) then
         s.selected,s.manual=nil,false
     end
@@ -346,12 +415,43 @@ function W.filterOperation(s)
         end
     end
 end
+-- The white seeker travels from the nose to the contact. Use the off-axis
+-- angle, never a client camera or screen coordinate, for the flight timer.
+-- A manual console locktime is fixed. GPB snaps its ring onto the designation.
+local function seeking(s,p,o,g)
+    if not o.since then
+        o.since,o.seekTicks=s.tick,g.locktime
+        if g.code~="GPB" and not g.fixedLock and g.locktime>0 then
+            local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+            local forward=x*p.fx+y*p.fy+z*p.fz
+            local offAxis=sqrt(max(0,x*x+y*y+z*z-forward*forward))/max(.001,forward)
+            o.seekTicks=round(g.locktime*max(1/3,min(1.5,5*offAxis)))
+        end
+    end
+    local left=(o.seekTicks or g.locktime)-(s.tick-o.since)
+    if left<=0 then return true end
+    s.scan=min(s.scan,left)
+    return false
+end
+local function inWindow(g,o,forward,y,d2)
+    if g.code=="RCL" or (g.bomb and (g.code~="GPB" or y>=0)) then return false end
+    return W.inCone(g.code,forward,d2,o.kind=="air",g.cone)
+end
+-- Follow a crossing of the distance or cone limit on this physics tick,
+-- without running a full terrain scan every tick.
+local function crossed(s,p,r,o)
+    local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
+    local d2=x*x+y*y+z*z
+    local g=r.profile
+    local inside=o.physical and d2<=(g.lock2 or rangeSquared[s.mode]) and AC6Orders.inScope(s,o)
+    return inside~=o.inRange or (inside and r.ammo>0 and
+        o.ahead~=inWindow(g,o,x*p.fx+y*p.fy+z*p.fz,y,d2))
+end
 local function acquire(s,p,scene,mode)
     local list=s.salvo
     for i=#list,1,-1 do list[i]=nil end
     local r=s.racks[mode]
     local ammo,g=r.ammo,r.profile
-    local unguided=r.code=="UGB" or r.code=="RCL"
     local range2=g.lock2 or rangeSquared[mode]
     local visible2=max(s.raid and AC6Brillante.wide^2 or 32000^2,range2)
     local selected=s.selected
@@ -364,8 +464,10 @@ local function acquire(s,p,scene,mode)
         local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
         local forward=x*p.fx+y*p.fy+z*p.fz
         local d2=x*x+y*y+z*z
-        o.physical=o.health>0 and not o.unmarked and d2<=visible2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
-        o.visible=o.physical
+        -- Every deployed contact in display range has its own HUD marker.
+        -- A ridge still hides the mesh and prevents seeker acquisition.
+        o.visible=o.health>0 and not o.unmarked and d2<=visible2
+        o.physical=o.visible and scene.shot(p.x,p.y,p.z,x,y,z)>=1
         if o.stealthBit then
             if o.inView and o.visible then o.lastSeen=s.tick end
             if not o.lastSeen or s.tick-o.lastSeen>=W.trackTicks then
@@ -374,8 +476,8 @@ local function acquire(s,p,scene,mode)
             end
         end
         o.locked,o.secondary=false,false
-        o.inRange=o.visible and d2<=range2 and AC6Orders.inScope(s,o)
-        o.ahead=not unguided and ammo>0 and o.inRange and W.inCone(names[mode],forward,d2,o.kind=="air",g.cone)
+        o.inRange=o.visible and o.physical and d2<=range2 and AC6Orders.inScope(s,o)
+        o.ahead=ammo>0 and o.inRange and inWindow(g,o,forward,y,d2)
         -- Cosine ranks the nose angle without mixing range or camera pose
         -- into the result. Keep at most four candidates, ties in mission order.
         if mode==2 and o.ahead then
@@ -387,22 +489,24 @@ local function acquire(s,p,scene,mode)
             end
             if i<=4 then order[i]=o end
         end
-        if choose then o.screenDist=nil end
-        if choose and W.eligible(o,mode,s) then
-            if s.network and o.visible and forward>0 then
+        -- NEXT and X use exactly the same on-screen contacts. Only a
+        -- selection change needs to recompute the automatic ranking.
+        o.screenDist=nil
+        if o.visible and W.eligible(o,mode,s) then
+            if s.network and forward>0 then
                 -- Automatic selection cannot depend on a client's resolution or camera.
                 local u=(x*p.rx+y*p.ry+z*p.rz)/forward
                 local v=(x*p.ux+y*p.uy+z*p.uz)/forward
                 if math.abs(u)<=.93 and v>=-.557 and v<=.484 then
                     o.screenDist=u*u+(v+.03646)^2
                 end
-            elseif o.visible and not s.network then
+            elseif not s.network then
                 local u,v=project(s.camera or p,o.x,o.y,o.z)
                 if u and u>=0 and u<=D.w and v>=0 and v<=D.h then
                     o.screenDist=(u-D.w*.5)^2+(v-D.h*.5)^2
                 end
             end
-            if o.visible then
+            if choose then
                 o.rank=(o.ahead and 0 or o.inRange and 3 or 6)+1-forward/sqrt(max(1,d2))+(mode==1 and d2*1e-9 or 0)
                 if not best or o.rank<best.rank then best=o end
             end
@@ -426,26 +530,26 @@ local function acquire(s,p,scene,mode)
         if target and target.visible and W.eligible(target,mode,s) then selected=target s.manual=true end
         s.designate=nil
     end
-    if selected~=s.selected then
+    if selected~=s.selected or s.seekerMode~=mode then
         for _,o in ipairs(s.targets) do o.since=nil end
     end
-    s.selected,s.cycles=selected,0
-    -- Never promote a secondary lock or let it guide without its parent.
-    -- Changing the primary restarts both acquisition stages.
+    local preview=selected and nextTarget(s,selected,true)
+    s.nextId=preview and preview.id
+    s.selected,s.cycles,s.seekerMode,s.scan=selected,0,mode,8
+    -- Multi-lock cursors start together. A secondary can never guide a
+    -- weapon until the selected contact is locked.
     if selected and selected.ahead then
-        selected.since=selected.since or s.tick
-        if s.tick-selected.since>=g.locktime then
+        if seeking(s,p,selected,g) then
             selected.locked=true
             list[1]=selected
         end
     elseif selected then selected.since=nil end
-    local others=mode==2 and list[1] and min(g.salvo-1,ammo-1) or 0
+    local others=mode==2 and selected and selected.ahead and min(g.salvo-1,ammo-1) or 0
     for _,o in ipairs(order) do
         if o~=selected and others>0 then
             others=others-1
             o.candidateTick=s.tick
-            o.since=o.since or s.tick
-            if s.tick-o.since>=g.locktime then
+            if seeking(s,p,o,g) and list[1] then
                 o.secondary=true
                 list[#list+1]=o
             end
@@ -454,7 +558,6 @@ local function acquire(s,p,scene,mode)
     for _,o in ipairs(s.targets) do
         if o~=selected and o.candidateTick~=s.tick then o.since=nil end
     end
-    s.scan=8
 end
 
 -- Build thrust over the first two seconds of powered flight. A slower
@@ -464,15 +567,17 @@ function W.motor(speed,top,accel,ticks,rampTicks)
     return min(top,speed+accel*throttle/120)
 end
 local function muzzle(p)
-    return p.x+p.fx*3.3-p.rx*1.55+p.ux*.16,
-        p.y+p.fy*3.3-p.ry*1.55+p.uy*.16,
-        p.z+p.fz*3.3-p.rz*1.55+p.uz*.16
+    local m=AC6Flight.aircraft(p).gunMount
+    local x=m.twin and m.x*(p.weapons.gunSide or -1) or m.x
+    return p.x+p.fx*m.z+p.rx*x+p.ux*m.y,
+        p.y+p.fy*m.z+p.ry*x+p.uy*m.y,
+        p.z+p.fz*m.z+p.rz*x+p.uz*m.y
 end
 
 -- Put the circle on the target to align the gun. Subtract the target's
 -- motion from the projected shot, keeping the actual gun fixed to the nose.
 local function gunsight(p,c,o,k)
-    if AC6Camera.external or not o.visible or (not p.weapons.unlimited and p.weapons.gunAmmo==0) then return end
+    if not o.visible or (not p.weapons.unlimited and p.weapons.gunAmmo==0) then return end
     local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
     if x*x+y*y+z*z>=1000^2 or x*p.fx+y*p.fy+z*p.fz<=0 then return end
     local mx,my,mz=muzzle(p)
@@ -490,17 +595,18 @@ local function gunsight(p,c,o,k)
     end
 end
 
-local function fire(s,p,kind,slot,target)
-    local a=table.remove(s.spares) or {}
-    local g=kind~=0 and s.racks[kind].profile or nil
-    a.profile,a.store=g,nil
+local function fire(s,p,kind,slot,target,wingProfile)
+    local a=wingProfile and {} or table.remove(s.spares) or {}
+    local g=wingProfile or kind~=0 and s.racks[kind].profile or nil
+    a.profile,a.store,a.fragment,a.fuse=g,nil,nil,nil
+    a.topPath=nil
     -- Sample at each rail release, including staggered XMA4 salvos.
     -- Recycled rounds, the shared rack profile and AI never share bonuses.
-    a.esm=g and s.esm or 0
+    a.esm=not wingProfile and g and s.esm or 0
     if kind==0 then
         a.x,a.y,a.z=muzzle(p)
     else
-        local m=AC6Mesh.mounts[slot]
+        local m=AC6Flight.mount(p,slot)
         a.x=p.x+p.fx*m.z+p.rx*m.x+p.ux*m.y
         a.y=p.y+p.fy*m.z+p.ry*m.x+p.uy*m.y
         a.z=p.z+p.fz*m.z+p.rz*m.x+p.uz*m.y
@@ -514,22 +620,41 @@ local function fire(s,p,kind,slot,target)
         a.samples=0
     end
     a.fx,a.fy,a.fz=p.fx,p.fy,p.fz
-    local carrier=p.speed*AC6Flight.speedScale
+    local carrier=wingProfile and sqrt(p.vx*p.vx+p.vy*p.vy+p.vz*p.vz) or p.speed*AC6Flight.speedScale
     a.top=g and min(W.playerTop,g.speed>0 and g.speed or (carrier+g.boost)*g.multiplier) or gunSpeed(p)
     a.speed=g and min(a.top,carrier) or a.top
     a.lifetime=g and g.lifetime or W.lifeTicks[0]
     a.travel=0
     a.kind,a.target,a.age,a.born=kind,target,0,s.tick
     a.impact,a.prediction=nil,nil
+    if g and (g.code=="XAGM" or g.code=="LASM") then
+        a.topPath=AC6Strike.topPath(p)
+    end
+    if wingProfile then
+        -- AI rounds use numeric handles, a blue radar trail and separate
+        -- inventory. They never enter the player's replay or hit counter.
+        a.ally,a.source,a.weapon,a.wingGuided=true,p.id,g.code,true
+        s.airMissiles[#s.airMissiles+1]=a
+        return
+    end
     AC6Finale.shotStart(s,a)
     s.shots[#s.shots+1]=a
 end
+function W.wingMissile(s,o,id)
+    local r=o.guidedRack
+    if r and o.specialAmmo>0 then
+        fire(s,o,2,W.station(r,r.next),id,r.profile)
+        r.next=r.next%#r+1
+        o.specialAmmo=o.specialAmmo-1
+        r.ammo=o.specialAmmo
+    end
+end
 local function release(p,s,mode,slot,target,scene)
     local r=s.racks[mode]
-    if r.code=="UGB" or r.code=="RCL" then
-        AC6Strike.release(p,s,scene,r,slot)
+    if r.profile.bomb or r.code=="RCL" then
+        AC6Strike.release(p,s,scene,r,slot,target)
     else
-        fire(s,p,mode,(mode-1)*2+slot,target)
+        fire(s,p,mode,W.station(r,slot),target)
     end
     s.lastLaunch,s.lastRack=s.tick,mode
     if s.network then s.launches[(mode-1)*2+slot]=s.tick
@@ -553,7 +678,8 @@ local function launch(p,s,scene,mode)
             if n==1 or r.profile.interval==0 then
                 release(p,s,mode,slot,s.salvo[n],scene)
             else
-                -- Commit target and station now, take pose and consume ammo at separation.
+                -- Reserve all selected rails on the trigger frame. A cancelled
+                -- release (e.g. a landed IFV) stays on its rail without a refund pass.
                 s.queue[n-1]={due=s.tick+r.profile.interval*(n-1),slot=slot,target=s.salvo[n]}
             end
             if n==limit then break end
@@ -607,14 +733,27 @@ local function predict(a,g,x,y,z,vx,vy,vz)
     a.prediction=(left+right)*.5
     return a.prediction
 end
-local function guide(a)
+local function guide(a,s)
     local g=a.profile
     a.lit=a.age>=g.ignite
     if a.age>g.ignite then a.speed=W.motor(a.speed,a.top,g.accel,a.age-g.ignite,g.thrust) end
     a.authority=a.age>=a.fullTurn and 1 or max(0,(a.age-a.straight)/(a.fullTurn-a.straight))
     local goal=a.target
-    if goal and not W.eligible(goal,a.kind) then a.target=nil return end
+    if a.wingGuided then goal=s.targets[goal] end
+    -- Use the fired store's seeker, even after the pilot changes modes.
+    if goal and not accepts(g.code,goal.kind=="air") then a.target=nil return end
     if a.authority==0 or not goal or goal.health<=0 then return end
+    if a.topPath then
+        local turn=a.authority*a.turnFactor*g.turn/120
+        local dx,dy,dz=AC6Strike.topStep(a.topPath,a.x,a.y,a.z,
+            goal.x,goal.y,goal.z,a.speed/120,turn)
+        local step=sqrt(dx*dx+dy*dy+dz*dz)
+        if step>.000001 then
+            a.fx,a.fy,a.fz=dx/step,dy/step,dz/step
+            return step
+        end
+        return
+    end
     local x,y,z=goal.x-a.x,goal.y-a.y,goal.z-a.z
     local vx,vy,vz=goal.vx or 0,goal.vy or 0,goal.vz or 0
     if g.lead>0 and (vx~=0 or vy~=0 or vz~=0) then
@@ -647,6 +786,7 @@ end
 function W.damage(p,victim,amount,source,shared,kind,blast)
     local s=p.weapons
     if not victim or s.targets[victim.id]~=victim or victim.health<=0 or amount<=0 then return false end
+    if victim.barto and victim.reserve and source~="skip" then return false end
     if not blast and (s.raid or s.sipli) and source=="player" and (kind==1 or kind==2) then s.lastMissileHit=s.tick end
     local ally=source=="ally" or source=="wing"
     -- In Sipli, credit one COMBO when two player weapon classes hit the
@@ -656,6 +796,17 @@ function W.damage(p,victim,amount,source,shared,kind,blast)
         victim.hitBy=kind
     end
     victim.health=max(0,victim.health-amount)
+    if victim.barto and AC6Radar.optics and source=="player" then
+        -- A bomb can hit a whole battery in one tick. Keep the primary
+        -- contact in the monitor instead of cycling through splash victims.
+        local a=s.sipli
+        local prior=s.targets[a.impactId]
+        if victim==s.selected or not prior or not prior.impactAt or (prior.impactAt~=s.tick and
+            (prior~=s.selected or s.tick-prior.impactAt>=72)) then
+            a.impactId=victim.id
+            victim.impactAt=s.tick
+        end
+    end
     if victim.health>0 then
         if s.raid and source=="player" and kind==0 then
             s.lastCannonHit,s.cannonVictim=s.tick,victim
@@ -663,6 +814,8 @@ function W.damage(p,victim,amount,source,shared,kind,blast)
         if not ally and (s.notice==0 or s.message~=kill) then s.notice,s.message=noticeTicks,hit end
         return false
     end
+    if victim.site then victim.site.fell=s.tick end
+    if victim.barto and victim.kind=="ground" and source~="skip" then AC6Fortress.wreck(s,victim) end
     victim.locked,victim.secondary=false,false
     if victim==s.selected then
         for _,o in ipairs(s.targets) do o.secondary,o.since=false,nil end
@@ -678,7 +831,7 @@ function W.damage(p,victim,amount,source,shared,kind,blast)
     if s.finale and s.finale.phase=="egress" then return true end
     if victim.required and not shared then
         s.remaining=s.remaining-1
-        if s.sipli then AC6SipliOps.destroyed(s,victim,blast)
+        if s.sipli then AC6Operations(s).destroyed(s,victim,blast)
         elseif not s.raid and s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
     end
     -- A sandbox jump only releases the lock and advances the objective.
@@ -709,7 +862,7 @@ function W.splash(p,a,direct,scene,room)
         if room then return true,AC6Coop.damage(room,p,direct.id,gunDamage,nil,0) end
         return true,W.damage(p,direct,gunDamage,"player",false,0)
     end
-    local radius=gun and W.gunSplashRadius or a.profile.radius
+    local radius=gun and W.gunSplashRadius or a.profile.blast or a.profile.radius
     local power=gun and gunDamage or a.profile.damage
     if power<=0 then return false,false end
     local radius2=radius*radius
@@ -748,10 +901,9 @@ end
 local function updateShot(a,s,p,scene,room)
     a.age=a.age+1
     if a.store then return AC6Strike.advance(a,s,p,scene,room) end
-    if a.kind~=0 then guide(a) end
-    local step=a.speed/120
+    local step=a.kind~=0 and guide(a,s) or a.speed/120
     local fx,fy,fz=a.fx,a.fy,a.fz
-    if a.profile and a.age<=a.profile.ignite and a.profile.drop>0 then
+    if a.profile and not a.topPath and a.age<=a.profile.ignite and a.profile.drop>0 then
         -- Eject below the wing in the launch frame, including during rolls.
         local drop=a.profile.drop/120
         local span=sqrt(step*step+drop*drop)
@@ -779,7 +931,7 @@ local function updateShot(a,s,p,scene,room)
             local radius=gun and (o.kind=="air" and W.gunAirRadius or W.gunGroundRadius) or a.profile.radius
             local x,y,z=o.x-a.x,o.y-a.y,o.z-a.z
             local along=x*fx+y*fy+z*fz
-            if along>=-radius and along<step*t+radius then
+            if (gun or not surface[a.profile.code] or o.kind~="air") and along>=-radius and along<step*t+radius then
                 local d2=x*x+y*y+z*z
                 local gap=d2-along*along
                 if gap<radius*radius and (along>=0 or d2<radius*radius) then
@@ -797,11 +949,11 @@ local function updateShot(a,s,p,scene,room)
     if t<1 then
         local size=gun and (victim and 30 or 7) or 39
         local contact,destroyed=victim~=nil,false
-        if gun then
+        if gun or a.profile.blast then
             contact,destroyed=W.splash(p,a,victim,scene,room)
         elseif victim then
             if room then destroyed=AC6Coop.damage(room,p,victim.id,a.profile.damage,nil,a.kind)
-            else destroyed=W.damage(p,victim,a.profile.damage,"player",false,a.kind) end
+            else destroyed=W.damage(p,victim,a.profile.damage,a.wingGuided and "wing" or "player",false,a.kind) end
         end
         if a.path then AC6Finale.shotSample(s,a,contact) end
         if destroyed then size=68 end
@@ -816,12 +968,13 @@ local function updateShot(a,s,p,scene,room)
     if not gun and a.lit and a.age%6==0 then AC6Missile.sample(a) end
     return a.age>=a.lifetime
 end
+W.advanceWingMissile=updateShot
 
 local function ageEffects(s)
     for i=#s.effects,1,-1 do
         local e=s.effects[i]
         e.age=e.age+1
-        if e.age>=36 then table.remove(s.effects,i) end
+        if e.age>=(e.fuel and 96 or 36) then table.remove(s.effects,i) end
     end
 end
 
@@ -847,9 +1000,10 @@ end
 function W.step(p,keys,scene,room)
     local s=p.weapons
     local changed=false
-    for _,r in ipairs(s.racks) do
+    for mode,r in ipairs(s.racks) do
         for i=1,#r do
-            if r[i]>0 then
+            -- One RCL bank reloads only after its last rocket has cleared.
+            if r[i]>0 and not (mode==2 and s.burst) then
                 r[i]=r[i]-1
                 if r[i]==0 then changed=true end
             end
@@ -872,16 +1026,13 @@ function W.step(p,keys,scene,room)
             local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
             local d2=x*x+y*y+z*z
             o.close=d2<2400^2
-            if o.brillante then
-                o.visible=o.health>0 and d2<=(o.model=="esm" and AC6Brillante.wide^2 or 6800^2)
-                    and scene.shot(p.x,p.y,p.z,x,y,z)>=1
-            else
-                o.visible=(not o.section or o.close) and d2<=14000^2 and scene.shot(p.x,p.y,p.z,x,y,z)>=1
-            end
+            local reach=o.brillante and (o.model=="esm" and AC6Brillante.wide or 6800) or 14000
+            o.visible=o.health>0 and not o.unmarked and d2<=reach^2
+            o.physical=o.visible and scene.shot(p.x,p.y,p.z,x,y,z)>=1
         end
     end
     trackContacts(s,p)
-    if s.replay and not s.replay.closed and s.tick>=s.replay.next then AC6Finale.positionSample(p) end
+    if s.replay and s.replay.next and not s.replay.closed and s.tick>=s.replay.next then AC6Finale.positionSample(p) end
     if s.burst then AC6Strike.ripple(p,s) end
     local q=s.queue[1]
     if q and q.due<=s.tick then
@@ -890,22 +1041,22 @@ function W.step(p,keys,scene,room)
     end
     s.scan=s.scan-1
     if keys.launch then launch(p,s,scene,keys.launch) end
-    -- Do not wait for the next periodic scan when a tracked contact
-    -- crosses the range boundary. This includes secondary XMA4 locks.
     if s.scan>0 and s.selected and s.selected.visible then
-        local limit=s.racks[s.mode].profile.lock2 or rangeSquared[s.mode]
-        local o=s.selected
-        if o.inRange~=((o.x-p.x)^2+(o.y-p.y)^2+(o.z-p.z)^2<=limit) then s.scan=0 end
-        for i=2,#s.salvo do
-            o=s.salvo[i]
-            if (o.x-p.x)^2+(o.y-p.y)^2+(o.z-p.z)^2>limit then s.scan=0 break end
+        local r=s.racks[s.mode]
+        if crossed(s,p,r,s.selected) then s.scan=0
+        else
+            for _,o in ipairs(s.candidates) do
+                if o~=s.selected and o.since and crossed(s,p,r,o) then s.scan=0 break end
+            end
         end
     end
     if s.scan<=0 then acquire(s,p,scene,s.mode) end
     if (keys.tap or keys.mouseleft) and s.gun==0 and (s.unlimited or s.gunAmmo>0) then
         if keys.tap and s.replay then s.replay.gun=nil end
+        local aircraft=AC6Flight.aircraft(p)
+        if aircraft.gunMount.twin then s.gunSide=-(s.gunSide or 1) end
         fire(s,p,0,nil,nil)
-        s.gun=gunInterval
+        s.gun=aircraft.gunInterval
         if not s.unlimited then s.gunAmmo=s.gunAmmo-1 end
     end
     AC6Strike.sight(p,s,scene)
@@ -927,6 +1078,7 @@ end
 local deck=Colour(112,130,141,255)
 local hull=Colour(54,68,79,255)
 local function deckPoint(c,x,y,z)
+    if c.capture then return c.capture(x,y,z) end
     local u,v=project(c,x,y,z)
     if u then return round(u),round(v) end
 end
@@ -999,9 +1151,47 @@ local function aircraft(c,o,tick)
         local l,m=v(a,b,d)
         local x,y=v(e,f,g)
         local r,n=v(h,i,j)
-        if l and x and r then D.tri(l,m,x,y,r,n,-61,color) end
+        if l and x and r then (c.face or D.tri)(l,m,x,y,r,n,-61,color) end
     end
-    if o.model=="b52" then
+    if o.barto and (o.model=="su33" or o.model=="f4e") and
+        (c.capture or (c.x-o.x)^2+(c.y-o.y)^2+(c.z-o.z)^2<510^2) then
+        return AC6Bartolomeo.interceptor(c,o,tri)
+    end
+    if o.model=="snake" then
+        -- Twin-engine support jet with a circular radar fairing. Keep
+        -- the near wing and radome above the fuselage from a high pass.
+        local near=(c.x-o.x)*o.rx+(c.y-o.y)*o.ry+(c.z-o.z)*o.rz>0 and 1 or -1
+        local top=(c.x-o.x)*o.ux+(c.y-o.y)*o.uy+(c.z-o.z)*o.uz>0
+        local function dish()
+            tri(hull,-1,2,-9,-1,2,-4,-1,5.7,-7)
+            tri(hull,1,2,-9,1,2,-4,1,5.7,-7)
+            for j=0,9 do
+                local a,b=j*math.pi/5,(j+1)*math.pi/5
+                tri((j==2 or j==7) and deck or intake,0,top and 6 or 5,-7,
+                    5.4*math.sin(a),5.35,-7+5.4*math.cos(a),5.4*math.sin(b),5.35,-7+5.4*math.cos(b))
+            end
+        end
+        if not top then dish() end
+        for j=-near,near,2*near do
+            local r=j*2.4
+            tri(deck,0,0,23,r,-1,14,0,2,14)
+            tri(skin,0,-1.7,13,r,-1,14,0,0,23)
+            tri(j==near and sunlit or deck,0,2,14,r,-1,14,r,-1,-12)
+            tri(skin,0,2,14,r,-1,-12,0,2,-13)
+            tri(hull,0,-1.7,13,r,-1,14,r,-1,-12)
+            tri(deck,r,-1,-12,0,2,-13,0,.6,-23)
+            tri(sunlit,0,1,-15,j*9,1,-21,0,.5,-22)
+            tri(deck,r,-.4,6,j*24,.8,-6,r,-.4,-4)
+            tri(skin,j*24,.8,-6,j*24,.8,-8,r,-.4,-4)
+            tri(hull,9*j-1.4,-1,5,9*j+1.4,-1,5,9*j,-2.5,-2)
+            tri(intake,9*j-1.4,-1,5,9*j+1.4,-1,5,9*j,-3.1,5)
+            tri(glass,0,1.6,18,r*.79,.83,14,0,2.1,14)
+        end
+        tri(deck,0,2,-11,0,9,-20,0,.4,-23)
+        tri(hull,0,9,-20,0,9,-23,0,.4,-23)
+        if top then dish() end
+        return
+    elseif o.model=="b52" then
         -- Swept wings and four paired engine pods in the bomber's axes.
         for side=-1,1,2 do
             local r=side*28
@@ -1037,6 +1227,79 @@ local function aircraft(c,o,tick)
             tri(sunlit,0,12,-17,side*10,12,-24,0,12,-24)
         end
         tri(hull,0,2,-13,0,13,-22,0,2,-25)
+    elseif friendlyJet and (o.model=="mir" or o.model=="a10") then
+        -- Compact body-space meshes for Garuda 2. Even during the runway
+        -- close-up this path costs only a few dozen faces per wingman.
+        local delta=o.model=="mir"
+        local m=AC6Airframes[delta and 2 or 3]
+        local x,y,z=c.x-o.x,c.y-o.y,c.z-o.z
+        local side=x*o.rx+y*o.ry+z*o.rz>0 and 1 or -1
+        local above=x*o.ux+y*o.uy+z*o.uz>0
+        local rear=x*o.fx+y*o.fy+z*o.fz<0
+        local function panel(j)
+            local t=above and sunlit or deck
+            if delta then
+                tri(t,j*.53,0,2.82,j*4.57,-.11,-3.3,j*.58,-.16,-5.35)
+                tri(skin,j*4.57,-.11,-3.3,j*4.48,-.12,-4.86,j*.58,-.16,-5.35)
+                tri(hull,j*.32,-.24,-4.48,j*4.48,-.12,-4.86,j*.65,-.1,-5.41)
+                tri(skin,j*.54,.45,2.51,j*1.28,.08,2.4,j*.74,.06,-2.6)
+                tri(intake,j*.54,.45,2.51,j*1.28,.08,2.4,j*.61,-.55,2.41)
+            else
+                tri(t,j*.48,-.15,1.44,j*8.74,.2,.62,j*.56,-.16,-1.92)
+                tri(t,j*8.74,.2,.62,j*8.63,.2,-1.6,j*.56,-.16,-1.92)
+                tri(skin,j*.6,-.31,-1.98,j*8.63,.2,-1.6,j*1.4,-.04,-1.17)
+                tri(deck,j*2.2,-.18,1.8,j*2.61,-.66,.55,j*2.71,-.19,-2.23)
+                tri(skin,0,.49,-5.84,j*3.23,.49,-6.16,0,.49,-7.9)
+                tri(deck,j*3.23,.49,-6.16,j*3.23,.49,-7.79,0,.49,-7.9)
+                local r=j*3.23
+                tri(skin,r,-.29,-6.4,r,3.04,-6.56,r,-.25,-7.7)
+                tri(deck,r,3.04,-6.56,r,2.95,-7.87,r,-.25,-7.7)
+                tri(stripe,r,3.05,-6.56,r,2.88,-6.56,r,2.95,-7.87)
+                -- Engine pods have dark, unlit intakes and no reheat.
+                r=j*1.69
+                tri(deck,r,2.06,-2.12,r+j*.87,1.05,-2.12,r,.76,-5.78)
+                tri(skin,r,2.06,-2.12,r,.76,-5.78,r,1.72,-5.59)
+                tri(t,r,2.06,-2.12,r-j*.87,1.05,-2.12,r,1.72,-5.59)
+                tri(hull,r-j*.83,1.24,-2.12,r+j*.83,1.24,-2.12,r,.63,-5.78)
+                local f,h=rear and -5.8 or -2.06,rear and .5 or .78
+                tri(intake,r-h,1.19,f,r+h,1.19,f,r,1.19+h,f)
+                tri(intake,r-h,1.19,f,r+h,1.19,f,r,1.19-h,f)
+            end
+        end
+        if o.gear and o.gear>0 then
+            local h=-.49-.77*o.gear
+            for j=-1,1 do
+                local f=j==0 and m.noseZ or m.gearZ
+                local r=j*m.gearSpan
+                tri(sunlit,r-.12,-.16,f,r+.12,-.16,f,r,h,f)
+                tri(intake,r-.18,h-.22,f,r+.18,h-.22,f,r,h+.22,f)
+                tri(intake,r,h-.22,f-.22,r,h-.22,f+.22,r,h+.22,f)
+            end
+        end
+        panel(-side)
+        local nose,tail,r=delta and 7.27 or 8.14,delta and -7.1 or -8.02,delta and .62 or .19
+        for j=-1,1,2 do
+            tri(deck,0,-.09,nose,j*.86,.14,.36,0,1.04,2.43)
+            tri(hull,0,-.09,nose,j*.86,.14,.36,0,-.94,.16)
+            tri(skin,j*.86,.14,.36,0,1.04,2.43,j*r,0,tail)
+            tri(deck,j*r,0,tail,0,1.04,2.43,0,.63,tail)
+            tri(hull,j*.86,.14,.36,j*r,0,tail,0,-.94,.16)
+            tri(glass,0,.45,nose*.71,j*.44,.56,1.4,0,1.49,3.1)
+        end
+        panel(side)
+        if delta then
+            tri(skin,0,.55,-.3,0,3.78,-4.92,0,.55,-6)
+            tri(deck,0,3.78,-4.92,0,3.66,-5.91,0,.55,-6)
+            tri(stripe,0,3.78,-4.9,0,3.62,-4.81,0,3.66,-5.92)
+            if rear and not c.capture then
+                local ex,ey,k=project(c,o.x-7.1*o.fx,o.y-7.1*o.fy,o.z-7.1*o.fz)
+                if ex then
+                    mark(1,ex,ey,k,k,intake)
+                    if o.afterburner then mark(spark,ex,ey,k*2,k*2,hot) end
+                end
+            end
+        end
+        return
     elseif friendlyJet and (o.client or o.model=="f16") then
         -- Body-axis F-16 silhouette for formation flight. Draw the far wing
         -- first, then the fuselage, canopy, swept stabilisers and exhaust.
@@ -1079,7 +1342,7 @@ local function aircraft(c,o,tick)
         tri(skin,0,.54,-1.5,0,3.35,-5.1,0,.55,-6.26)
         tri(deck,0,3.35,-5.1,0,3.35,-6.26,0,.55,-6.26)
         tri(stripe,0,3.35,-6.26,0,3.16,-6.26,0,3.35,-5.1)
-        if rear then
+        if rear and not c.capture then
             local ex,ey,k=project(c,o.x-7*o.fx,o.y-7*o.fy,o.z-7*o.fz)
             if ex then
                 mark(1,ex,ey,1.1*k,1.1*k,intake)
@@ -1099,6 +1362,19 @@ local function aircraft(c,o,tick)
             tri(glass,0,-.6,4,0,-1.5,0,r,0,3.5)
             tri(hull,r,0,-4,0,-1.5,0,-r,0,-4)
             tri(hull,0,1.7,0,0,2.5,0,side*.26,1.7,0)
+        end
+        if o.barto and (c.capture or (c.x-o.x)^2+(c.y-o.y)^2+(c.z-o.z)^2<580^2) then
+            for j=-1,1,2 do
+                tri(skin,j*.6,0,1.7,j*3.4,-.12,.6,j*.58,-.03,-1.33)
+                tri(hull,j*3,0,1.2,j*3,-.8,1.04,j*3,-.35,-1.11)
+                tri(deck,j*.4,.9,-.4,j*1.87,1,-1.4,j*1.21,.7,-3.8)
+                tri(skin,0,1,-8.64,j*1.88,1,-10,0,1,-10)
+                local a=tick*.31
+                tri(rotor,.28,2,-9.6,.28,2+j*math.cos(a),-9.6+j*math.sin(a),
+                    .28,2+j*math.cos(a+.25),-9.6+j*math.sin(a+.25))
+            end
+            tri(glass,0,.39,4,0,-.74,5.25,.96,-1,3.66)
+            tri(hull,0,.39,4,0,-.74,5.25,-.96,-1,3.66)
         end
         for blade=0,3 do
             local a=tick*.16+blade*math.pi*.5
@@ -1139,7 +1415,7 @@ local function vehicle(c,o,x,y,k)
         return deckPoint(c,o.x+a*scale,o.y+h*scale,o.z+b*scale)
     end
     local function tri(color,x1,y1,x2,y2,x3,y3)
-        if x1 and x2 and x3 then D.tri(x1,y1,x2,y2,x3,y3,-61,color) end
+        if x1 and x2 and x3 then (c.face or D.tri)(x1,y1,x2,y2,x3,y3,-61,color) end
     end
     if load then
         -- Three round canopies. Project their vertical axes separately,
@@ -1173,7 +1449,12 @@ local function vehicle(c,o,x,y,k)
         dome(5,-3,16)
         dome(0,5,18)
     end
-    if k<.8 and (k<.25 or o.model~="tower" and o.model~="sub" and o.model~="storage" and o.model~="container") then
+    local size=o.barto and AC6Bartolomeo.sizes[o.model]
+    if size and k*size<5 then
+        mark(1,x,y,max(2,k*size),max(1,k*size*.32),olive)
+        return
+    end
+    if not size and k<.8 and (k<.25 or o.model~="tower" and o.model~="sub" and o.model~="storage" and o.model~="container") then
         mark(1,x,y,max(2,k*7*scale),max(1,k*3*scale),olive)
         return
     end
@@ -1193,6 +1474,7 @@ local function vehicle(c,o,x,y,k)
         local dx,dz=c.x-o.x,c.z-o.z
         face=dx*o.headingX+dz*o.headingZ>0 and 1 or -1
         side=dx*o.headingZ-dz*o.headingX>0 and 1 or -1
+        if size then return AC6Bartolomeo.building(o,k,panel,face,side) end
         if o.model=="storage" or o.model=="container" or o.model=="vehicle" then
             -- A warehouse, a ribbed cargo crate, or a covered supply truck.
             local store,truck=o.model=="storage",o.model=="vehicle"
@@ -1278,14 +1560,19 @@ local function vehicle(c,o,x,y,k)
     panel(olive,-1.3,side,.8,1.2,side,.8,.8,side,1.8,-1,side,1.8)
     if o.model~="howitzer" then panel(hull,.6,0,1.2,4.6,0,1.6,4.6,0,1.85,.6,0,1.6) end
 end
+-- The optical display draws the same meshes as the battle camera.
+function W.identify(camera,o,tick)
+    if o.kind=="air" then aircraft(camera,o,tick)
+    else vehicle(camera,o,0,0,1.05) end
+end
 local function renderGroup(c,group,tick)
     for _,o in ipairs(group) do
-        if not o.brillante and (o.physical or o.visible) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
+        if not o.brillante and (o.physical or (o.physical==nil and o.visible)) and o.health>0 and not o.unmarked and (o.kind~="base" or o.close) then
             local x,y,k=project(c,o.x,o.y,o.z)
             if x and x>-.2*D.w and x<D.w*1.2 and y>-.2*D.h and y<D.h*1.2 then
                 if o.carrier or o.kind=="base" or o.kind=="ground" then
                     vehicle(c,o,x,y,k)
-                elseif (o.model=="c17" or o.model=="b52" and o.raidPlane) and k>.14 then
+                elseif (o.model=="c17" or o.model=="snake" or o.model=="b52" and o.raidPlane) and k>.14 then
                     if o.model=="b52" and k<.96 then bomber(c,o,k) else aircraft(c,o,tick) end
                 elseif o.kind=="ship" then
                     if k*127>=6 then vessel(c,o) end
@@ -1305,10 +1592,33 @@ local function drawEffects(c,effects)
     for _,e in ipairs(effects) do
         local x,y,k=project(c,e.x,e.y,e.z)
         if x then
-            local size=min(.46*D.h,max(8,e.size*k))*(1-math.abs(e.age-12)/25)
-            mark(blast,x,y,size,size)
+            if e.fuel then
+                local t=e.age/96
+                local size=min(1.35*D.h,max(18,e.size*k))*(.24+.76*min(1,t*3))
+                mark(blast,x,y-size*t*.16,size,size,Colour(255,225,180,round(255*(1-t*t))))
+                if t<.45 then
+                    local glow=size*(1.1+t)
+                    mark(spark,x,y,glow,glow,Colour(255,200,106,round(215*(1-t/.45))))
+                end
+            else
+                local size=min(.46*D.h,max(8,e.size*k))*(1-math.abs(e.age-12)/25)
+                mark(blast,x,y,size,size)
+            end
         end
     end
+end
+local function tracer(x,y,k,u,v)
+    if u then
+        local dx,dy=x-u,y-v
+        local projected=sqrt(dx*dx+dy*dy)
+        local span=min(D.h*.05,projected)
+        if span>3 then
+            local half=span*.5/projected
+            mark(rays[round(math.atan2(dy,dx)*24/math.pi)%24],x-dx*half,y-dy*half,span,span,hot)
+        end
+    end
+    local size=min(8,max(2,k*.65))
+    mark(spark,x,y,size,size,hot)
 end
 function W.world(p,c)
     local s=p.weapons
@@ -1316,6 +1626,7 @@ function W.world(p,c)
     if s.raid or s.sipli then D.beginTraffic() end
     renderGroup(c,s.friends,s.tick)
     renderGroup(c,s.targets,s.tick)
+    if s.sipli and s.sipli.barto then AC6Fortress.fires(s,c,project,mark) end
     if s.raid or s.sipli then D.endTraffic() end
     if s.sipli then
         for _,a in ipairs(s.sipli.shells) do
@@ -1332,7 +1643,7 @@ function W.world(p,c)
             end
         end
     end
-    local scene=p.mission==3 and AC6Sipli or s.solo and AC6Vitoze or AC6Bay
+    local scene=p.mission==4 and AC6Bartolomeo or p.mission==3 and AC6Sipli or s.solo and AC6Vitoze or AC6Bay
     for _,a in ipairs(s.airMissiles) do
         local x,y,k=project(c,a.x,a.y,a.z)
         if x and x>0 and x<D.w and y>0 and y<D.h and (k>.045 or s.raid and not a.player)
@@ -1356,24 +1667,24 @@ function W.world(p,c)
         end
     end
     for _,a in ipairs(s.shots) do
-        local x,y,k
-        if a.kind==0 and a.travel<tracerRange then x,y,k=project(c,a.x,a.y,a.z) end
-        if x then
-            local length=min(28,a.travel)
-            local u,v=project(c,a.x-a.fx*length,a.y-a.fy*length,a.z-a.fz*length)
-            if u then
-                local dx,dy=x-u,y-v
-                local projected=sqrt(dx*dx+dy*dy)
-                local span=min(D.h*.05,projected)
-                if span>3 then
-                    local half=span*.5/projected
-                    mark(rays[round(math.atan2(dy,dx)*24/math.pi)%24],x-dx*half,y-dy*half,span,span,hot)
-                end
+        if a.kind==0 and a.travel<tracerRange then
+            local x,y,k=project(c,a.x,a.y,a.z)
+            if x then
+                local length=min(28,a.travel)
+                tracer(x,y,k,project(c,a.x-a.fx*length,a.y-a.fy*length,a.z-a.fz*length))
             end
-            local size=min(8,max(2,k*.65))
-            mark(spark,x,y,size,size,hot)
         end
     end
+    if s.aaFire then
+        for _,a in ipairs(s.aaFire) do
+            local x,y,k=project(c,a.x,a.y,a.z)
+            if x and x>=0 and x<=D.w and y>=0 and y<=D.h and k>.26
+                and scene.shot(c.x,c.y,c.z,a.x-c.x,a.y-c.y,a.z-c.z)>=1 then
+                tracer(x,y,k,project(c,a.x-3*a.dx,a.y-3*a.dy,a.z-3*a.dz))
+            end
+        end
+    end
+    local gunInterval=AC6Flight.aircraft(p).gunInterval
     if s.gun>gunInterval-5 then
         local x,y,k=project(c,muzzle(p))
         if x then
@@ -1399,12 +1710,49 @@ local function contactTint(s,o,panel)
     end
     return panel and fadedWhite or white,panel and fadedRed or normalRed
 end
-local function label(p,o,k,main,c)
+-- Keep the nose-side default in open sky. In a tight four-lock group,
+-- use nearby open space instead of painting several ranges on one another.
+-- Screen coordinates are strictly local to the draw pass, never the save.
+local labelBoxes={{},{},{},{}}
+local shifts={0,-26,26,-52,52,-78,78,104,-104}
+local function available(left,top,w,h,k,n,o,s)
+    if left<0 or top<12*k or left+w>D.w or top+h>D.h then return false end
+    for i=1,n-1 do
+        local b=labelBoxes[i]
+        if left<b.r and left+w>b.l and top<b.b and top+h>b.t then return false end
+    end
+    for i=1,#s.salvo do
+        local t=s.salvo[i]
+        if t.hx then
+            local x,y=t.hx,t.hy
+            if t~=o and left<x+24*k and left+w>x-24*k and top<y+35*k and top+h>y-13*k then return false end
+            if t.required and left<x-24*k and left+w>x-66*k and top<y-3*k and top+h>y-25*k then return false end
+        end
+    end
+    return true
+end
+local function placement(o,s,k,n,w,h)
+    local right,other=o.hx+18*k,o.hx-18*k-w
+    for j=1,#shifts do
+        local y=o.hy+(shifts[j]-29)*k
+        if available(right,y,w,h,k,n,o,s) then return right,y end
+        if available(other,y,w,h,k,n,o,s) then return other,y end
+    end
+    return right+w<=D.w and right or other,max(12*k,min(D.h-h,o.hy-29*k))
+end
+local function label(p,o,k,main,c,n)
     local tint=D.behindPanel(c,o.hx,o.hy) and fadedWhite or white
     local width=labelWidths[o.model]
-    local left,top=o.hx+23*k,o.hy-32*k
     local dx,dy,dz=o.x-p.x,o.y-p.y,o.z-p.z
     local distance=W.hudDistance(sqrt(dx*dx+dy*dy+dz*dz))
+    local left,top=o.hx+18*k,o.hy-29*k
+    local w=max(main and width or 0,distance>=100000 and 84 or 70)*k
+    local h=(main and 46 or 24)*k
+    if #p.weapons.salvo>1 or left+w>D.w or top<12*k or top+h>D.h then
+        left,top=placement(o,p.weapons,k,n,w,h)
+        local b=labelBoxes[n]
+        b.l,b.r,b.t,b.b=left-2*k,left+w+2*k,top-k,top+h
+    end
     -- A retained designation can be more than 99,999 feet away.
     for i=distance>=100000 and 5 or 4,0,-1 do
         mark(220+distance%10,left+(7+i*14)*k,top,14*k,22*k,tint)
@@ -1418,6 +1766,9 @@ local function frameTint(p,o,faded,locked,whiteMask,opacity)
     local dx,dy,dz=o.x-p.x,o.y-p.y,o.z-p.z
     local range=sqrt(dx*dx+dy*dy+dz*dz)
     local visibility=.2+.8/(1+max(0,range-1200)/4500)
+    -- Captured SP symbols stay legible at the outer lock limit. Apply
+    -- operation and cockpit dimming after the distance curve.
+    if locked and p.weapons.mode==2 then visibility=.86+.14*visibility end
     if not AC6Orders.inScope(p.weapons,o) then visibility=visibility*.30 end
     local alpha=round((opacity or (locked and 250 or 255))*visibility*(faded and .5 or 1))
     local cache=locked and frameRed or whiteMask and frameWhite or frameGreen
@@ -1443,27 +1794,56 @@ local function box(x,y,side,k,color)
 end
 local function track(p,o,x,y,k,primaryBox,c,mode)
     local faded=D.behindPanel(c,x,y)
-    local tint,red=contactTint(p.weapons,o,faded)
-    local side=(primaryBox or o.secondary or o.required) and 50 or 25
+    local s=p.weapons
+    local tint,red=contactTint(s,o,faded)
+    local code=s.racks[mode].code
+    local guidedBomb=primaryBox and code=="GPB"
+    local upcoming=not primaryBox and s.nextId and s.nextId==o.id
+    local side=(primaryBox or upcoming or o.secondary or o.required or o.since) and 50 or 25
     -- TGT belongs to the objective, independent of the selected weapon.
     if o.required then
-        mark(tgt,x-(side*.5+20)*k,y-side*.5*k,38*k,19*k,red)
+        local tx,ty=x-(guidedBomb and 37 or side*.5+20)*k,y-side*.5*k
+        if tx<19*k then tx,ty=19*k,ty-26*k end
+        mark(tgt,tx,max(10*k,ty),38*k,19*k,red)
     end
-    if not compatible(o,mode,p.weapons) then
+    if not compatible(o,mode,s) then
         mark(blocked,x,y,32*k,32*k,frameTint(p,o,faded,false,true,132))
         return
+    end
+    if upcoming and AC6Orders.inScope(s,o) then
+        mark(nextLabel,x+(x<81*k and 52 or -52)*k,min(D.h-12*k,y+11*k),58*k,23*k,tint)
     end
     if o.model=="su33" then mark(AC6Debrief.strigon,x,y+40*k,111*k,22*k,tint) end
     if primaryBox or o.secondary then o.hx,o.hy=x,y end
     local id=o.locked and primaryBox or o.secondary and secondary
     local color=frameTint(p,o,faded,id,o.kind~="air")
-    if o.kind~="air" then
-        mark(id and groundLock or ground,x,y,side*k,side*k,color)
+    if id then
+        if guidedBomb then
+            mark(gpbLock,x,y,74*k,74*k,color)
+        elseif o.kind~="air" then
+            mark(mode==1 and groundLock or groundSP,x,y,side*k,side*k,color)
+        else
+            -- Keep the four pixel-aligned edges stable after capture too.
+            box(x,y,side,k,color)
+            mark(id,x,y,side*k,side*k,color)
+        end
+    elseif o.kind~="air" then
+        mark(ground,x,y,side*k,side*k,color)
     else
         box(x,y,side,k,color)
-        if id then mark(id,x,y,side*k,side*k,color) end
     end
-    if primaryBox then mark(primary,x,y+31*k,14*k,8*k,tint) end
+    if not id and o.since and o.ahead and o.seekTicks and o.seekTicks>0 and
+        (not c.free or c.hudX) then
+        local f=min(1,(s.tick-o.since)/o.seekTicks)
+        local u,v=c.hudX or D.cx,c.hudY or D.cy
+        u,v=u+(x-u)*f,v+(y-v)*f
+        if guidedBomb then
+            mark(gpbLock,u,v,74*k,74*k,red)
+        else
+            mark(mode==1 and seekerDiamond or seekerCross,u,v,40*k,40*k,tint)
+        end
+    end
+    if primaryBox and not id then mark(primary,x,y+31*k,14*k,8*k,tint) end
 end
 
 -- Keep the bearing in camera space even for negative depth. Perspective
@@ -1520,6 +1900,7 @@ local function orderArrow(c,s,id,k)
     end
 end
 
+local secondaryMarks={}
 function W.hud(p,c)
     D.hudBand("contacts")
     local s=p.weapons
@@ -1538,13 +1919,13 @@ function W.hud(p,c)
         end
     end
     local wingman=s.wingman and s.friends[s.wingman]
-    if wingman and wingman.health>0 and not AC6Camera.external then
+    if wingman and wingman.health>0 then
         pointer(c,wingman,k,true)
     end
-    if not AC6Camera.external or wingman then
+    do
         local named=false
         for _,o in ipairs(s.friends) do
-            if o.visible and o.health>0 and (not AC6Camera.external or o.role=="wing") then
+            if o.visible and o.health>0 then
                 local x,y=project(c,o.x,o.y,o.z)
                 if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
                     local tint=contactTint(s,o,D.behindPanel(c,x,y))
@@ -1577,30 +1958,27 @@ function W.hud(p,c)
     -- primary in the normal contact pass until a valid one takes over.
     local current=s.selected
     if current and (current.health<=0 or current.unmarked or not W.eligible(current,s.mode,s)) then current=nil end
-    local shown
-    if s.sipli then
-        shown={}
-        if current and current.formation then shown[current.formation]=true end
-    end
     for _,o in ipairs(s.targets) do
         o.hx=nil
-        if o.health>0 and o.visible and not o.unmarked and o~=current and (o.secondary or not AC6Camera.external) then
+        if o.health>0 and o.visible and not o.unmarked and o~=current then
             local x,y=project(c,o.x,o.y,o.z)
             if x and x>=0 and x<=D.w and y>=0 and y<=D.h then
-                local group=shown and o.formation
-                -- Keep each objective's X and red tag together, even in a
-                -- distant battery that normally shares a single marker.
-                if not group or o.secondary or (o.required and not compatible(o,s.mode,s))
-                    or (o.x-p.x)^2+(o.z-p.z)^2<3800^2 then
-                    track(p,o,x,y,k,false,c,s.mode)
-                elseif not shown[group] then
-                    shown[group]=true
+                if o.secondary then
+                    o.hx,o.hy=x,y
+                    secondaryMarks[#secondaryMarks+1]=o
+                else
                     track(p,o,x,y,k,false,c,s.mode)
                 end
             end
         end
     end
     D.hudBand("primary")
+    -- Locked secondaries also sit above the ordinary green contact pass.
+    for i=1,#secondaryMarks do
+        local o=secondaryMarks[i]
+        secondaryMarks[i]=nil
+        track(p,o,o.hx,o.hy,k,false,c,s.mode)
+    end
     -- Draw the primary last so an overlapping contact cannot obscure its range.
     if current then
         local x,y=project(c,current.x,current.y,current.z)
@@ -1609,7 +1987,7 @@ function W.hud(p,c)
             track(p,current,x,y,k,s.mode==1 and lock or special,c,s.mode)
         else pointer(c,current,k) end
     end
-    if not AC6Camera.external then
+    do
         local call=s.support
         if call and call.targets then
             for i=1,min(#call.targets,call.markCount or 0) do orderArrow(c,s,call.targets[i],k) end
@@ -1617,16 +1995,20 @@ function W.hud(p,c)
             orderArrow(c,s,wingman.focus,k)
         end
     end
-    if current and current.hx then label(p,current,k,true,c) end
+    local labels=0
+    if current and current.hx then labels=1 label(p,current,k,true,c,labels) end
     for _,o in ipairs(s.salvo) do
-        if o.secondary and o.hx then label(p,o,k,false,c) end
+        if o.secondary and o.hx then
+            labels=labels+1
+            label(p,o,k,false,c,labels)
+        end
     end
     if s.network then
         -- Projected label positions are transient, never session state.
         if current then current.hx,current.hy=nil,nil end
         for _,o in ipairs(s.salvo) do o.hx,o.hy=nil,nil end
     end
-    local art=AC6Strike.art[s.racks[2].code]
+    local art=AC6Strike.plate(s)
     if art then AC6Strike.reticle(p,c,k,project,mark) end
     local red=c.alert and D.red
     if s.notice>0 and not (s.finale and s.finale.phase=="escape" and s.finale.left>35640) then
@@ -1649,31 +2031,21 @@ function W.hud(p,c)
     end
     for i=0,2 do
         local ammo=i==0 and s.gunAmmo or s.racks[i].ammo
+        -- Reserve a complete multi-lock salvo on the trigger frame. The
+        -- physical rails empty in sequence, and cancellation frees a reservation.
+        if i==2 then ammo=max(0,ammo-#s.queue) end
         for j=3,0,-1 do
             if i==0 and s.unlimited or i>0 and s.racks[i].profile.unlimited==1 then
-                mark(1,x+(383+j*20)*k,y+52*k,13*k,3*k,red and D.warningInk or mint)
+                mark(1,x+(383+j*20)*k,y+(52+i*37)*k,13*k,3*k,red and D.warningInk or mint)
             else
                 mark(red and red[220+ammo%10] or 220+ammo%10,x+(383+j*20)*k,y+(52+i*37)*k,19*k,30*k)
             end
             ammo=floor(ammo/10)
         end
     end
-    if s.gun>gunInterval-9 then mark(1,x+414*k,y+68*k,70*k,2*k,red and D.warningInk or amber) end
+    if s.gun>AC6Flight.aircraft(p).gunInterval-9 then mark(1,x+414*k,y+68*k,70*k,2*k,red and D.warningInk or amber) end
     local r=s.racks[s.mode]
-    if art and s.mode==2 then
-        AC6Strike.indicator(r,art,x,y,k,red,mint,mark)
-        return
-    end
-    for j=0,#r-1 do
-        local i=(r.next+j-1)%#r+1
-        local u=x+(112+((i%2==1 and -1 or 1)*(i<=2 and 81 or 54)))*k
-        local loaded=s.loaded[(s.mode-1)*2+i]
-        local icon=loaded and ready or empty
-        mark(red and red[icon] or icon,u,y+92*k,24*k,96*k)
-        if r[i]>0 then
-            local h=(1-r[i]/r.delay)*86*k
-            mark(1,u,y+135*k-h*.5,4*k,h,red and D.warningInk or mint)
-        end
-    end
+    local icons=s.mode==2 and art and art.ready and art or missileArt
+    AC6Strike.indicator(r,icons,x,y,k,red,mark,s.mode==2 and s.queue)
 end
 AC6Weapons=W

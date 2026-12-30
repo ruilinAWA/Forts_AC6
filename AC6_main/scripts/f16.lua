@@ -228,6 +228,23 @@ for s=-1,1,2 do
     end
     M.lights[s]=point(s*4.78,.11,-2.36)
 end
+-- Keep the wingtip missiles and replace each RCL station with three slim
+-- bodies. Falcon stores are indexed by wing, A-10 stores by station pair.
+function M.rocketBanks(mesh,v,firstSlot)
+    local stores={}
+    for _,obj in ipairs(mesh.stores) do
+        if obj.mount<=2 then stores[#stores+1]=obj end
+    end
+    for slot=firstSlot,6 do
+        local pos=mesh.mounts[slot]
+        for _,off in ipairs(AC6Flight.rocketTubes) do
+            local x,y,z=pos.x+off[1],pos.y+off[2],pos.z
+            local i=#stores+1
+            stores[i]={v(x,y,z-1.47),v(x,y,z+1.48),section="store",mount=slot,id=4100+i}
+        end
+    end
+    mesh.rocketStores=stores
+end
 -- The orbit LOD shares all pivots with the source mesh. Give it separate
 -- vertex and face lists so it never sorts or transforms hidden source geometry.
 function M.orbitMesh(build)
@@ -240,5 +257,20 @@ function M.orbitMesh(build)
     build(bind,point,face,quad,loft)
     M.orbitPoints,M.orbitFaces=P,F
     P,F=oldP,oldF
+end
+-- Reuse the same indexed lofts and hinges for other aircraft without
+-- appending a single vertex to the Falcon or changing its orbit mesh.
+function M.build(build)
+    local master,points,faces,piece,group=M,P,F,part,section
+    M={points={},faces={},parts={},profiles={},lights={},stores={}}
+    P,F,section=M.points,M.faces,""
+    local function bind(name,tag)
+        part,section=M.parts[name],tag or ""
+    end
+    joint("Hull")
+    build(M,bind,joint,point,face,quad,loft,foil,fin)
+    local result=M
+    M,P,F,part,section=master,points,faces,piece,group
+    return result
 end
 AC6Mesh=M

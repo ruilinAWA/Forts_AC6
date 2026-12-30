@@ -6,9 +6,51 @@ local sin, cos, sqrt, min, max = math.sin, math.cos, math.sqrt, math.min, math.m
 local spec={
     name="F-16C", takeoff=170, low=4350, high=30000, cruiseLow=332, cruiseHigh=343,
     maxLow=955, maxHigh=1010, warning=39000, ceiling=42000,
+    rollRate=2.45, response=8, pitchRate=.94, yawRate=.43, reheat=true, power=87, dry=50,
+    bankTurn=math.rad(4.2), bankDrop=math.rad(2.8),
+    gunInterval=15, gunMount={x=-1.55,y=.16,z=3.3},
     minimum=90, easyMinimum=220, stall=200, drop=120, caution=250, highGFactor=1.65, spool=.90, brakeTime=.72, releaseTime=.65, reheatDelay=.10
 }
 F.spec=spec
+-- Flight handling is local to the pilot. Neither previewing another type
+-- nor changing the wingman's stores should alter the player's controls.
+local function typeSpec(changes)
+    for k,v in pairs(spec) do if changes[k]==nil then changes[k]=v end end
+    return changes
+end
+F.types={spec,
+    typeSpec{name="Mirage2000-5",gunMount={x=.65,y=-.50,z=1.85,twin=true},rollRate=math.rad(200),response=11,pitchRate=1.04,yawRate=.49,
+        bankTurn=math.rad(5.0),bankDrop=math.rad(2.1),
+        maxLow=1128,maxHigh=1190,cruiseLow=348,cruiseHigh=361,power=98,spool=.78},
+    typeSpec{name="A-10A",gunInterval=10,gunMount={x=0,y=-.51,z=8.31},rollRate=1.72,response=6.8,pitchRate=.82,yawRate=.41,
+        bankTurn=math.rad(3.5),bankDrop=math.rad(3.7),
+        maxLow=870,maxHigh=894,cruiseLow=290,cruiseHigh=303,reheat=false,dry=60,
+        spool=1.02,stall=155,drop=100,caution=188,easyMinimum=180}}
+function F.aircraft(p)
+    return F.types[p and p.weapons and p.weapons.plane] or spec
+end
+-- Left/right pairs, numbered outboard first. Shared by the parked model,
+-- chase layers, orbit, release prediction and the actual separation.
+local function stations(rows)
+    local t={}
+    for _,v in ipairs(rows) do
+        for side=-1,1,2 do t[#t+1]={x=side*v[1],y=v[2],z=v[3]} end
+    end
+    return t
+end
+F.types[2].mounts=stations({{4.28,-.54,-3.0},{3.1,-.57,-2.4},{1.86,-.60,-1.85}})
+F.types[3].mounts=stations({{7.4,-.61,-.46},{5.78,-.65,-.37},{4.15,-.69,-.28}})
+function F.mount(p,slot)
+    local plane=F.types[p.plane or (p.weapons and p.weapons.plane)]
+    return (plane and plane.mounts or AC6Mesh.mounts)[slot]
+end
+-- Local offsets of the three tubes on each rocket launcher, seen from aft.
+-- Share these with the chase mesh, orbit camera, hangar and live releases.
+F.rocketTubes={{-.217,.05},{.217,.05},{0,-.326}}
+F.rocketRadius=.188
+-- Alternate right/left, outboard before inboard. Shared by the missile
+-- salvo and the four triple launchers on the A-10.
+F.rippleOrder={4,3,6,5}
 -- Flight geometry, collision and travel are in metres. Bay ALT and target
 -- distance use the same feet scale. Keep this separate from island altitudes.
 F.metresPerFoot=.3048
@@ -19,7 +61,8 @@ F.speedScale=speedScale
 -- Keep the HUD, speed tables and ceiling in the same units on each map.
 function F.altitude(y,p) return min(spec.ceiling,max(0,y*(p and p.altScale or islandScale))) end
 function F.worldY(altitude,p) return altitude/(p and p.altScale or islandScale) end
-function F.limits(altitude)
+function F.limits(altitude,p)
+    local spec=F.aircraft(p)
     local t=(min(spec.ceiling,max(0,altitude))-spec.low)/(spec.high-spec.low)
     return spec.cruiseLow+(spec.cruiseHigh-spec.cruiseLow)*t,
            spec.maxLow+(spec.maxHigh-spec.maxLow)*t
@@ -28,6 +71,7 @@ end
 -- Cubic ease-in/ease-out. On reversal the new curve starts at the current
 -- deflection, even if the previous transition was interrupted halfway.
 local function lever(p,command,dt)
+    local spec=F.aircraft(p)
     if command~=p.command then
         p.command,p.leverStart,p.leverTime=command,p.throttle,0
         local span=math.abs(command-p.throttle)
@@ -43,7 +87,7 @@ local function lever(p,command,dt)
             p.throttle=p.leverStart+(command-p.leverStart)*t*t*(3-2*t)
         end
     end
-    p.afterburner=command==1 and p.throttle==1
+    p.afterburner=spec.reheat and command==1 and p.throttle==1
         and p.leverTime+1e-5>=p.leverDuration+spec.reheatDelay
 end
 
@@ -63,12 +107,14 @@ local function axis(k,a,b)
 end
 -- Drive the same hinges even while the gear constrains the airframe.
 local function controls(p,roll,pitch,yaw,boost,dt)
-    local response = 1 - math.exp(-8*dt)
-    p.roll = p.roll + (roll*2.45-p.roll)*response
-    p.pitch = p.pitch + (pitch*.94*boost-p.pitch)*response
-    p.yaw = p.yaw + (yaw*.57*boost-p.yaw)*response
+    local spec=F.aircraft(p)
+    local response = 1 - math.exp(-spec.response*dt)
+    p.roll = p.roll + (roll*spec.rollRate-p.roll)*response
+    p.pitch = p.pitch + (pitch*spec.pitchRate*boost-p.pitch)*response
+    p.yaw = p.yaw + (yaw*spec.yawRate*boost-p.yaw)*response
 end
 function F.stallSpeed(p)
+    local spec=F.aircraft(p)
     return p.gear and spec.takeoff or spec.stall
 end
 function F.retract(p,dt)
@@ -109,10 +155,11 @@ function F.runway(p,k,dt)
     p.y=F.worldY(5,p)+max(0,u*4.7)
 end
 local function engine(p,k,dt)
+    local spec=F.aircraft(p)
     local shift=k.shift or k.leftshift or k.rightshift or k.lshift or k.rshift
     local ctrl=k.ctrl or k.control or k.leftcontrol or k.rightcontrol or k.lctrl or k.rctrl
     p.highG=not not (shift and ctrl)
-    local trim,limit=F.limits(F.altitude(p.y,p))
+    local trim,limit=F.limits(F.altitude(p.y,p),p)
     local minimum=p.easyFlight and spec.easyMinimum or spec.minimum
     -- At the return field the wheels stay out until 1,300 ft. Keep the
     -- runway acceleration into the climb instead of jumping to combat thrust.
@@ -127,14 +174,14 @@ local function engine(p,k,dt)
     if command<0 then
         p.speed=approach(p.speed,minimum,12+133*max(0,-p.throttle),75,dt)
     elseif command>0 then
-        local rate=p.afterburner and 87 or 8+42*max(0,p.throttle)
+        local rate=p.afterburner and spec.power or 8+(spec.dry-8)*max(0,p.throttle)
         if departing then rate=min(rate,.08*(limit-p.speed)) end
         -- High G keeps the engine at full command. Only a change in
         -- flight direction costs energy, never a bank or a held chord.
         if p.highG then
             local pitch=(k.s and 1 or 0)-(k.w and 1 or 0)
             local yaw=(k.e and 1 or 0)-(k.q and 1 or 0)
-            local load=sqrt((pitch*p.pitch/.94)^2+(yaw*p.yaw/.57)^2)
+            local load=sqrt((pitch*p.pitch/spec.pitchRate)^2+(yaw*p.yaw/spec.yawRate)^2)
             local pull=min(1,max(0,(load-.10)/.90))
             rate=rate-(rate+141)*pull
         end
@@ -173,6 +220,7 @@ end
 -- Damped horizon assist, independent of the body-axis stick rates.
 -- Keep correcting along the horizon even when the aircraft is inverted.
 local function recover(p,dt)
+    local spec=F.aircraft(p)
     local h=sqrt(p.fx*p.fx+p.fz*p.fz)
     local x,z
     if h>.00001 then x,z=p.fx/h,p.fz/h
@@ -221,6 +269,7 @@ function F.bounce(p,hill)
 end
 
 function F.step(p,k,dt)
+    local spec=F.aircraft(p)
     local roll = axis(k,"d","a")
     local pitch = axis(k,"s","w")
     local yaw = axis(k,"e","q")
@@ -250,6 +299,19 @@ function F.step(p,k,dt)
     a = p.yaw*dt
     c,s = cos(a),sin(a)
     fx,fy,fz = unit(fx*c+rx*s,fy*c+ry*s,fz*c+rz*s)
+    -- Apply the bank in the world horizon frame. The right wing's height
+    -- gives a signed turn, even across inverted flight. The missing vertical
+    -- lift lowers the nose. Both effects fade near vertical and in a fast roll.
+    -- Do not feed these terms back into the stick, rudder or hinge animation.
+    if not p.autoPilot and not drop and (math.abs(ry)>1e-8 or uy<0) then
+        local h=sqrt(fx*fx+fz*fz)
+        local weight=dt*(1-.70*min(1,math.abs(p.roll)/spec.rollRate))
+        local turn=-ry*spec.bankTurn*weight*max(.52,min(1.25,spec.cruiseLow/max(1,p.speed)))
+        local loss=min(1,max(0,h-(fz*rx-fx*rz)))
+        c,s=cos(turn),sin(turn)
+        rx,rz=rx*c+rz*s,rz*c-rx*s
+        fx,fy,fz=unit(fx*c+fz*s,fy-spec.bankDrop*loss*weight,fz*c-fx*s)
+    end
     -- Rebuild both transverse axes, including the yaw correction.
     ux,uy,uz = unit(fy*rz-fz*ry,fz*rx-fx*rz,fx*ry-fy*rx)
     p.rx,p.ry,p.rz = uy*fz-uz*fy,uz*fx-ux*fz,ux*fy-uy*fx
@@ -283,7 +345,7 @@ function F.step(p,k,dt)
     end
     -- A dive can cross to a lower maximum within one fixed step.
     if fy<0 then
-        local _,limit=F.limits(F.altitude(p.y,p))
+        local _,limit=F.limits(F.altitude(p.y,p),p)
         p.speed=min(p.speed,limit)
     end
 end

@@ -202,6 +202,19 @@ for _,locale in ipairs({"zh","en","ru"}) do
     end
     B.advance() show("brief")
     B.stop()
+    M.free=true
+    show("map",4)
+    B.start(4)
+    for _,t in ipairs({0,11.5,16,24,31}) do B.clip,B.position,B.time="report",t,t show("brief") end
+    B.clip,B.position,B.time="deploy",1,34.5 show("brief")
+    B.clip,B.position,B.time="orbit",1,37.5 show("brief")
+    B.position,B.time=20,56.5 show("brief")
+    for idx,n in ipairs({9,13,8,13,18,25,17,12,17,21,13,15}) do
+        B.line,B.since=idx,0
+        for phase=1,n do B.time=(phase-1)/60 show("brief") end
+    end
+    B.advance() show("brief")
+    B.stop()
     M.mission=1
 end
 for i=1,16 do
@@ -222,10 +235,11 @@ used.update('media/menu/'+s+'.mp3' for s in ('select','confirm','back','garuda',
 used.update(f'media/menu/{mission}/{locale}/standby.png' for mission in ('m02','m03') for locale in ('zh','en','ru'))
 used.update('media/menu/m01/line%d.mp3'%i for i in range(6))
 used.add(Path(lua.globals().AC6Media('menu/m01/departure_card.png')).as_posix())
-for mission in ('m01','m02','m03'):
+for mission in ('m01','m02','m03','m04'):
     for name in ('report.ogv','deploy.ogv','orbit.ogv','outro.ogv','screen.png'):
         item=Path(lua.globals().AC6Media(f'menu/{mission}/{name}'))
         used.add(item.as_posix())
+used.update('media/menu/m04/line%d.mp3'%i for i in range(1,13))
 used.update('media/menu/m03/line%d.mp3'%i for i in range(1,14))
 used.update('media/menu/m03/'+code+'/unknown.png' for code in ('zh','en','ru'))
 used.update('media/menu/m02/line%d.mp3'%i for i in range(1,8))
@@ -287,7 +301,7 @@ for name in used:
     assert Path(name).is_file(),name
 
 def group(p):
-    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/m03','media/menu/hangar_ui','media/menu','media/bay/sea',
+    for key in ['media/radio','media/finale','media/menu/m01','media/menu/m02','media/menu/m03','media/menu/m04','media/menu/hangar_ui','media/menu','media/bay/sea',
                 'media/bay','media/crash','media/vapor','media/f16','media']:
         if p.startswith(key+'/'):return key
     return 'lua'
@@ -305,7 +319,7 @@ files = collect(root) if args.release else {p:Path(p).stat().st_size for p in us
 maps=collect(root.parent/'AC6_map')
 if args.release:
     map_used.update({'mod.lua','displayname.lua'})
-    assert {'media/bay/vitoze/overview.png','media/bay/sipli/overview.png'} <= map_used and map_used<=set(maps)
+    assert {'media/bay/vitoze/overview.png','media/bay/sipli/overview.png','media/bay/barto/overview.png'} <= map_used and map_used<=set(maps)
     assert not (set(maps) & {p for p in files if p.startswith('media/')})
 music = collect(dev.parent/'AC6_music')
 catalog = (dev.parent/'AC6_music/catalog.lua').read_text(encoding='utf8')

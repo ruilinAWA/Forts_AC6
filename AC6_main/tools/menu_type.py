@@ -13,14 +13,14 @@ from gallery_ui import ROOT, LANGS, HEAD, SILVER, BLUE, badge, blank, label, tra
 from ui_text import missions, pages
 
 MODE=('战役|Campaign|Кампания','自由任务|Free mission|Свободная миссия')
-CARDS=('m01/departure_card','m02/departure','m03/start1')
-BRIEF=('m01/still_world','m02/world','m03/forces')
+CARDS=('m01/departure_card','m02/departure','m03/start1','m04/start1')
+BRIEF=('m01/still_world','m02/world','m03/forces','m04/forces')
 LEVELS=[s for s,_ in pages['difficulty'][1]]
 
 
 @lru_cache(None)
 def layout(key):
-    base = Path('../AC6_map') / ROOT if key.startswith(('m01/', 'm02/', 'm03/')) else ROOT
+    base = Path('../AC6_map') / ROOT if key.startswith(('m01/', 'm02/', 'm03/', 'm04/')) else ROOT
     with Image.open(base/(key+'.png')) as src:
         assert src.size==(1920,1080), key
         return np.asarray(src.convert('RGB'))
@@ -67,7 +67,7 @@ def briefing(out,n,lang):
     # First row in all three films starts at x=345. The chevrons and
     # Chinese mission number below already belong to the recording.
     for free,mode in enumerate(MODE):
-        if not lang and free: continue
+        if not lang and bool(free)==(n!=4): continue
         compact=n==1 and not lang
         left=319 if n==1 else 316
         im=blank(166,42) if compact else blank(810,108)
@@ -89,7 +89,7 @@ def departure(out,n,lang):
     def row(im,left,top,index,s):
         x=297+17*index
         y=75+index*30
-        end=((353,408,408)[n-1],370,(846,675,650)[n-1])[index]
+        end=((353,408,408,353)[n-1],370,(846,675,650,872)[n-1])[index]
         stencil(im,(left,top),src,(x-5,y-15,end,y+15),(19,8+index,32+3*index))
         printed(im,x-left,y-top,s,lang,im.width-(x-left)-5)
     if n==1:
@@ -109,7 +109,7 @@ def departure(out,n,lang):
             im.save(out/'sortie_head.png')
     else:
         for free,mode in enumerate(MODE):
-            if free and not lang: continue
+            if free==(n!=4) and not lang: continue
             im=blank(1050 if n==2 else 900,103)
             row(im,267,51,0,mode)
             if lang: row(im,267,51,2,mission_name(n,lang)[1])

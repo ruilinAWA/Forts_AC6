@@ -342,7 +342,7 @@ def page(is_weapon,unknown=False,standby=False,mission=1,sortie=False):
     if standby: action='待机|Standby|Готовность'
     trail(im,127,30,[mission_name(mission,lang)[1],action],lang,(177,190,191))
     if standby:
-        save('standby' if standby=='formation' else 'hangar' if mission in (2,3) else 'solo')
+        save('standby' if standby=='formation' else 'hangar' if mission in (2,3,4) else 'solo')
     else:
         save('unknown' if unknown else 'choose' if sortie else 'weapons' if is_weapon else 'aircraft')
 

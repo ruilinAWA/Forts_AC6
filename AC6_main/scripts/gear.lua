@@ -56,21 +56,34 @@ local function wheel(x,y,z,r,w)
     end
 end
 G.paint={{24,29,33},{38,42,46},{55,61,65},{92,107,115},{155,169,175},{207,218,222}}
-function G.pose(extension)
-    if G.last==extension then return end
+function G.pose(extension,model)
+    local index=model and model.index
+    if G.last==extension and G.index==index then return end
+    G.index=index
     G.last,n,m=extension,0,0
     local t=extension*pi*.5
     local a,b=sin(t),cos(t)
+    local main=index and model.gearZ or -1.28
+    local nose=index and model.noseZ or 3.49
     for side=-1,1,2 do
-        local x,y,z=side*(.36+.85*a),-.43-.804*a,-1.28+1.16*b
-        link(side*.49,-.57,-1.28,x,y,z,.064,5)
-        link(side*.60,-.56,-.52,x*.91,y+.06,z,.032,4)
-        link(side*.72,-.55,-1.46,x,y+.09,z,.027,6)
-        wheel(x,y,z,.29,.104)
+        if index==3 then
+            -- The main gear folds forward into the two wing sponsons.
+            local x,y,z=side*(2.57+(model.gearSpan-2.57)*a),-.26-.924*a,main+1.36*b
+            link(side*2.55,-.31,main,x,y,z,.076,5)
+            link(side*2.33,-.42,main+.78,x,y+.14,z,.046,4)
+            link(side*2.69,-.39,main-.37,x,y+.09,z,.036,6)
+            wheel(x,y,z,.34,.126)
+        else
+            local x,y,z=side*(.36+(index and model.gearSpan-.36 or .85)*a),-.43-.804*a,main+1.16*b
+            link(side*.49,-.57,main,x,y,z,.064,5)
+            link(side*.60,-.56,main+.76,x*.91,y+.06,z,.032,4)
+            link(side*.72,-.55,main-.18,x,y+.09,z,.027,6)
+            wheel(x,y,z,.29,.104)
+        end
     end
-    local y,z=-.48-.824*a,3.49-.824*b
-    link(0,-.48,3.49,0,y,z,.048,6)
-    link(0,-.41,2.97,0,y+.13,z,.031,5)
+    local y,z=-.48-.824*a,nose-.824*b
+    link(0,-.48,nose,0,y,z,.048,6)
+    link(0,-.41,nose-.52,0,y+.13,z,.031,5)
     wheel(0,y,z,.22,.075)
 end
 AC6Gear=G

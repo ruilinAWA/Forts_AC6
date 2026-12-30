@@ -125,7 +125,8 @@ for i in range(26,51):
     if i==40: key(1,"space")
     if i==44: key(2,"x")
     step(i)
-assert G[1].active("cockpit") and G[2].active("hud_orbit") and G[0].active("hud_simple")
+assert G[1].active("cockpit") and G[2].AC6Camera.external and G[0].active("hud_simple")
+assert not G[2].active("hud_orbit") and G[2].active("hud_w_mssl")
 assert r.pilots[0].speed>r.pilots[1].speed
 assert r.pilots[0].weapons.racks[1].ammo==98 and r.pilots[1].weapons.racks[2].ammo<=39
 assert all(r.pilots[i].weapons.unlimited and r.pilots[i].weapons.gunAmmo==800 for i in range(3))

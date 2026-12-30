@@ -2,7 +2,7 @@
 
 # Forts AC6
 
-Fly an F-16C in *Forts*. Defend Gracemeria alone or with friends. In the single-player campaign, intercept a bomber raid at Vitoze and cover the river crossing at Sipli Field. This is an unofficial fan project.
+Fly the F-16C in *Forts* and defend Gracemeria alone or with friends. In the single-player campaign, intercept the Vitoze bomber raid, cover the crossing at Sipli Field and lead the assault on Bartolomeo Fortress. This is an unofficial fan project.
 
 ![Three F-16Cs flying over Gracemeria Bay](AC6_main/preview.jpg)
 
@@ -11,7 +11,7 @@ Fly an F-16C in *Forts*. Defend Gracemeria alone or with friends. In the single-
 | Folder | Contents | Steam Workshop |
 | --- | --- | --- |
 | [AC6_main](AC6_main/) | Flight controls, aircraft, weapons, missions, HUD, radio and multiplayer | [Main mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3858831687) |
-| [AC6_map](AC6_map/) | Terrain, airfields, clouds and briefing maps for all three missions | [Map pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3861990452) |
+| [AC6_map](AC6_map/) | Terrain, airfields, clouds and briefing maps for all four missions | [Map pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3861990452) |
 | [AC6_music](AC6_music/) | 43 numbered MP3s and a [track catalog](AC6_music/README.md). The main mod controls playback. | [Audio pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3858208257) |
 
 **Steam Workshop.** Subscribe to all three items. Enable **Ace Combat 6** under Misc, disable older test builds and start a new match. The main mod loads the map and audio packs.
@@ -40,13 +40,19 @@ Destroy all ten B-52s marked **TGT** within 20 minutes. Each overlapping blue ES
 
 Confirm the Mission 02 results to start the next campaign briefing. Choose an airborne starting point with **1 / 2 / 3**. In flight, press **← / →** to cycle through ALL and sectors A, B and C. When you select a sector, targets in other sectors dim and cannot be locked.
 
-Complete any two sectors to start the second phase. Each completed sector saves a checkpoint with the current state of both forces. After a crash, you can retry from the latest checkpoint. Only the two successful groups advance. Destroy the remaining **TGT** units and the debrief opens after the last radio call. Confirm the results to see the developer message and campaign progress (3/15). Progress lasts for the current Forts session.
+Complete any two sectors to start the second phase. Each completed sector saves a checkpoint with the current state of both forces. After a crash, you can retry from the latest checkpoint. Only the two successful groups advance. Destroy the remaining **TGT** units and the debrief opens after the last radio call. Confirm the campaign results to start the Mission 04 briefing. Progress lasts for the current Forts session.
 
 To resupply, cross the southern dashed line heading south. The mission and its music pause. Use **Ctrl** to slow down and **S** to flare. Stop on the runway to repair and rearm, then select special weapons for yourself and your surviving wingman. Accelerate with **Shift** and pull up with **S** at 170. **Space** skips the approach or takeoff.
 
+## Mission 04 · Bartolomeo Fortress
+
+Choose one of three starting positions. In the first 40 minutes, complete two of the three operations. Cover Warlock along the railway (A), help Quox break through the eastern defenses (B), or defend Snake Pit from two fighter waves (C). Each success saves a checkpoint.
+
+When AWACS updates the mission, you have 20 minutes to destroy the 30 fortress **TGT** units. You can use the southern return line in either phase. Clearing Mission 04 in the campaign lets you buy the Mirage 2000-5 and A-10A in the hangar.
+
 ## Mission results
 
-In Missions 01 and 02, the results screen replays your flight path in light blue and your missile and cannon fire in orange. Red dots mark hits. In all three missions, press **X** to hide or show the results panel while the replay continues.
+In Missions 01 and 02, the results screen replays your flight path in light blue and your missile and cannon fire in orange. Red dots mark hits. In all four missions, press **X** to hide or show the results panel while the replay continues.
 
 While you still control the aircraft after mission success, you can keep firing. The score is already final. The Gallery tracks flight time, sorties, kills and mission statistics during the current game.
 
@@ -65,8 +71,9 @@ The stage number applies to the current mission. To test the ending of Mission 0
 | 01 · `skip 3` · `skip 4` | Jump to the first airburst warning or the Su-33 arrival |
 | 01 · `skip 5` · `skip 6` | Start the withdrawal timer or spawn 600 m east of the exit line |
 | 02 · `skip 1` / `skip` | Clear the bombers, cancel further waves and proceed to the debrief |
-| 03 · `skip 1` / `skip 2` / `skip 3` | Clear enemies in A, B or C respectively |
-| 03 · `skip 4` / `skip 5` | Start phase two / clear all remaining enemies in phase two and start the return calls |
+| 03 / 04 · `skip 1` / `skip 2` / `skip 3` | Clear enemies in A, B or C respectively |
+| 03 / 04 · `skip 4` / `skip 5` | Start phase two / clear all remaining enemies in phase two and start the return calls |
+| `unlock 4` · `unlock mirage` · `unlock a10` | Allow purchase of both aircraft or just one. Credits and ownership stay unchanged |
 | `show mssl` · `show xma4` | Inspect the weapon settings |
 | `mssl ammo 999` · `xma4 ammo 40` | Set the ammunition count |
 | `xma4 lock 45000` · `xma4 lifetime 15` | Set lock distance in feet and flight time in seconds |
@@ -83,7 +90,7 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 | Shift / Ctrl | Accelerate / brake |
 | Hold Q + E | Level the aircraft while retaining manual control |
 | Hold Ctrl + Shift | High G. Accelerate in straight flight and trade speed for tighter turns. |
-| V · hold C and move the mouse | Change camera · look around |
+| V · hold C and move the mouse | Switch views · look around in chase or HUD view. The cockpit stays fixed |
 | X · R | Cycle visible targets · switch radar and map scales |
 | Tab · 1 / 2 | Toggle weapons · select MSSL / SP |
 | Left mouse · right mouse or Space | Fire the cannon · use the selected weapon |
@@ -91,11 +98,13 @@ Weapon settings entered in the menu apply to the next fresh sortie. Use only tru
 | Hold ↑ / ↓ for 0.6 s | Spend one support segment on allied attack (20 s) / cover (30 s) |
 | ← / → | Cycle sectors or select ALL |
 
-In campaign missions 02 and 03 and every Free Mission, choose your aircraft and special weapon first, then do the same for SHAMROCK. Both pilots can use the same purchased equipment. Each has separate ammunition. In campaign mission 01, SHAMROCK flies an F-16C with XMA4.
+In campaign missions 02–04 and every Free Mission, choose your aircraft and special weapon first, then do the same for SHAMROCK. Both pilots can use the same purchased equipment. Each has separate ammunition. In campaign mission 01, SHAMROCK flies an F-16C with XMA4.
 
 The F-16C carries one special weapon. XMA4 engages air targets. UGB bombs have a 297 m blast radius. RCL fires 12 rockets per salvo, each with a blast radius of 153 m. Aim unguided weapons with the central dot in the sight. SHAMROCK can use both against ground targets on attack orders. Damage falls off with distance. A green X marks incompatible targets. A red TGT label still identifies an objective.
 
-Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 7,700 ft, up to 24,000 ft.
+The Mirage 2000-5 rolls at 200°/s and can carry LASM, XMA4, GPB or SFFS. The A-10A has no afterburner and can carry RCL (24 rockets per salvo), FAEB or XAGM. Each weapon icon fills from the bottom as its mount reloads.
+
+Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 2.5 km, within the selected weapon’s range.
 
 Player missiles reach 1,500 m/s. MSSL lasts 10 seconds, XMA4 lasts 15 seconds and cannon rounds last 1.5 seconds. Enemy air-to-air missiles reach 1,200 m/s. Enemy frames fade with distance. The F-16 cockpit starts with static instruments. Enable live gauges in Display settings and Forts music in Sound settings.
 

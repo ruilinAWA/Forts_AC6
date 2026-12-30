@@ -191,8 +191,8 @@ local bombTypes={UGB=true,GPB=true,SFFS=true,FAEB=true,BDSP=true}
 local olive,oliveDark=ink(77,88,67),ink(39,55,50)
 local function ordnance(x,y,z,code,detail)
     local bomb,pod=bombTypes[code],code=="RCL"
-    local r=pod and .25 or bomb and .185 or .087
-    local len=pod and 1.03 or bomb and 1.18 or 1.53
+    local r=pod and AC6Flight.rocketRadius or code=="FAEB" and .30 or code=="LASM" and .182 or code=="XAGM" and .13 or bomb and .185 or .087
+    local len=pod and 1.03 or code=="LASM" and 1.87 or bomb and 1.18 or 1.53
     local a,b=z-len,z+len
     local u,v=G.ex-x,G.ey-y
     local q=r/sqrt(max(.001,u*u+v*v))
@@ -229,13 +229,18 @@ local function ordnance(x,y,z,code,detail)
         local capZ=front and b or a
         local f=(front and not pod and .4 or 1)*r
         endPlate(front and not pod and c or dark,x,y,capZ,f,f,8)
-        if pod and detail and front then
+        if pod and detail then
             for j=1,7 do
                 local t=j*pi/3
-                local rad=j==7 and 0 or .142
-                ellipse(metal,x+cos(t)*rad,y+sin(t)*rad,capZ+.02,.034,.035)
+                local rad=j==7 and 0 or r*.57
+                ellipse(front and metal or black,x+cos(t)*rad,y+sin(t)*rad,capZ+(front and .02 or -.02),.034,.035)
             end
         end
+    end
+end
+local function triplePod(x,y,z,detail)
+    for _,offset in ipairs(AC6Flight.rocketTubes) do
+        ordnance(x+offset[1],y+offset[2],z,"RCL",detail)
     end
 end
 local function stores(s,code,detail)
@@ -248,21 +253,19 @@ local function stores(s,code,detail)
             face(spine,x,.04,z+.78,x,.04,z-.62,x,y,z-.44,x,y,z+.49)
             line(steel,.074,x,y+.055,z-.55,x,y+.055,z+.56)
         end
-        -- The two RCL pods use only stations 5 and 6, as in syncMounts.
-        if code and (j~=2 or code~="RCL") then
-            ordnance(x,y,z,j==1 and "MSSL" or code,detail)
-        end
+        if code=="RCL" and j>1 then
+            if j==3 then triplePod(x,y,z,detail) end
+        elseif code then ordnance(x,y,z,j==1 and "MSSL" or code,detail) end
     end
 end
--- Stores on trolleys for inspection are separate from fitted rounds. There
--- are three pairs of pods on the floor in the RCL display, two in flight.
-function A.display(code,x)
+-- Trolleys remain separate from the wing stations during inspection.
+function A.display(code,x,plane)
     G.localSpace(x,0,0)
     local isPod=code=="RCL"
-    local count=isPod and 3 or 2
+    local count=(isPod and plane==3 or code=="XAGM" or code=="XMA4" or code=="UGB") and 2 or 1
     for i=count,1,-1 do
         local z=9.25-(i-1)*.31
-        local y=isPod and .46 or bombTypes[code] and .40 or .33
+        local y=isPod and .74 or code=="FAEB" and .52 or bombTypes[code] and .40 or code=="LASM" and .39 or .33
         for k=1,2 do
             local u=(.73+(i-1)*(isPod and .86 or 1.26))*sides[k]
             ellipse(ink(0,9,14,171),u,.01,z,.81,1.35,true)
@@ -276,7 +279,7 @@ function A.display(code,x)
                     line(steel,.055,u+.20*dir,.16,p,u+.25*dir,y-.095,p)
                 end
             end
-            ordnance(u,y,z,code,true)
+            if isPod then triplePod(u,y,z,true) else ordnance(u,y,z,code,true) end
         end
     end
     G.localSpace(0,0,0)
@@ -324,8 +327,9 @@ local letters={
     {0,0,6,0,6,9,0,9,0,0},{0,0,6,0,6,4,0,4,0,9,6,9},
     {0,4,6,4,6,0,0,0,0,9,6,9,6,4},{0,4,6,4,6,0,0,0,0,4,6,4,6,9,0,9}
 }
-local function tailCode(s,x,wingman)
+local function tailCode(s,x,wingman,offset)
     local function stamp(points,y,z,k)
+        z=z+(offset or 0)
         for j=3,#points,2 do
             line(seam,k*1.12,x,y-k*points[j-1],z+s*k*points[j-2],x,y-k*points[j+1],z+s*k*points[j])
         end
@@ -380,13 +384,18 @@ local shapes={
     {1.35,1,1.24,twin=true,dual=true,angular=true},{1.41,1.03,1.31,twin=true,dual=true,canard=true,angular=true}
 }
 local function origin(i,x,z)
+    if i==2 or i==3 then
+        local model=AC6Airframes[i]
+        G.localSpace(x,model.doorHeight,z)
+        return model
+    end
     local model=shapes[i]
     G.localSpace(x,2.02*model[2],z,model[1],model[2],model[3])
     return model
 end
 function A.shadow(i,x,z)
-    origin(i,x,z)
-    local y=-2.016
+    local model=origin(i,x,z)
+    local y=-(model.doorHeight or 2.02)+.004
     local function pool(u,v,r,d,alpha)
         local h=G.ey-y
         local length=sqrt((G.ex-u)^2+h*h+(G.ez-v)^2)
@@ -399,15 +408,124 @@ function A.shadow(i,x,z)
     pool(0,0,3,3,soft)
     for j=1,2 do
         local s=sides[j]
-        pool(2.8*s,-1.7,2.1,1.85,soft)
-        pool(1.21*s,-1.12,.75,.84,shadow)
-        pool(1.21*s,-1.12,.28,.32,black)
+        pool(2.8*s,i==3 and 0 or -1.7,2.1,1.85,soft)
+        if i==3 then pool(6*s,-.37,2.05,1.4,soft) end
+        pool((model.gearSpan or 1.21)*s,model.gearZ or -1.12,.75,.84,shadow)
+        pool((model.gearSpan or 1.21)*s,model.gearZ or -1.12,.28,.32,black)
     end
-    pool(0,3.86,.60,.60,shadow)
-    pool(0,3.86,.20,.25,black)
+    pool(0,model.noseZ or 3.86,.60,.60,shadow)
+    pool(0,model.noseZ or 3.86,.20,.25,black)
+end
+-- Keep the hangar's points independent from the flying mesh's live pivots.
+-- Merge adjacent halves of loft quads so a lit panel stays one colour.
+local parked={}
+local function parkedModel(m,low)
+    local key=m.index+(low and 4 or 0)
+    if parked[key] then return parked[key] end
+    local src=low and m or AC6Airframes.build(m.index,"bay")
+    local t={points={},panels={},visible={}}
+    for _,v in ipairs(src.points) do point(t.points,v.x,v.y,v.z) end
+    local i=1
+    while i<=#src.faces do
+        local f,b=src.faces[i],src.faces[i+1]
+        local first=f[1]
+        local nx,ny,nz=f[5],f[6],f[7]
+        local col=AC6Mesh.paint[f[4]]
+        local light=.37+.18*ny+.22*max(0,ny-.38*nx+.14*nz)
+        if f[4]==7 then light=.29+.53*max(0,ny)
+        elseif f[4]==13 then light=.76 end
+        local panel={t.points[first.id],t.points[f[2].id],t.points[f[3].id],
+            col=ink(floor(col[1]*light),floor(col[2]*light)+14,floor(col[3]*light)+21),
+            nx=nx,ny=ny,nz=nz,two=f[8],seal=true,id=i,section=f.section}
+        if b and b[1]==first and b[2]==f[3] and b[4]==f[4] and
+                b[5]*nx+b[6]*ny+b[7]*nz>.82 then
+            panel[4]=t.points[b[3].id]
+            i=i+1
+        end
+        t.panels[#t.panels+1]=panel
+        i=i+1
+    end
+    for k=1,6 do
+        local pos=m.mounts[k]
+        t.panels[#t.panels+1]={id=5000+k,slot=k,x=pos.x,y=pos.y,z=pos.z}
+    end
+    for s=-1,1 do
+        t.panels[#t.panels+1]={id=5010+s,wheel=s,x=s*m.gearSpan,y=-1.31,z=s==0 and m.noseZ or m.gearZ}
+    end
+    -- Sort the unit codes together with the geometry, so they disappear
+    -- behind the near fin, engine or fuselage as the camera orbits.
+    if not low then
+        local twin=m.index==3
+        for i=twin and -1 or 0,twin and 1 or 0,2 do
+            t.panels[#t.panels+1]={id=5020+i,mark=true,x=i*3.23,y=2.32,z=twin and -6.96 or -4.62}
+        end
+    end
+    parked[key]=t
+    return t
+end
+local function parkedWheel(m,v,detail)
+    local s,x,z=v.wheel,v.x,v.z
+    local side=G.ex<x and -1 or 1
+    local r=s==0 and .238 or m.index==3 and .394 or .328
+    local y=r-m.doorHeight
+    local root=s*(m.index==3 and 2.55 or .42)
+    line(steel,.148,root,-.31,z,x,y,z)
+    line(white,.076,root+side*.036,-.31,z,x+side*.036,y,z)
+    line(metal,.058,root,-.35,z+(s==0 and -.76 or .72),x,y+.28,z)
+    if detail then
+        line(steel,.063,x,y+.09,z,x+side*.134,y-.01,z-.06)
+        line(edge,.042,root-side*.067,-.46,z,x-side*.067,y,z)
+    end
+    wheel(x,y,z,r,side,detail)
+end
+local function backFirst(a,b)
+    if a.depth==b.depth then return a.id<b.id end
+    return a.depth>b.depth
+end
+local function drawParked(m,code,low,wingman)
+    local t=parkedModel(m,low)
+    G.mesh(t.points)
+    local n=0
+    for _,f in ipairs(t.panels) do
+        local a=f[1]
+        local d
+        if a then
+            if f.two or f.nx*(G.ex-a[1])+f.ny*(G.ey-a[2])+f.nz*(G.ez-a[3])>0 then
+                d=(a.d+f[2].d+f[3].d+(f[4] and f[4].d or 0))/#f
+                if f.section=="canopy" and G.ey>0 then d=d-.63 end
+            end
+        elseif f.mark then
+            if abs(G.ex-f.x)>6 then
+                local _,_,depth=G.project(f.x,f.y,f.z)
+                d=depth-.52
+            end
+        elseif not f.slot or (code and (f.slot<3 or f.slot>4 or code=="XMA4" or code=="XAGM" or code=="RCL")) then
+            local _,_,depth=G.project(f.x,f.y,f.z)
+            d=depth+(G.ey>0 and .22 or -.07)
+        end
+        if d then
+            f.depth=d
+            n=n+1
+            t.visible[n]=f
+        end
+    end
+    for k=#t.visible,n+1,-1 do t.visible[k]=nil end
+    table.sort(t.visible,backFirst)
+    for k,f in ipairs(t.visible) do
+        if f.slot and f.slot>2 and code=="RCL" then triplePod(f.x,f.y,f.z,not low)
+        elseif f.slot then ordnance(f.x,f.y,f.z,f.slot<=2 and "MSSL" or code,not low)
+        elseif f.mark then
+            local side=G.ex<f.x and -1 or 1
+            tailCode(side,f.x+side*(m.index==3 and .10 or .146),wingman,f.z+5.1)
+        elseif f.wheel then parkedWheel(m,f,not low)
+        else G.surface(f) end
+        if k%64==0 then D.bayPart() end
+    end
+    D.bayPart()
 end
 function A.draw(i,code,x,z,wingman,low)
     local shape=origin(i,x,z)
+    if shape.index then return drawParked(shape,code,low,wingman) end
     local t=low and far or full
     local s=G.ex<0 and -1 or 1
     local rear=G.ez<=-2.85

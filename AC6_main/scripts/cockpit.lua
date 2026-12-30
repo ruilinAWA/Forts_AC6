@@ -130,7 +130,7 @@ local function receiver(p,cam)
             box(art.missile,403+(dx*ca-dz*sa)*q,558-(dx*sa+dz*ca)*q,22,22,hot)
         end
     end
-    if cam.alert or p.stalled or (not p.easyFlight and (p.speed<F.spec.caution or F.altitude(p.y,p)>=F.spec.warning)) then
+    if cam.alert or p.stalled or (not p.easyFlight and (p.speed<F.aircraft(p).caution or F.altitude(p.y,p)>=F.spec.warning)) then
         box(1,242,557,68,36,master)
     end
     if cam.missileAlert or tracking or (p.incoming and p.incoming>=s.tick) then
@@ -181,9 +181,10 @@ function D.cockpit(p,cam)
         if p.mission==2 then
             valleyScale(364,516*AC6Brillante.scale)
             valleyScale(1174,AC6Vitoze.overview.span)
-        elseif p.mission==3 then
-            valleyScale(364,AC6Sipli.medium)
-            valleyScale(1174,AC6Sipli.overview.span)
+        elseif p.mission==3 or p.mission==4 then
+            local region=p.mission==4 and AC6Bartolomeo or AC6Sipli
+            valleyScale(364,region.medium)
+            valleyScale(1174,region.overview.span)
         end
         receiver(p,cam)
     end

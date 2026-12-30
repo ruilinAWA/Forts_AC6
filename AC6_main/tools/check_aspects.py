@@ -20,7 +20,7 @@ local function shot(mode,aspect,range,offset,carrier,model,rise)
         kind="air",raidPlane=true,x=range*math.sin(b),y=p.y,z=range*math.cos(b),
         vx=speed*math.sin(a),vy=rise,vz=speed*math.cos(a)}
     s.targets[1],s.mode=t,mode
-    for i=1,32 do W.step(p,{},clear) end
+    for i=1,37 do W.step(p,{},clear) end
     assert(t.locked)
     W.step(p,{launch=mode},clear)
     local m=s.shots[1]

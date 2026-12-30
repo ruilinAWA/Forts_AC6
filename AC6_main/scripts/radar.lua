@@ -1,6 +1,6 @@
 -- Tactical overlays, independent of the orbit camera and world detail level.
 local D=AC6Draw
-local R={}
+local R={optics=false} -- Keep the target pod off the flight HUD.
 local min,max,floor,abs=math.min,math.max,math.floor,math.abs
 local function round(x) return floor(x+.5) end
 local function tex(n) return D.texture("hud_r_"..n) end
@@ -11,11 +11,11 @@ local urgentRange,mediumRange,wideRange=600,1600,4800
 local overview,mission=tex("overview"),tex("mission")
 local ring,charge,header=tex("ring"),tex("charge"),tex("destroyed")
 local wing={standby=tex("standby"),attack=tex("attack"),cover=tex("cover")}
-local sipliOps,sipliDone={},{}
+local sipliOps,sipliDone,sipliLost={},{},{}
 for i=0,3 do
     sipliOps[i]=tex("sipli"..i)
     D.warningSkin(sipliOps[i])
-    if i>0 then sipliDone[i]=tex("sipli_done"..i) end
+    if i>0 then sipliDone[i],sipliLost[i]=tex("sipli_done"..i),tex("barto_lost"..i) end
 end
 local operations={[0]=mission}
 for i=1,#AC6Orders.sectors do operations[i]=tex("op"..i) end
@@ -26,7 +26,8 @@ local support={attack=tex("all_attack"),cover=tex("all_cover")}
 local request={attack=tex("ask_attack"),cover=tex("ask_cover")}
 local empty=tex("no_support")
 local models={}
-for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle"}) do
+for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
+    "watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"}) do
     models[name]=tex(name)
 end
 local jets,digits,missiles,arrows={},{},{},{}
@@ -58,7 +59,7 @@ end
 -- Only solid, playable limits affect automatic range. The dashed return
 -- line is an objective, not a collision boundary.
 local function borderZoom(p)
-    local region=p.mission==3 and AC6Sipli or p.mission==2 and AC6Vitoze or AC6Region
+    local region=p.mission==4 and AC6Bartolomeo or p.mission==3 and AC6Sipli or p.mission==2 and AC6Vitoze or AC6Region
     local d=region.clearance(p.x,p.z,p.weapons.finale)
     local reach=p.mission==2 and AC6Brillante.wide or wideRange
     if d<=reach then return d<=mediumRange and 2 or 3,d end
@@ -93,6 +94,7 @@ function R.threat(p)
     return forced or zoom,tone
 end
 -- Paint the pulses behind contacts, including fields centred off the chart.
+local bartoOverview=D.texture("bay/barto/overview")
 local sipliOverview=D.texture("bay/sipli/overview")
 local valleyOverview=D.texture("bay/vitoze/overview")
 local disk,bracket=tex("esm"),tex("esm_bracket")
@@ -101,8 +103,11 @@ local disk,bracket=tex("esm"),tex("esm_bracket")
 -- The coverage radius used by the simulation never depends on this phase.
 local interval=306 -- 120 Hz
 local travel=2*interval
-local fronts={}
-for alpha=1,63 do fronts[alpha]=Colour(17,121,248,alpha) end
+local fronts,jammers={},{}
+for alpha=1,63 do
+    fronts[alpha]=Colour(17,121,248,alpha)
+    jammers[alpha]=Colour(233,63,35,alpha)
+end
 local stationInk=Colour(54,161,250,216)
 local groundInk=Colour(28,142,237,230)
 local arcs={}
@@ -153,13 +158,15 @@ local function field(x,y,r,ink,l,t,side)
         end
     end
 end
-local function coverage(m,s)
-    local r=(s.esmRadius or AC6Brillante.radius)*m.scale
+local function coverage(m,s,hostile)
+    local list=hostile and s.enemyStations or s.stations
+    local waves=hostile and jammers or fronts
     local l,t=round(m.cx-m.side*.5),round(m.cy-m.side*.5)
     local side=round(m.side)
     local phase=s.tick%interval
-    for i,o in ipairs(s.stations) do
-        if o.health>0 then
+    for i,o in ipairs(list) do
+        if o.health>0 and not o.hold then
+            local r=(o.esmRadius or s.esmRadius or AC6Brillante.radius)*m.scale
             local u,v=o.x-m.ox,o.z-m.oz
             local x=m.cx+(u*m.ca-v*m.sa)*m.scale
             local y=m.cy-(v*m.ca+u*m.sa)*m.scale
@@ -167,11 +174,11 @@ local function coverage(m,s)
             local first=(phase+(i-1)*7)%interval
             for age=first,travel-1,interval do
                 local fraction=age/travel
-                local ink=fronts[round((AC6Orders.inScope(s,o) and 63 or 19)*(1-fraction))]
+                local ink=waves[round((AC6Orders.inScope(s,o) and 63 or 19)*(1-fraction))]
                 if ink then field(x,y,r*fraction,ink,l,t,side) end
             end
         end
-        D.chartBand(m,-i)
+        D.chartBand(m,hostile and -i-32 or -i)
     end
 end
 -- Test the rotating square before pinning a marker to its nearest edge.
@@ -219,8 +226,8 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
         draw(ring,x-14*k,y-14*k,28*k,28*k,outline)
     end
     if o.kind and o.kind~="air" then
-        if o.model=="esm" and not overviewMode and extent+15*k<map.side*.5 then
-            draw(bracket,x-14*k,y-14*k,28*k,28*k,dim and dimAlly or stationInk)
+        if (o.model=="esm" or o.model=="radar4") and not overviewMode and extent+15*k<map.side*.5 then
+            draw(bracket,x-14*k,y-14*k,28*k,28*k,not ally and ink or dim and dimAlly or stationInk)
         end
         draw(1,x-6*unit,y-6*unit,12*unit,12*unit,ink)
         if ally then return end
@@ -469,13 +476,13 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
         draw(jets[0],cx-9*k,cy-9*k,18*k,18*k,white)
         return
     end
-    local region=p.mission==3 and AC6Sipli or p.mission==2 and AC6Vitoze or AC6Region
+    local region=p.mission==4 and AC6Bartolomeo or p.mission==3 and AC6Sipli or p.mission==2 and AC6Vitoze or AC6Region
     local ox,oz,ca,sa=p.x,p.z,1,0
     local heading=math.rad(p.heading or 0)
     if mode==1 then
         ca,sa=math.cos(heading),math.sin(heading)
     elseif mode==2 then
-        span,chart=p.mission==3 and region.medium or 516*(p.mission==2 and AC6Brillante.scale or AC6Mission.metresPerPixel),nil
+        span,chart=region.medium or 516*(p.mission==2 and AC6Brillante.scale or AC6Mission.metresPerPixel),nil
     else
         local map=region.overview
         ox,oz=map.x,map.z
@@ -494,13 +501,14 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
     map.first=D.count()
     if map.inland and paused then D.radarPass(true) end
     if mode==3 and map.inland then
-        draw(map.inland==AC6Sipli and sipliOverview or valleyOverview,x,y-side,side,side)
+        draw(map.inland==AC6Bartolomeo and bartoOverview or map.inland==AC6Sipli and sipliOverview or valleyOverview,x,y-side,side,side)
     elseif mode==2 then
         if ddi or map.inland then D.chartTerrain(map,tactical) else tactical(map) end
     else
         draw(alert and D.red[chart] or chart,x,y-side,side,side)
     end
     if s.stations and mode~=3 then coverage(map,s) end
+    if s.enemyStations and mode~=3 then coverage(map,s,true) end
     if chart==frame then
         rangeCircle(cx,cy,extent,span,urgentRange,alert,1)
         -- Fade the moving ring as it meets the fixed perimeter.
@@ -515,10 +523,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
     if s.sipli and mode~=1 then marker=marker*(mode==2 and .68 or .55) end
     if ddi then marker=max(.17,k*(mode==2 and 1.12 or .94)) end
     for _,o in ipairs(s.friends) do
-        -- At map scale one friendly battery or flotilla occupies a dot.
-        -- Resolve its members nearby, or if the anchor has been lost.
-        local leader=o.section and s.friends[o.section]
-        if (o.health or 1)>0 and (not leader or mode==1 and o.close or leader.health<=0) then
+        if (o.health or 1)>0 and not o.unmarked then
             contact(map,o,o.role=="wing" and marker*1.25 or marker,true,false,mode==3,s)
         end
     end
@@ -598,6 +603,112 @@ local function supportMeter(x,y,k,value)
         draw(1,left,y+16*k,width,2*k,color[2])
     end
 end
+-- M04 optical identification window. Work in the target's local view and
+-- fit the actual projected bounds, from a small APC to a pair of rail cars.
+-- The scene camera, weapon solution and recorded flight are never changed.
+local monitor
+do
+    local field,sky,lens,shade=tex("barto_field"),tex("barto_sky"),tex("barto_monitor"),tex("barto_shade")
+    local flash=D.texture("hud_w_blast")
+    local tint=Colour(68,252,109,232)
+    local fill=Colour(43,222,72,203)
+    local emptyBar=Colour(14,46,24,236)
+    local faces,c={},{}
+    local contact,opened,stamp,locked,mesh
+    local n,l,r,t,b
+    function c.capture(x,y,z)
+        x,y,z=x-c.ox,y-c.oy,z-c.oz
+        local u=x*c.rx+z*c.rz
+        local v=-(x*c.ux+y*c.uy+z*c.uz)
+        return u,v
+    end
+    function c.face(x,y,u,v,w,h,z,ink)
+        n=n+1
+        local q=faces[n]
+        if not q then q={} faces[n]=q end
+        q[1],q[2],q[3],q[4],q[5],q[6],q[7]=x,y,u,v,w,h,ink
+        l,r,t,b=min(l,x,u,w),max(r,x,u,w),min(t,y,v,h),max(b,y,v,h)
+    end
+    local function focus(p,o,tick)
+        local dx,dy,dz=o.x-p.x,o.y-p.y,o.z-p.z
+        local range=math.sqrt(dx*dx+dz*dz)
+        if range<.01 then dx,dz,range=0,1,1 end
+        dx,dz=dx/range,dz/range
+        local slope=dy/range
+        if o.kind=="ground" then slope=min(-.34,slope) end
+        local cos=1/math.sqrt(1+slope*slope)
+        local sin=slope*cos
+        c.rx,c.rz=dz,-dx
+        c.ux,c.uy,c.uz=-dx*sin,cos,-dz*sin
+        c.ox,c.oy,c.oz=o.x,o.y,o.z
+        c.x,c.y,c.z=o.x-dx*100,o.y-slope*100,o.z-dz*100
+        n,l,r,t,b=0,1e5,-1e5,1e5,-1e5
+        AC6Weapons.identify(c,o,tick)
+        stamp,mesh=tick,o
+        -- Preserve magnification as range closes and the target rolls.
+        local distance=math.sqrt(range*range+dy*dy)
+        local w,h=max(.01,r-l),max(.01,b-t)
+        local q=min(1,max(.20,2450/max(1,distance)))
+        c.zoom=min(260/w,137/h)*q
+    end
+    function monitor(p,s,x,top,k,alert)
+        local a,tick=s.sipli,s.tick
+        if stamp and tick<stamp then
+            contact,mesh,stamp,locked=nil,nil,nil,nil
+        end
+        if AC6Camera.external or top<268*k or s.finale or a.regroup then return end
+        local o=s.selected
+        if o and o.visible and o.health>0 and not o.unmarked and AC6Orders.inScope(s,o)
+            and (o.screenDist or o.locked or s.manual) then
+            local dist=(o.x-p.x)^2+(o.y-p.y)^2+(o.z-p.z)^2
+            if dist<7900^2 or s.manual then
+                if o~=contact or o.locked and not locked then opened=tick end
+                contact,locked=o,o.locked
+            else contact=nil end
+        else contact=nil end
+        local last=s.targets[a.impactId]
+        local age=last and last.impactAt and tick-last.impactAt
+        if age and age>=0 and age<72 and AC6Orders.inScope(s,last) then
+            o=last
+        elseif contact and tick-opened<450 then
+            o,age=contact,nil
+        else return end
+        if not models[o.model] then return end
+        -- Sample at 20 Hz, just like the radio relay in the opposite corner.
+        if o~=mesh or tick-stamp>=6 then focus(p,o,tick) end
+        if n==0 then return end
+        local y,w,h=48*k,314*k,218*k
+        local air=o.kind=="air"
+        draw(air and sky or field,x,y,w,h)
+        local scale=c.zoom*k
+        local midX,midY=x+w*.5,y+113*k
+        local u,v=midX-(l+r)*scale*.5,midY-(t+b)*scale*.5
+        if not air then
+            local sw=min(282*k,(r-l)*scale*1.24)
+            draw(shade,midX-sw*.5,midY+(b-t)*scale*.41-20*k,sw,42*k)
+        end
+        for i=1,n do
+            local q=faces[i]
+            D.tri(round(u+q[1]*scale),round(v+q[2]*scale),round(u+q[3]*scale),round(v+q[4]*scale),
+                  round(u+q[5]*scale),round(v+q[6]*scale),-70,q[7])
+        end
+        draw(lens,x,y,w,h)
+        if age then
+            local a=1-age/72
+            local size=(o.health==0 and 188 or 111)*k*(1-.58*a*a)
+            draw(flash,midX-size*.5,midY-size*.5,size,size,Colour(255,207,104,floor(252*a)))
+        end
+        local edge=alert and D.warningInk or green
+        local border=max(1,1.5*k)
+        draw(1,x,y,w,border,edge)
+        draw(1,x,y,border,h,edge)
+        draw(1,x+w-border,y,border,h,edge)
+        draw(1,x,y+h-border,w,border,edge)
+        draw(models[o.model],x+7*k,y+4*k,156*k,28*k,tint)
+        draw(1,x+border,y+201*k,w-2*border,15*k,emptyBar)
+        if o.health>0 then draw(1,x+border,y+201*k,(w-2*border)*o.health/o.maxHealth,15*k,alert and D.warningInk or fill) end
+    end
+end
 function R.hud(p,alert,zoom,dt)
     local s=p.weapons
     local k=min(D.h/1080,D.w/1720)
@@ -607,15 +718,15 @@ function R.hud(p,alert,zoom,dt)
     -- Keep the countdown running behind either large map, never on pause.
     local span,chart=scope(p,zoom or R.threat(p),dt)
     D.radarAnchor()
-    if p.mission==2 or p.mission==3 then D.radarPass(true) end
+    if p.mission==2 or p.mission==3 or p.mission==4 then D.radarPass(true) end
     local ids=s.sipli and not (s.sipli.sweepTick or s.sipli.regroup) and s.sipli.zones
     local strip=ids and sipliOps[s.operation] or operations[s.operation] or mission
     draw(alert and D.red[strip] or strip,x,y,288*k,28*k)
     if ids then
         for i,zone in ipairs(ids) do
-            if zone.cleared then
+            if zone.cleared or zone.failed then
                 local left=round(x+(120+i*24)*k)
-                draw(sipliDone[i],left,y,round(x+(144+i*24)*k)-left,28*k)
+                draw(zone.failed and sipliLost[i] or sipliDone[i],left,y,round(x+(144+i*24)*k)-left,28*k)
             end
         end
     end
@@ -637,7 +748,7 @@ function R.hud(p,alert,zoom,dt)
     plot(p,x,y,k,mode,side,false,alert,span,chart)
     if s.awaitingRetreat and (not s.finale or s.finale.phase=="hold") then D.radarPass(false) return end
     -- Leave room above the largest chart for all four simultaneous kills.
-    local top=min(D.h*(AC6Camera.external and .073 or .264),y-side-146*k)
+    local top=min(D.h*.264,y-side-146*k)
     draw(alert and D.red[header] or header,x,top,183*k,28*k)
     for j,item in ipairs(s.feed) do
         local c=item.ally and blue or alert and D.warningInk or green
@@ -645,6 +756,7 @@ function R.hud(p,alert,zoom,dt)
         number(x+2*k,v,item.points,3,k,c)
         draw(models[item.model],x+94*k,v,156*k,28*k,c)
     end
-    if p.mission==2 or p.mission==3 then D.radarPass(false) end
+    if R.optics and s.sipli and s.sipli.barto then monitor(p,s,x,top,k,alert) end
+    if p.mission==2 or p.mission==3 or p.mission==4 then D.radarPass(false) end
 end
 AC6Radar=R

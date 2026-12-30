@@ -22,6 +22,7 @@ function R.start()
     R.clear()
     R.mission=AC6Menu.mission
     R.startPoint=AC6Menu.startPoint
+    R.plane=AC6Menu.plane or 1
     R.slot=AC6Menu.slot or 1
     R.level,R.weapon,R.free=AC6Menu.level,AC6Menu.weapon,AC6Menu.free
     R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
@@ -38,7 +39,11 @@ function R.advance(p,view)
     local s=p.weapons
     if s.sipli then
         local n=s.sipli.cleared
-        if not s.finale and not s.sipli.sweepTick and n>0 and (not R.save or n>R.save.cleared) then
+        -- Save the start of the final assault separately from the last
+        -- checkpoint on the approach, including its fresh 20-minute clock.
+        local assault=s.sipli.barto and s.sipli.sweepTick
+        if assault then n=3 end
+        if not s.finale and (assault or not s.sipli.sweepTick) and n>0 and (not R.save or n>R.save.cleared) then
             R.save=snapshot(p,view)
             R.save.cleared=n
         end
@@ -58,7 +63,7 @@ function R.prepare()
     local pilot=R.saved.pilot
     AC6Menu.level,AC6Menu.free=R.level,R.free
     AC6Menu.weapon=pilot and pilot.weapons.mode or R.weapon
-    AC6Menu.slot=R.slot
+    AC6Menu.plane,AC6Menu.slot=R.plane or 1,R.slot
     AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane or 1,R.wingSlot or 1
 end
 function R.restore(resume)
@@ -66,6 +71,7 @@ function R.restore(resume)
     if not state then return end
     if resume then
         R.weapon=AC6Menu.weapon
+        R.plane=AC6Menu.plane or R.plane or 1
         R.slot=AC6Menu.slot or R.slot
         R.wingPlane,R.wingSlot=AC6Menu.wingPlane,AC6Menu.wingSlot
     end
@@ -73,14 +79,17 @@ function R.restore(resume)
     AC6Menu.startPoint=R.startPoint
     AC6Menu.level,AC6Menu.weapon,AC6Menu.free=R.level,R.weapon,R.free
     AC6Menu.activeLevel,AC6Menu.activeWeapon=R.level,R.weapon
-    AC6Menu.slot=R.slot
+    AC6Menu.plane,AC6Menu.slot=R.plane or 1,R.slot
     AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane or 1,R.wingSlot or 1
     R.saved=nil
     if state.restart then return end
     AC6Menu.stats[3]=state.kills
     if state.gallery then AC6Gallery.log.kills=copy(state.gallery) end
     local pilot=copy(state.pilot)
-    if resume then AC6Weapons.equip(pilot.weapons,R.slot) end
+    if resume then AC6Weapons.equip(pilot.weapons,R.slot,R.plane) end
+    R.plane=pilot.weapons.plane or 1
+    AC6Menu.plane=R.plane
+    if not AC6Flight.aircraft(pilot).reheat then pilot.afterburner=false end
     AC6Menu.slot=pilot.weapons.slot or 1
     if not resume and pilot.weapons.sipli then
         R.slot,R.wingSlot=AC6Menu.slot,state.wingSlot or R.wingSlot
@@ -91,7 +100,8 @@ function R.restore(resume)
         local b=pilot.service
         b.slot,b.wingPlane,b.wingSlot=R.slot,R.wingPlane or 1,R.wingSlot or 1
         b.hold,b.repaint,b.options,b.mx,b.my=0,true,nil,nil,nil
-        AC6Weapons.equip(b.pilot.weapons,b.slot)
+        AC6Weapons.equip(b.pilot.weapons,b.slot,R.plane)
+        if not AC6Flight.aircraft(b.pilot).reheat then b.pilot.afterburner=false end
     end
     if resume or not pilot.weapons.sipli then AC6Menu.configureWing(pilot.weapons) end
     if resume and pilot.weapons.mode~=R.weapon then

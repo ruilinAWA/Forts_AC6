@@ -17,6 +17,14 @@ function H.unlockAircraft(code)
     unlocked[i]=true
     return true
 end
+-- The store and Sandbox use the same entitlement. Never buy or regrant
+-- equipment when the player repeats a mission or sells an airframe.
+function H.unlockForMission(mission)
+    if mission~=4 then return false end
+    H.unlockAircraft("Mirage2000-5")
+    H.unlockAircraft("A-10A")
+    return true
+end
 function H.aircraftState(code)
     local i=byCode[code]
     if not i then return end
@@ -148,8 +156,7 @@ local function accept()
     if hidden(H.index) then return end
     if H.sortie then
         if not selectable(H.index,H.slot) then return end
-        -- All three F-16C racks are flyable. Keep the other airframes preview-only.
-        if not H.wing and item().code~="F-16C" then
+        if not H.wing and not AC6Flight.types[H.index] then
             notify("unsupported")
             return
         end
@@ -304,8 +311,8 @@ local function label(key,x,y,w,h,c)
     art(AC6Settings.locale.."/"..key,x,y,w,h,c)
 end
 local function pageLabel(key)
-    if AC6Menu.mission==2 or AC6Menu.mission==3 then
-        H.box((AC6Menu.mission==3 and "m03/" or "m02/")..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),148,44,1290,118)
+    if AC6Menu.mission==2 or AC6Menu.mission==3 or AC6Menu.mission==4 then
+        H.box("m0"..AC6Menu.mission.."/"..AC6Settings.locale.."/"..(key=="solo" and "hangar" or key),148,44,1290,118)
     else label(key,148,44,1290,118,white) end
 end
 local function digits(n,right,y,color,percent)

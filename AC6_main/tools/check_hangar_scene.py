@@ -61,6 +61,7 @@ local function inspect()
         local c=piece(i)
         local group=tonumber(c.parent:match("^ac6_bay_(%d+)$"))
         assert(group and (not prev or group<=prev and group>=prev-1))
+        assert(i<=96 or c.parent~=piece(i-96).parent,"oversized native batch at "..i)
         prev=group
         local parent=controls[c.parent]
         assert(parent.parent=="" and parent.anchor==8 and parent.pos.x==0 and parent.pos.y==0)
@@ -293,6 +294,35 @@ do
             end
         end
     end
+end
+-- The twin-engine meshes have more fans and nacelles than the starter.
+-- Sweep all four pairings and check the retained batches against direct submission.
+M.free=true
+M.missionMenu(2,false)
+H.unlockForMission(4)
+H.inventory[2]={XMA4=true,GPB=true,SFFS=true}
+H.inventory[3]={FAEB=true,XAGM=true}
+tap("enter")
+assert(M.page=="hangar")
+for _,k in ipairs({{2,2},{2,3},{3,2},{3,3}}) do
+    local p,w=k[1],k[2]
+    local maxgeo=0
+    M.plane,M.wingPlane,M.slot,M.wingSlot=p,w,2,2
+    H.enter(p)
+    L.reset()
+    M.draw(.01,{})
+    assert(L.lead==p and L.wing==w)
+    for i=1,48 do
+        M.draw(6.6666667/48,{bay6=true})
+        maxgeo=math.max(maxgeo,inspect())
+        if i%12==0 then compareDirect() end
+    end
+    M.standby=true
+    for i=1,8 do M.draw(.02,{}) end
+    maxgeo=math.max(maxgeo,inspect())
+    compareDirect()
+    M.standby=false
+    print("Airframes",p,w,"max geometry",maxgeo,"capacity",D.capacity())
 end
 OnExit()
 assert(not locked and not next(controls))

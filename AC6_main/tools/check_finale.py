@@ -435,10 +435,37 @@ assert(active("finale/zhsreport4") and E.done)
 """)
 snap('campaign03-report')
 lua.execute("""
+local M=AC6Menu
+tap('mouse left')
+assert(not E.phase and M.page=="brief" and M.mission==4 and not M.free)
+assert(not active("finale/zhthanks") and not active("finale/zhsreport4"))
+tap("space")
+assert(M.page=="prep" and active("menu/m04/zh/campaign2"))
+tap("enter","enter","enter","enter","enter")
+assert(M.standby and active("menu/m04/zh/standby"))
+tap("enter") run(210)
+assert(AC6Departure.ready and active("menu/m04/start1"))
+tap("2","enter") run(8)
+local b=pilot.weapons
+assert(b.sipli and b.sipli.barto and pilot.mission==4 and pilot.startPoint==2 and b.wingman)
+assert(AC6Fortress.skip(b,pilot,4))
+run(4)
+assert(AC6Fortress.skip(b,pilot,5))
+b.finale.exitLeft=1
+run(80)
+assert(E.phase=="report" and E.mission==4 and active("finale/zhbarto") and active("finale/zhbreport0"))
+assert(AC6Hangar.credits==expectedCredits+b.finale.score)
+expectedCredits=AC6Hangar.credits
+assert(AC6Gallery.log.missions[4].score==b.finale.score)
+assert(AC6Hangar.aircraftState("Mirage2000-5")=="available" and AC6Hangar.aircraftState("A-10A")=="available")
+tap('space')
+assert(E.done and active("finale/zhbreport2"))
+tap('mouse left')
+assert(E.phase=="licenses" and active("finale/zhlicenses"))
 local streams=#audio
 tap('mouse left')
 assert(E.phase=="thanks" and #audio==streams and active("finale/zhthanks"))
-assert(not active("finale/zhsreport4") and not active("finale/zhproceed"))
+assert(not active("finale/zhbreport2") and not active("finale/zhproceed"))
 assert(not E.key('x') and not E.hidden and E.key('space')=='complete' and E.key('enter')=='complete')
 """)
 snap('thanks')
@@ -456,7 +483,7 @@ assert(not E.phase and AC6Menu.page=="main" and not AC6Sortie.saved and AC6Hanga
 -- Revisit the actual reports through the main menu after the campaign.
 local G,M=AC6Gallery,AC6Menu
 local log=G.log
-assert(G.count()==3 and log.sorties>=3 and log.ticks>0)
+assert(G.count()==4 and log.sorties>=4 and log.ticks>0)
 local ticks,sorties=log.ticks,log.sorties
 tap("enter","up","enter","enter")
 assert(M.page=="results" and active("menu/logbook/zh/results"))
@@ -467,12 +494,12 @@ snap("gallery-totals")
 lua.execute("""
 local G,M=AC6Gallery,AC6Menu
 tap("b","down","enter")
-for i=3,1,-1 do
+for i=4,1,-1 do
     local record=G.log.missions[i]
     assert(M.page=="battle" and M.row==i and record.ticks and record.grade and record.score)
     assert(active("menu/logbook/zh/title"..i) and active("menu/logbook/pick"..i))
     assert(active("menu/logbook/zh/level"..record.level))
-    if i==3 then assert(active("menu/logbook/zh/ops")) end
+    if i>=3 then assert(active("menu/logbook/zh/ops") and active("menu/logbook/route4")) end
     if i>1 then tap("left") end
 end
 """)
@@ -494,8 +521,10 @@ local function fly()
     assert(sim.damage<100)
 end
 local impacts={}
+-- Hold enough rudder for the same ~177 degree weave at the current yaw rate.
+local rudderTicks=math.floor(math.rad(177)*120/AC6Flight.aircraft(sim).yawRate)
 for i=1,12240 do
-    k.e=i%1440<650
+    k.e=i%1440<rudderTicks
     fly()
     for _,g in ipairs(s.finale.zones) do
         assert(#g.shots==6)

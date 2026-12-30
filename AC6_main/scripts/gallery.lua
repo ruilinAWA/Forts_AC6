@@ -15,7 +15,7 @@ function G.load(fresh)
 end
 
 function G.reach(id)
-    if id and id>=1 and id<=3 then G.log.reached=max(G.log.reached,id) end
+    if id and id>=1 and id<=4 then G.log.reached=max(G.log.reached,id) end
 end
 function G.launch(p,plane)
     local log=G.log
@@ -43,6 +43,7 @@ end
 -- A retry can replace a report only after another successful completion.
 function G.report(id,p,f,report)
     if AC6Coop.active then return end
+    if id==4 and not AC6Menu.free and not p.practice then AC6Hangar.unlockForMission(id) end
     G.reach(id)
     local s=p.weapons
     local wing=s.wingman and s.friends[s.wingman]
@@ -72,7 +73,7 @@ function G.totals()
     local weapons=AC6Debrief.weaponShares({own=own,types=k.types},true)
     return all>0 and floor(100*own/all+.5) or nil,weapons
 end
-function G.count() return max(1,min(3,G.log.reached)) end
+function G.count() return max(1,min(4,G.log.reached)) end
 function G.clock(ticks,hours)
     if not ticks then return "--:--" end
     local sec=floor(ticks/120)
@@ -127,6 +128,7 @@ local function battle(box,dir,r,markers)
     box("logbook/map",0,0,1920,1080,mapTone)
     if count>=2 then box("logbook/route2",362,350,852,262) end
     if count>=3 then box("logbook/route3",350,406,116,132) end
+    if count>=4 then box("logbook/route4",436,355,94,78) end
     box(false,t[1],0,1.5,1080,line)
     box(false,0,t[2],1920,1.5,line)
     box(dir.."battle",0,0,1920,1080)

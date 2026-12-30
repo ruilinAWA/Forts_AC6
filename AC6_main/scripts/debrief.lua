@@ -176,12 +176,14 @@ local function caption(name,x,y,w,h)
 end
 local operation={}
 for i=1,7 do operation[i]=D.texture("hud_w_sipli"..i) end
+for i=1,3 do operation[i+7]=D.texture("hud_w_barto_lost"..i) end
 local function sipliHud(s)
     local ops=s.sipli
     if ops.sweepTick then
         if s.tick-ops.sweepTick<360 then
             if not ops.updated then
                 ops.updated=true
+                if ops.barto then A.play("04B") end
                 A.missionEffect("update")
             end
             box("update",810,441,300,44)
@@ -292,8 +294,8 @@ end
 function E.reset()
     if E.phase or E.battle then stage(nil) end
     E.order,E.blast,E.cleared=nil,nil,nil
-    E.mission,E.narration=nil,nil
-    E.replay,E.attackIndex=nil,nil
+    E.mission,E.narration,E.licenses=nil,nil,nil
+    E.replay,E.attackIndex,E.timeline,E.at=nil,nil,nil,nil
     E.battle,E.scoreStarted,E.skip,E.f,E.stats,E.rows=nil,nil,nil,nil,nil,nil
 end
 function E.gradeFor(ticks)
@@ -306,6 +308,7 @@ local reports={
     {starts={2.92,8.01,13.16,16.56,24.06,27.48,33.18,39.26,49.51},finish=55,prefix="report"},
     {starts={2.90,9.78,14.91},finish=17.12,prefix="vreport"},
     {starts={.7,4.69,10.99,18.79,23.20},finish=27.7,prefix="sreport"},
+    {starts={.7,4.12,14.16},finish=19.4,prefix="breport"},
 }
 local function speak(n)
     if n==E.line and not E.done then return end
@@ -313,7 +316,7 @@ local function speak(n)
     A.reportLine(n-1,E.mission)
 end
 local function finishSpeech()
-    E.done,E.time,E.line=true,E.narration.finish,#E.narration.starts
+    E.done,E.time,E.line=true,max(E.time,E.narration.finish),#E.narration.starts
     A.reportLine(nil)
 end
 local function advanceSpeech()
@@ -349,6 +352,8 @@ end
 -- Project the short trails of the flight leads onto the after-action
 -- grid. The overlay can be hidden with X without losing the replay clock.
 local flightNames={"garuda1","garuda2","windhover","avalanche","mir","ah64","mir","mir","f4e"}
+local fortressNames={"garuda1","garuda2","windhover","avalanche","snake","warlock","quox",
+    "train","mir","f16","f4e","ah64","su33","mir","f16"}
 local trackInk={Colour(183,216,255,160),Colour(43,128,248,156),Colour(255,76,63,155)}
 -- Keep long missile segments inside the same 16:9 canvas as the grid.
 local tracer=Colour(255,196,97,206)
@@ -391,10 +396,35 @@ local function attacks(shots,now,project,k)
     end
 end
 
-local function replay(f,t)
+-- Static defence positions come from the deployed sites. Suppress labels
+-- after destruction / withdrawal, and keep adjacent bunker names legible.
+local siteInk=Colour(150,167,203,118)
+local siteDot=Colour(62,241,162,177)
+local function sites(f,now,project,ox,oz)
+    local rear=now>=f.sweepTick
+    local occupied={}
+    for _,o in ipairs(E.replay.sites) do
+        local op=f.operations[o.zone]
+        if (o.zone==4)==rear and (not o.fell or now<o.fell) and
+            not (op and op.cleared and now>=op.cleared) and abs(o.x-ox)<9500 and abs(o.z-oz)<12500 then
+            local x,y=project(o.x,o.y,o.z)
+            if x>80 and x<1840 and y>30 and y<1060 then
+                box(nil,x-2,y-2,4,4,siteDot)
+                local ok=true
+                for j=1,#occupied,2 do
+                    if abs(x-occupied[j])<134 and abs(y-occupied[j+1])<23 then ok=false break end
+                end
+                if ok and #occupied<28 then
+                    box("track_"..o.model,x-80,y-25,160,22,siteInk)
+                    occupied[#occupied+1],occupied[#occupied+2]=x,y
+                end
+            end
+        end
+    end
+end
+local function replay(f,now)
     local frames=f.track or E.replay and E.replay.frames
     if not frames or #frames<2 then return end
-    local now=frames[1][1]+(f.endTick-frames[1][1])*min(1,t/E.narration.finish)
     local i=E.sample or 1
     if now<frames[i][1] then i,E.attackIndex=1,nil end
     while i<#frames-1 and frames[i+1][1]<=now do i=i+1 end
@@ -411,13 +441,15 @@ local function replay(f,t)
         local s=11000/max(5000,11000+depth)
         return 960+(dx-.31*dz)*.137*s,632-(depth*.066+(y-oy)*.111)*s
     end
+    if f.barto and E.replay and E.replay.sites then sites(f,now,project,ox,oz) end
     if E.replay then attacks(E.replay.shots,now,project,k) end
-    for lead=1,(f.sipli and #flightNames or 1) do
-        local label=flightNames[lead]
+    local names=f.barto and fortressNames or flightNames
+    for lead=1,(f.sipli and #names or 1) do
+        local label=names[lead]
         local col=3*lead-1
-        local ink=trackInk[lead==1 and 1 or lead<=4 and 2 or 3]
+        local ink=trackInk[lead==1 and 1 or lead<=(f.barto and 7 or 4) and 2 or 3]
         local px,py
-        for j=max(1,i-(f.sipli and 6 or 18)),i+1 do
+        for j=max(1,i-(f.sipli and not f.barto and 6 or 18)),i+1 do
             local r=frames[j]
             if r[col] then
                 local x,y,z=r[col],r[col+1],r[col+2]
@@ -444,10 +476,21 @@ local function replay(f,t)
         end
     end
 end
+local function shares(a,sipli)
+    local total=a.own+a.team
+    if total>0 then a.share=floor(100*a.own/total+.5) end
+    a.weapons=E.weaponShares(a,sipli)
+    a.combo=a.weapons[3]
+end
 local function report(t)
     local f,a=E.f,E.stats
+    -- Bartolomeo: the recorded debrief runs at four times flight speed.
+    -- Advancing to final totals never affects the paid-out score.
+    local dynamic=f.barto and E.replay and E.replay.events
+    local at=dynamic and not E.done and min(f.endTick,floor(t*480)) or f.endTick
+    E.at=at
     if not E.done and not E.paused then
-        if t>=E.narration.finish then finishSpeech()
+        if t>=E.narration.finish and at==f.endTick then finishSpeech()
         else
             local line,starts=E.line,E.narration.starts
             while line<#starts and t>=starts[line+1] do line=line+1 end
@@ -457,16 +500,29 @@ local function report(t)
     D.begin()
     shade()
     box("grid",0,0,1920,1080)
-    replay(f,t)
+    local frames=f.track or E.replay and E.replay.frames
+    local now=dynamic and at or frames and frames[1] and
+        frames[1][1]+(f.endTick-frames[1][1])*min(1,t/E.narration.finish)
+    replay(f,now)
     if not E.hidden then
-        box(S.locale.."panel",0,0,1920,1080)
+        local damage,wing=E.damage,f.wing
+        if at<f.endTick then
+            local count=E.timeline and E.timeline.count
+            a=F.replayStats(dynamic,at,E.timeline)
+            if count~=a.count then shares(a,true) end
+            E.timeline=a
+            local frame=frames and frames[E.sample or 1]
+            if frame then damage,wing=frame.damage,frame.wing end
+        end
+        box(S.locale..(f.barto and "panel4" or "panel"),0,0,1920,1080)
         box(S.locale..(AC6Menu.free and "free" or "campaign"),322,52,700,36)
         if f.vitoze then box(S.locale.."vitoze",362,84,1040,32) end
         if f.sipli then
-            box(S.locale.."sipli",362,84,1040,32)
+            box(S.locale..(f.barto and "barto" or "sipli"),362,84,1040,32)
             box(S.locale.."rank_sipli",206,275,480,140)
             for i=1,4 do
                 local grade=E.ranks[i]
+                if grade and at<f.endTick and (i==4 or f.operations[i].cleared>at) then grade=nil end
                 local x=i==2 and 562 or 350
                 local y=i==4 and 397 or i==3 and 327 or 292
                 if grade then box("grade"..grade,x,y-18,32,36)
@@ -474,39 +530,44 @@ local function report(t)
             end
         end
         box("grade"..E.grade,350,235,32,36)
-        numbers(581,485,f.bonus)
-        numbers(581,522,f.sipli and f.score or a.points)
+        numbers(581,485,at==f.endTick and f.bonus or 0)
+        numbers(581,522,f.sipli and at==f.endTick and f.score or a.points)
         numbers(581,605,f.score)
-        numbers(249,689,floor(f.endTick/7200),2)
-        numbers(300,689,floor(f.endTick/120)%60,2)
-        local damage=E.damage
+        numbers(249,689,floor(at/7200),2)
+        numbers(300,689,floor(at/120)%60,2)
         if damage then
             local right=215+(damage>=99.5 and 3 or damage>=9.5 and 2 or 1)*17
             numbers(right,769,damage)
             box("percent",right,753,20,32)
         else numbers(249,769,nil) end
-        if f.wing==nil then numbers(491,769,nil)
-        else box(S.locale..(f.wing and "alive" or "lost"),454,750,225,38) end
-        if #E.rows==0 then numbers(767,253,nil) end
-        for i,name in ipairs(E.rows) do
-            local y=name=="grounds" and 592 or 253+(i-1)*37.5
-            box("row_"..name,732,y-18,240,36)
-            box("brackets",975,y-16,88,32)
-            numbers(1045,y,a.tally[name].n,3)
-            numbers(1174,y,a.tally[name].value)
+        if wing==nil then numbers(491,769,nil)
+        else box(S.locale..(wing and "alive" or "lost"),454,750,225,38) end
+        if #E.rows==0 and not f.barto then numbers(767,253,nil) end
+        local pos=0
+        for _,name in ipairs(E.rows) do
+            local row=a.tally[name]
+            if row then
+                local y=name=="grounds" and 592 or 253+pos*37.5
+                box("row_"..name,732,y-18,240,36)
+                box("brackets",975,y-16,88,32)
+                numbers(1045,y,row.n,3)
+                numbers(1174,y,row.value)
+                pos=pos+1
+            end
         end
-        percent(938,730,a.share and 100-a.share)
-        percent(938,769,a.share)
-        percent(1355,730,a.weapons[0])
-        percent(1355,769,a.weapons[2])
-        percent(1645,730,a.weapons[1])
-        percent(1645,769,a.combo)
+        local zero=f.barto and 0 or nil
+        percent(938,730,a.share and 100-a.share or zero)
+        percent(938,769,a.share or zero)
+        percent(1355,730,a.weapons[0] or zero)
+        percent(1355,769,a.weapons[2] or zero)
+        percent(1645,730,a.weapons[1] or zero)
+        percent(1645,769,a.combo or zero)
         if E.phase=="report" then box(S.locale..(E.done and "proceed" or "advance"),520,975,1200,56) end
     end
     if E.phase=="thanks" then
         shade(.68)
         box(S.locale.."thanks",400,324,1120,432)
-    elseif E.line>0 then caption(E.narration.prefix..(E.line-1),205,833,1540,104) end
+    elseif E.line>0 then caption(E.narration.prefix..(E.line-1),205,833,1540,f.barto and 152 or 104) end
     if E.tail and not E.tail(t) then E.tail=nil end
     D.finish()
 end
@@ -514,22 +575,19 @@ local function victory(p,world)
     local f=world.finale
     E.grade=E.gradeFor(f.endTick)
     E.ranks,E.sample,E.attackIndex=nil,nil,nil
-    E.replay=not f.sipli and p.weapons.replay or nil
+    E.replay=p.weapons.replay
     if f.sipli then
         -- Scale the campaign time bands to the two-front battle. Each
         -- operation is timed independently, from first entry to last TGT.
-        E.grade=E.gradeFor(f.endTick*2/3)
-        E.ranks={[4]=E.gradeFor((f.endTick-f.sweepTick)*1.8)}
+        E.grade=E.gradeFor(f.endTick*(f.barto and .54 or 2/3))
+        E.ranks={[4]=E.gradeFor((f.endTick-f.sweepTick)*(f.barto and 1.45 or 1.8))}
         for i,op in ipairs(f.operations) do
-            if op.cleared then E.ranks[i]=E.gradeFor((op.cleared-(op.started or 0))*5) end
+            if op.cleared then E.ranks[i]=E.gradeFor((op.cleared-(op.started or 0))*(f.barto and 1.5 or 5)) end
         end
     end
     E.stats=F.results(world,p.client)
-    local a=E.stats
-    local total=a.own+a.team
-    if total>0 then a.share=floor(100*a.own/total+.5) end
-    a.weapons=E.weaponShares(a,f.sipli)
-    a.combo=a.weapons[3]
+    E.timeline=nil
+    shares(E.stats,f.sipli)
     E.damage=f.damage
     if f.damageByClient then E.damage=f.damageByClient[p.client] end
     E.rows={}
@@ -540,10 +598,12 @@ local function victory(p,world)
         if tally[a].n==tally[b].n then return a<b end
         return tally[a].n>tally[b].n
     end)
-    E.mission=f.sipli and 3 or f.vitoze and 2 or 1
+    E.mission=f.barto and 4 or f.sipli and 3 or f.vitoze and 2 or 1
     if E.awarded~=f then
         E.awarded=f
         AC6Menu.record(p,false)
+        E.licenses=f.barto and not AC6Menu.free and not p.practice and
+            (AC6Hangar.aircraftState("Mirage2000-5")=="locked" or AC6Hangar.aircraftState("A-10A")=="locked")
         AC6Gallery.report(E.mission,p,f,E)
         if f.sipli then AC6Menu.recordSipli(f,E.grade,E.ranks) end
         AC6Hangar.credits=AC6Hangar.credits+(f.score or 0)
@@ -570,12 +630,13 @@ function E.key(k)
             if not E.done then finishSpeech() end
         elseif ok then
             if AC6Coop.active then return "complete" end
-            if AC6Menu.free then return E.mission==3 and "sipliResults" or "complete" end
+            if AC6Menu.free then return E.mission>=3 and "sipliResults" or "complete" end
             if E.mission<#reports then return "nextMission" end
             -- Keep the result music under the modal, but silence narration.
             finishSpeech()
-            E.phase,E.hidden,E.nextDraw="thanks",false,0
+            E.phase,E.hidden,E.nextDraw=E.licenses and "licenses" or "thanks",false,0
         end
+    elseif phase=="licenses" and ok then E.phase,E.nextDraw="thanks",0
     elseif phase=="thanks" and ok then return "complete" end
 end
 function E.update(p,dt,paused,room)
@@ -607,12 +668,18 @@ function E.update(p,dt,paused,room)
         local t=E.time
         E.nextDraw=t+1/60-.0001
         if E.phase=="report" or E.phase=="thanks" then report(t)
+        elseif E.phase=="licenses" then
+            D.begin()
+            shade()
+            box("grid",0,0,1920,1080)
+            box(S.locale.."licenses",0,0,1920,1080)
+            D.finish()
         elseif E.phase=="timeout" then
             D.begin()
             shade()
             box("grid",0,0,1920,1080)
             box("fail",800,420,320,44)
-            box(S.locale..(world.sipli and "time_sipli" or room and "timeoutCoop" or "timeout"),300,710,1320,52)
+            box(S.locale..(f.lostOperations and "failed_ops" or world.sipli and "time_sipli" or room and "timeoutCoop" or "timeout"),300,710,1320,52)
             D.finish()
         end
     end

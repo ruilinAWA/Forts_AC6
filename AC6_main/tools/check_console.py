@@ -98,6 +98,13 @@ for _,bad in ipairs({'money 1.5','money -','money +-12','money 3e2','money 99999
 end
 cmd('money -9999') assert(H.credits==0)
 cmd('money 7000')
+assert(H.aircraftState("Mirage2000-5")=="locked" and H.aircraftState("A-10A")=="locked")
+cmd('unlock mirage')
+assert(H.aircraftState("Mirage2000-5")=="available" and H.aircraftState("A-10A")=="locked")
+cmd('unlock 4')
+cmd('unlock a10')
+assert(H.aircraftState("A-10A")=="available" and H.credits==7000 and not H.inventory[2] and not H.inventory[3])
+for i=4,15 do assert(H.aircraftState(H.planes[i].code)=="locked") end
 cmd('mssl ammo 900')
 cmd('xma4 lock 40000')
 cmd('xma4.lifetime=16')
@@ -207,7 +214,7 @@ assert(a.profile==saved and a.profile.lifetime==300 and s.racks[1].profile.lifet
 toggle()
 s.mode=2
 old(pilot,{launch=2},sky)
-assert(#s.shots==5 and #s.queue==0 and s.racks[2].ammo==4 and s.loaded[3] and s.loaded[6])
+assert(#s.shots==5 and #s.queue==0 and s.racks[2].ammo==4 and s.loaded[4] and s.loaded[5])
 assert(s.shots[3].target and s.shots[3].top==1400 and s.shots[3].lit)
 old(pilot,{},sky) assert(s.shots[3].authority==1)
 W.advanceMission=advance
@@ -215,6 +222,21 @@ toggle()
 cmd('xma4 ammo 0') assert(not s.loaded[3] and s.racks[2].profile.unlimited==0)
 cmd('xma4 capacity 123') cmd('refill xma4') assert(s.racks[2].ammo==123)
 cmd('reset all') assert(s.racks[2].profile.lifetime==1800 and s.racks[2].ammo==40)
+-- One console salvo must fit two passes over the installed triple banks.
+for _,data in ipairs({{1,3,12},{3,1,24}}) do
+    local plane,slot,limit=unpack(data)
+    W.equip(s,slot,plane)
+    cmd('rcl salvo 3')
+    assert(s.racks[2].profile.salvo==3)
+    cmd('rcl salvo '..limit)
+    typein('rcl salvo '..(limit+1)) tap('enter') run(2)
+    assert(last():find('! ') and s.racks[2].profile.salvo==limit)
+    cmd('rcl salvo 1')
+    cmd('reset sp')
+    assert(s.racks[2].profile.salvo==limit and s.racks[2].delay==480)
+end
+W.equip(s,1,1)
+assert(s.racks[2].code=='XMA4' and s.racks[2].ammo==40)
 cmd('skip 4') run(4)
 assert(pilot.weapons.interceptor=='strigon' and AC6Sortie.save==cp)
 toggle() cmd('skip 5') run(4)
@@ -400,7 +422,7 @@ assert(table.concat(tracks," ")=="sipliClear sipliBet sipliHome sreport0 sreport
 StartStream=previousStart
 tap("enter") run(3)
 assert(M.page=="map" and M.row==3 and not E.phase)
--- A direct jump in Campaign must finish with the developer message.
+-- A direct jump in Campaign continues from Sipli to Bartolomeo.
 M.free=false
 M.missionMenu(3,false) run(3) toggle() cmd("skip 5") run(3)
 s=pilot.weapons
@@ -410,6 +432,19 @@ tap("space") run(45,1/30)
 assert(E.phase=="report" and active("finale/zhcampaign"))
 tap("space") run(2)
 tap("enter") run(3)
+assert(not E.phase and M.page=="brief" and M.mission==4)
+tap("space") run(3)
+assert(M.page=="prep" and not M.free)
+toggle() cmd("skip 4") run(3)
+local b=pilot.weapons
+assert(b.sipli.barto and b.sipli.sweepTick and b.remaining==30)
+toggle() cmd("skip 5") run(3)
+assert(b.finale.barto and b.finale.bonus==6500)
+tap("space") run(45,1/30)
+assert(E.phase=="report" and active("finale/zhbarto"))
+tap("space") run(2)
+tap("enter") run(3)
+if E.phase=="licenses" then tap("enter") run(3) end
 assert(E.phase=="thanks" and active("finale/zhthanks"))
 -- The shop uses grouped bay controls. Its live balance must be editable
 -- here as well as in flight, without replaying purchases or granting stock.

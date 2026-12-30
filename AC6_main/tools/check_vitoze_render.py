@@ -189,9 +189,21 @@ def setup(folder, plain=False):
                 db[sprite.Name]=sprite.States
             end
             local groups,charts,buildings,arcs,overview,sipli,stores=0,0,0,0,0,0,0
+            local mir,a10,jetHud,barto=0,0,0,0
+            local fortLabels={watch=1,gate=1,pillbox=1,armory=1,barracks=1,antenna=1,water=1,train=1,
+                gunpost=1,radar4=1,snake=1,saker=1,blizzard=1}
+            local newLabels=0
             AC6FlightSprites(function(key,file,name)
                 if file:find("^bay/sipli/") then assert(name and not key) sipli=sipli+1 end
-                if file:find("^f16/ugb") or file:find("^f16/rcl") or
+                if file:find("^bay/barto/") then assert(name and not key,file) barto=barto+1 end
+                if fortLabels[file:match("^hud_w_(%w+)$")] then assert(name and key,file) newLabels=newLabels+1 end
+                if file:find("^mir/") then assert(name and key,file) mir=mir+1 end
+                if file:find("^a10/") then assert(name and key,file) a10=a10+1 end
+                if file:find("^hud_w_") and (file:find("mir_") or file:find("a10_") or
+                    file:find("lasm_") or file:find("gpb_") or file:find("sffs_") or file:find("faeb_") or file:find("xagm_")) then
+                    assert(name and key,file)
+                    jetHud=jetHud+1
+                elseif file:find("^f16/ugb") or file:find("^f16/rcl") or
                    file:find("^hud_w_.*ugb_") or file:find("^hud_w_.*rcl_") or file:find("^hud_w_.*ccip$") then
                     assert(name and key,file)
                     stores=stores+1
@@ -204,12 +216,14 @@ def setup(folder, plain=False):
                     groups=groups+1
                     local texture=db[name].Normal.Frames[1].texture
                     if key then assert(texture==db[AC6FlightSpriteName][key].Frames[1].texture,name)
-                    else assert((file:find("^bay/vitoze/") or file:find("^bay/sipli/")) and texture==AC6Media(file)..".png",file) end
+                    else assert((file:find("^bay/vitoze/") or file:find("^bay/sipli/") or file:find("^bay/barto/")) and texture==AC6Media(file)..".png",file) end
                 end
             end)
             assert(buildings==17*36 and arcs==100 and overview==1 and charts>0)
             assert(db.AC6_BayLight.Normal.Frames[1].texture==AC6Media("menu/hangar_ui/falloff")..".png")
-            assert(sipli==130 and stores==36 and groups==1235+charts+buildings+arcs+overview+sipli+stores,groups)
+            assert(mir==277 and a10==310 and jetHud==87)
+            assert(barto==160 and newLabels==13)
+            assert(sipli==130 and stores==36 and groups==1239+barto+newLabels+charts+buildings+arcs+overview+sipli+stores+mir+a10+jetHud,groups)
         """)
     engine.execute(track)
     return engine.globals()

@@ -7,8 +7,8 @@ function AC6FlightSprites(emit)
     local function add(file)
         index=index+1
         -- Inland sprites need just a Normal frame. Keep them out
-        -- of the shared state lookup used by all three missions.
-        if file:find("^bay/vitoze/") or file:find("^bay/sipli/") then
+        -- of the shared state lookup used by all missions.
+        if file:find("^bay/vitoze/") or file:find("^bay/sipli/") or file:find("^bay/barto/") then
             emit(nil,file,"AC6_Land_"..index)
             return
         end
@@ -17,6 +17,7 @@ function AC6FlightSprites(emit)
             or file:find("^bay/rail%d+$") or file:find("^hud_%d$")
             or file:find("^vapor/p") or file:find("^bay/sea/air")
             or file:find("^hud_") or file:find("^f16/") or file:find("^deg%d")
+            or file:find("^mir/") or file:find("^a10/")
             or file:find("^bar%d") or file:find("^dash%d") or file=="bay/smoke"
             or file=="cockpit" or file=="vee" or file=="pole" or file=="nose" or file=="flame"
         emit("K"..index,file,ground and ("AC6_Land_"..index) or nil)
@@ -44,6 +45,7 @@ function AC6FlightSprites(emit)
     series("dash",60)
     for _,file in ipairs({"nose","vee","pole","flame","hud_alert_warning","hud_stall",
         "hud_w_windhover","hud_w_assigned","hud_w_ground","hud_w_ground_lock","hud_w_blocked",
+        "hud_w_seeker_diamond","hud_w_seeker_cross","hud_w_next","hud_w_ground_sp","hud_w_gpb_lock",
         "hud_w_caution","hud_w_garuda2","hud_w_wingman","hud_w_blast","hud_r_overview",
         "hud_r_range","hud_r_charge","hud_r_standby","hud_r_attack","hud_r_cover",
         "hud_r_all_attack","hud_r_all_cover","hud_r_ask_attack","hud_r_ask_cover","hud_r_no_support"}) do
@@ -67,13 +69,15 @@ function AC6FlightSprites(emit)
             add(w..name)
         end
     end
-    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle"}) do
+    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
+        "watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"}) do
         add("hud_w_"..name)
         add("hud_r_"..name)
     end
     series("hud_w_sipli",7,1)
     add("hud_w_radar")
-    for _,name in ipairs({"warlock","quox","steel","yellow","avalanche"}) do add("hud_w_"..name) end
+    for _,name in ipairs({"warlock","quox","steel","yellow","avalanche","snake","saker","blizzard"}) do add("hud_w_"..name) end
+    for _,key in ipairs({"field","sky","monitor","shade"}) do add("hud_r_barto_"..key) end
     series("hud_r_sheet",16)
     series("hud_r_digit",10)
     series("hud_r_missile",18)
@@ -117,16 +121,48 @@ function AC6FlightSprites(emit)
     -- Append new states without renumbering the terrain or existing HUD.
     series("f16/ugb",4,3)
     series("f16/rcl",2,5)
+    local function plate(prefix,name)
+        for _,key in ipairs({"mssl","sp","switch","ready","dry"}) do
+            add(prefix..name.."_"..key)
+        end
+        add(prefix.."esm_"..name.."_mssl")
+        add(prefix.."esm_"..name.."_sp")
+    end
     for _,prefix in ipairs({"hud_w_","hud_w_alert_"}) do
         add(prefix.."ccip")
-        for _,name in ipairs({"ugb","rcl"}) do
-            for _,key in ipairs({"mssl","sp","switch","ready","dry"}) do
-                add(prefix..name.."_"..key)
+        for _,name in ipairs({"ugb","rcl"}) do plate(prefix,name) end
+    end
+    for _,prefix in ipairs({"hud_w_","hud_w_alert_"}) do
+        for _,name in ipairs({"lasm","gpb","sffs","faeb","xagm"}) do plate(prefix,name) end
+        for _,name in ipairs({"mir_xma4","a10_rcl"}) do
+            for _,suffix in ipairs({"_mssl","_sp"}) do
+                add(prefix..name..suffix)
+                add(prefix.."esm_"..name..suffix)
             end
-            add(prefix.."esm_"..name.."_mssl")
-            add(prefix.."esm_"..name.."_sp")
         end
     end
+    for _,dir in ipairs({"mir/","a10/"}) do
+        add(dir.."body")
+        series(dir.."gear",33)
+        series(dir.."store",6,1)
+        for _,side in ipairs({"l","r"}) do
+            series(dir.."flap"..side,33)
+            series(dir.."brake"..side,25)
+            series(dir.."stab"..side,41)
+            if dir=="a10/" then series(dir.."rudder"..side,33) end
+        end
+        if dir=="mir/" then
+            series(dir.."rudder",33)
+            for _,name in ipairs({"gpb","sffs","lasm"}) do series(dir..name,2,5) end
+        else
+            series(dir.."faeb",2,5)
+            series(dir.."rcl",4,3)
+        end
+    end
+    series("bay/barto/air",128)
+    add("bay/barto/sun")
+    add("bay/barto/overview")
+    series("bay/barto/scrub",30)
     -- Generic light/shadow coverage, shared by every inspection view.
     emit("BayLight","menu/hangar_ui/falloff","AC6_BayLight")
 end

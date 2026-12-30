@@ -229,13 +229,15 @@ for mode,half in ipairs({60,50}) do
     for _,offset in ipairs({0,.01,-.01}) do
         local angle=math.rad(p.heading+half+offset)
         o.x,o.y,o.z=p.x+1800*math.sin(angle),p.y,p.z+1800*math.cos(angle)
-        advance(40)
+        advance(1)
+        assert(o.ahead==(offset<=0) and not o.locked,"one-tick cone transition")
+        advance(36)
         assert(s.selected==o and o.locked==(offset<=0))
     end
 end
 print("Cone edges, independent designation and F-16 loadout passed")
 
--- Four contacts must be within 24000 feet to exercise staggered rails.
+-- Four contacts must be within 8 km to exercise staggered rails.
 -- The opening raid now has fewer than four inside the cone.
 local function fourContacts()
     w.reset(p)
@@ -252,18 +254,19 @@ end
 fourContacts()
 assert(#s.salvo==4)
 local planned={unpack(s.salvo)}
-for tick=0,36 do
+local physical={4,3,6,5}
+for tick=0,60 do
     if tick==4 then w.press(p,{},"1") end
     p.x=p.x+1
     w.step(p,{launch=(tick==0 or tick==2) and 2 or nil},b)
-    local n=1+math.floor(tick/12)
+    local n=1+math.floor(tick/20)
     assert(#s.shots==n and #s.queue==4-n and s.racks[2].ammo==40-n)
     for i=1,n do
         local a=s.shots[i]
-        assert(a.age==tick-(i-1)*12 and a.target==planned[i])
-        assert(s.racks[2][i]==720-a.age and not s.loaded[2+i])
+        assert(a.age==tick-(i-1)*20 and a.target==planned[i])
+        assert(s.racks[2][i]==960-a.age and not s.loaded[physical[i]])
         if a.age==0 then
-            local m=AC6Mesh.mounts[2+i]
+            local m=AC6Mesh.mounts[physical[i]]
             close(a.x,p.x+p.fx*m.z+p.rx*m.x+p.ux*m.y)
             close(a.y,p.y+p.fy*m.z+p.ry*m.x+p.uy*m.y)
             close(a.z,p.z+p.fz*m.z+p.rz*m.x+p.uz*m.y)
@@ -278,7 +281,7 @@ assert(#s.queue==3)
 w.respawn(p)
 advance(48)
 assert(#p.weapons.shots==0 and p.weapons.mountMask==63)
-print("XMA4 releases at 0/12/24/36 ticks, independent stations, switch and reset passed")
+print("XMA4 releases at 0/20/40/60 ticks, independent stations, switch and reset passed")
 
 -- Only surplus rounds can refill a station. Check every partial magazine,
 -- including the last two XMA4 rounds and the gap between release ticks.
@@ -287,28 +290,37 @@ for stock=0,8 do
     local rack=s.racks[2]
     rack.ammo=stock
     w.syncMounts(s)
-    for tick=0,760 do
+    for tick=0,1020 do
         w.step(p,{launch=tick==0 and 2 or nil},b)
         local loaded,loading=0,0
         for j=1,4 do
-            if s.loaded[j+2] then loaded=loaded+1 end
+            if s.loaded[physical[j]] then loaded=loaded+1 end
             if rack[j]>0 then loading=loading+1 end
-            assert(s.loaded[j+2]==(rack[j]==0))
+            assert(s.loaded[physical[j]]==(rack[j]==0))
         end
         assert(loaded+loading==math.min(4,rack.ammo))
-        if tick==40 then
+        if tick==60 then
             assert(rack.ammo==math.max(0,stock-4) and loading==rack.ammo)
         elseif tick==360 then
             local d=AC6Draw
             d.begin() w.hud(p,AC6Camera.view(p,1)) d.finish()
-            local bars=0
-            local k=math.min(d.h/1080,d.w/1580)
-            for _,c in pairs(controls) do
-                if c.show and c.file=="./media/solid.png" and c.pos.y>d.h-255*k
-                    and c.size.x==math.floor(4*k+.5) and c.size.y>20*k then bars=bars+1 end
+            local gauges={}
+            for _,o in pairs(controls) do
+                if o.show and o.file=="./media/hud_w_empty.png" then gauges[#gauges+1]=o end
             end
-            assert(bars==loading,"wrong number of XMA4 reload indicators")
-        elseif tick==760 then
+            assert(#gauges==4)
+            table.sort(gauges,function(a,b) return a.pos.x<b.pos.x end)
+            for i,icon in ipairs(gauges) do
+                local area=0
+                for _,c in pairs(controls) do
+                    if c.show and c.file=="./media/solid.png" and c.pos.x>=icon.pos.x and c.pos.y>=icon.pos.y
+                        and c.pos.x+c.size.x<=icon.pos.x+icon.size.x and c.pos.y+c.size.y<=icon.pos.y+icon.size.y then
+                        area=area+c.size.x*c.size.y
+                    end
+                end
+                assert((area>0)==(rack[i]>0),"wrong XMA4 station refilling at stock "..stock)
+            end
+        elseif tick==1020 then
             assert(loaded==rack.ammo and loading==0)
         end
     end

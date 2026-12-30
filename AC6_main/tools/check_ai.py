@@ -114,7 +114,7 @@ for pass=1,2 do
         w.step(pilot,{},b)
         if test.airMissiles[1] and test.airMissiles[1].ally then wingFire=true end
         if pass==2 and i==1 then
-            assert(test.support.wingMSSL==test.tick+288 and not jet.wingMSSL)
+            assert(test.support.wingMSSL==test.tick+480 and not jet.wingMSSL)
             assert(jet.nextShot==1+2*(1380+45))
         end
         if bandit.health<=2-pass then break end
@@ -150,23 +150,23 @@ do
     local lead,s,wing,t,order=setup(1700)
     w.step(lead,{},clear)
     assert(#s.airMissiles==1 and s.airMissiles[1].weapon=="MSSL" and wing.nextShot==999999)
-    assert(wing.specialAmmo==40 and wing.wingMSSL==289)
+    assert(wing.specialAmmo==40 and wing.wingMSSL==481)
     order()
     w.step(lead,{},clear)
-    assert(#s.airMissiles==1 and wing.wingMSSL==289)
+    assert(#s.airMissiles==1 and wing.wingMSSL==481)
     lead,s,wing,t=setup(5100)
     w.step(lead,{},blocked)
     assert(#s.airMissiles==0 and wing.specialAmmo==40)
     w.step(lead,{},clear)
     local a=s.airMissiles[1]
     assert(a and a.weapon=="XMA4" and a.target==1 and wing.specialAmmo==39)
-    assert(wing.wingSP==s.tick+720 and wing.nextShot==999999)
+    assert(wing.wingSP==s.tick+960 and wing.nextShot==999999)
     for i=1,719 do
         w.step(lead,{},clear)
         if t.health<3 then break end
     end
     assert(t.health==2,"SP must use the normal friendly damage path")
-    for _,entry in ipairs({{7400,"XMA4"},{4100,"UGB"},{4100,"XMA4","ground"}}) do
+    for _,entry in ipairs({{8100,"XMA4"},{4100,"UGB"},{4100,"XMA4","ground"}}) do
         lead,s,wing=setup(unpack(entry))
         w.step(lead,{},clear)
         assert(#s.airMissiles==0 and wing.specialAmmo==40)

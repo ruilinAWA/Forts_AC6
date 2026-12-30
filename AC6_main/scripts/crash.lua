@@ -20,9 +20,9 @@ end
 local white=Colour(255,255,255,255)
 local function sat(x) return min(1,max(0,x)) end
 local function tint(r,g,b,a) return Colour(floor(r),floor(g),floor(b),floor(sat(a)*255+.5)) end
-function C.event(x,y,z,fx,fz,air)
+function C.event(x,y,z,fx,fz,air,plane)
     local kind=air and "air" or y<10 and not (AC6Camera.scene or AC6Bay).isLand(x,z) and "sea" or "land"
-    return {x=x,y=max(1,y),z=z,bearing=math.atan2(fx,fz),kind=kind}
+    return {x=x,y=max(1,y),z=z,bearing=math.atan2(fx,fz),kind=kind,plane=plane}
 end
 local function debrisFor(event)
     local debris={}
@@ -103,19 +103,26 @@ local function shard(x,y,u,v,a,b,c)
     D.tri(floor(x),floor(y),floor(u),floor(v),floor(a),floor(b),-63,c)
 end
 -- Detach the actual flying mesh. Never transform the shared flight vertices.
-local pieces={{x=-2.8,y=0,z=-1},{x=2.8,y=0,z=-1},{x=0,y=2,z=-5}}
-for _,face in ipairs(AC6Mesh.faces) do
-    local a,b,c=face[1],face[2],face[3]
-    local index
-    if face.section=="wing" and min(math.abs(a.x),math.abs(b.x),math.abs(c.x))>=1 then
-        index=a.x<0 and 1 or 2
-    elseif face.section=="fin" then index=3 end
-    if index then
-        local piece=pieces[index]
-        piece[#piece+1]=face
+local broken={}
+local function wreckage(t,air,plane)
+    local model=AC6Airframes and AC6Airframes[plane] or AC6Mesh
+    local pieces=broken[model]
+    if not pieces then
+        local w=plane==3 and 5 or 2.8
+        pieces={{x=-w,y=0,z=-1},{x=w,y=0,z=-1},{x=0,y=2,z=plane==3 and -7 or -5}}
+        for _,face in ipairs(model.faces) do
+            local a,b,c=face[1],face[2],face[3]
+            local index
+            if face.section=="wing" and min(math.abs(a.x),math.abs(b.x),math.abs(c.x))>=1 then
+                index=a.x<0 and 1 or 2
+            elseif face.section=="fin" or (plane==3 and face.section=="tail") then index=3 end
+            if index then
+                local piece=pieces[index]
+                piece[#piece+1]=face
+            end
+        end
+        broken[model]=pieces
     end
-end
-local function wreckage(t,air)
     local travel=(1-exp(-1.45*t))/1.45
     for i,piece in ipairs(pieces) do
         local side=i==1 and -1 or i==2 and 1 or 0
@@ -232,7 +239,7 @@ local function blast(e,t,items)
         end
         puff(glow,0,3,drift,24,20,tint(255,223,127,1.4-2.6*t))
     end
-    wreckage(t,air)
+    wreckage(t,air,e.plane)
     fragments(t,air,items)
     if sea then
         for i=1,7 do

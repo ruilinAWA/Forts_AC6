@@ -1,4 +1,4 @@
-"""Extract Mission 03 briefing, voice cues and launch cards from the 30 Hz capture."""
+"""Extract the 30 Hz mission 03 or 04 briefing. Pass the capture path, then --m04 for Bartolomeo."""
 import os
 import sys
 from pathlib import Path
@@ -8,9 +8,11 @@ import numpy as np
 
 source=Path(sys.argv[1]).resolve()
 ff=os.environ.get('FFMPEG','ffmpeg')
-audio=Path('media/menu/m03')
+fortress='--m04' in sys.argv
+if fortress: sys.argv.remove('--m04')
+audio=Path('media/menu')/('m04' if fortress else 'm03')
 audio.mkdir(exist_ok=True,parents=True)
-out=Path('../AC6_map/media/menu/m03')
+out=Path('../AC6_map')/audio
 out.mkdir(exist_ok=True,parents=True)
 rate=30
 # Frame numbers in the original recording. The table animation repeats every 720 frames.
@@ -20,6 +22,15 @@ posters={'world':555,'forces':715,'plain':870,'front':1161,'grid':1436,'orbit':1
 cards={'intro':276,'start1':3480,'start2':3540,'start3':3570}
 segments=[(565,640),(644,804),(806,949),(950,1075),(1078,1303),(1306,1498),
           (1502,1701),(1705,1861),(1864,2026),(2029,2160),(2163,2302),(2304,2338),(2822,2883)]
+if fortress:
+    # Report starts after the menu fade. The mountain table repeats at 24 s.
+    # Stop before the return to the menu. There is no voiced outro in this recording.
+    shots={'report':(45,1050),'deploy':(1050,1140),'orbit':(1140,1860),'outro':(2529,2592)}
+    posters={'world':304,'forces':413,'ridge':509,'fortress':737,'grid':1099,
+             'orbit':1254,'ready':1680,'outro':2573}
+    cards={'start1':3300,'start2':3360,'start3':3390}
+    cuts=[282,377,499,608,713,963,1300,1466,1610,1807,1982,2088,2229]
+    segments=list(zip(cuts,cuts[1:]))
 
 def run(*args):
     return subprocess.check_output([ff,'-nostdin','-v','error','-y',*map(str,args)])
@@ -48,7 +59,8 @@ def clean():
     erase=planes('if(gt(y,127),0,x)')
     area=planes('if(gt(x,127),0,255)')
     blur='boxblur=12:2:6:2'
-    return ('settb=1/30,setpts=N,split[frame][text];[text]crop=1040:120:180:840,'
+    area_size='1140:150' if fortress else '1040:120'
+    return (f'settb=1/30,setpts=N,split[frame][text];[text]crop={area_size}:180:840,'
             'split[base][mask];[mask]extractplanes=y,'
             "lut=y='if(gt(val,82),255,0)',dilation,dilation,split[m1][m2];"
             '[m2]scale=iw/2:ih/2[m3];[m1][m3]mergeplanes=0x001010:yuv420p,'

@@ -1,4 +1,4 @@
-"""Bake transparent text and instrument artwork for both mission endings."""
+"""Bake transparent text and instrument artwork for the campaign endings."""
 from pathlib import Path
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
@@ -13,6 +13,7 @@ def canvas(w,h,color=None):
     im=Image.new('RGBA',(w,h),color or (0,0,0,0))
     d=ImageDraw.Draw(im)
 def save(key):
+    if "--barto" in sys.argv and not (key.endswith(("barto","panel4","licenses","thanks","failed_ops")) or "breport" in key or key.startswith("track_")):return
     if "--sipli" in sys.argv and not (key.endswith("sipli") or "sreport" in key or key=="row_grounds" or key.startswith("track_")):return
     if "--airlift" in sys.argv and key not in ("row_c17","row_abn","row_ifv"):return
     if '--vitoze' in sys.argv and not (key.endswith('thanks') or 'vreport' in key):
@@ -23,7 +24,7 @@ def save(key):
         return
     if '--results' in sys.argv:
         import re
-        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|[vs]?report\d|alive|lost|proceed|advance)',key):
+        if not re.fullmatch(r'grid|missing|percent|brackets|grade[SABCD]|d\d|row_\w+|(zh|ru|en)(campaign|free|panel|thanks|[vsb]?report\d|alive|lost|proceed|advance)',key):
             return
     if '--text-only' in sys.argv and (key in ('grid','zone') or key.endswith('_surface')):
         return
@@ -127,7 +128,11 @@ for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-1
     canvas(240,36)
     txt(1,18,v,30,mono=True)
     save('row_'+k)
-for k,v in dict(garuda1='GARUDA 1',garuda2='GARUDA 2',windhover='WINDHOVER',avalanche='AVALANCHE',mir='MIR-2000-5',ah64='AH-64',f4e='F-4E').items():
+for k,v in dict(garuda1='GARUDA 1',garuda2='GARUDA 2',windhover='WINDHOVER',avalanche='AVALANCHE',mir='MIR-2000-5',ah64='AH-64',f4e='F-4E',
+                watch='WATCH TOWER',gate='GATE',pillbox='PILLBOX',armory='ARMORY',barracks='BARRACKS',
+                antenna='ANTENNA',water='WATER TANK',gunpost='GUN TOWER',radar4='ESM',aaa='AA GUN',
+                howitzer='HOWITZER',sam='SAM',apc='APC',tank='TANK',tent='TENT',container='CONTAINER',
+                launcher='LAUNCHER',vehicle='VEHICLE',snake='SNAKE PIT',warlock='WARLOCK',quox='QUOX',train='AMD TRAIN',su33='STRIGON',f16='F-16C').items():
     canvas(160,22)
     txt(80,11,v,19,'white',158,mid=True,mono=True)
     save('track_'+k)
@@ -156,10 +161,15 @@ sreport=[
     '这次任务应该可以让他们充分领教到我军的实力。|This mission should have given them a good taste/of what our forces are capable of.|Теперь они должны хорошо представлять, на что способны наши войска.',
     '很快我们就可以将 Estovakian 军全部赶出 Khesed 岛。|Soon we’ll be able to drive all Estovakian forces out of Khesed.|Скоро мы сможем полностью вытеснить войска Эстовакии с острова Хесед.',
 ]
+breport=[
+    '我们已经成功夺回 Bartolomeo 要塞。|We have retaken Bartolomeo Fortress.|Мы отбили крепость Бартоломео.',
+    '由于这次任务的顺利完成，/Emmeria 军已经重新获得了 Khesed 岛的全面控制权。/一项反攻大陆的计划正在筹划中。|With the success of this operation, Emmerian forces/are once again in full control of Khesed Island./Plans for a counteroffensive on the mainland are under way.|Благодаря успеху операции войска Эммерии/вернули под свой контроль весь остров Хесед./Началась подготовка к контрнаступлению на материке.',
+    '我们要开始准备真正的战斗了。|It’s time to prepare for the real fight.|Пора готовиться к настоящему сражению.',
+]
 for lang,code in enumerate(['zh','en','ru']):
-    for stem,lines in (('report',report),('vreport',vreport),('sreport',sreport)):
+    for stem,lines in (('report',report),('vreport',vreport),('sreport',sreport),('breport',breport)):
         for i,s in enumerate(lines):
-            canvas(1540,104)
+            canvas(1540,152 if stem=="breport" else 104)
             for j,line in enumerate(s.split('|')[lang].split('/')):
                 txt(2,26+j*48,line,32,'#dbdeec',1510)
             save(code+stem+str(i))
@@ -209,35 +219,68 @@ for lang,code in enumerate(['zh','en','ru']):
                (254,132),(245,125),(235,121),(231,124),(228,119)],light)
     d.polygon([(232,112),(241,110),(237,114)],'#21223d')
     txt(322,100,'〉〉',22)
-    txt(366,100,'任 务  01/Gracemeria（首 都）侵 攻 作 战|Mission 01/Invasion of Gracemeria|Миссия 01/Вторжение в Грейсмерию',23)
-    txt(322,130,'〉〉〉',22)
-    txt(382,130,'战 果|Results|Итоги',22)
-    def panel(x,y,r,b,title):
-        d.rectangle((x,y,r,b),fill=(4,6,36,133),outline=rule,width=1)
-        d.rectangle((x+1,y+1,r-1,y+37),fill=(3,5,27,180))
-        d.line((x,y+38,r,y+38),fill=rule,width=1)
-        txt(x+8,y+20,'[ '+title.split('|')[lang]+' ]',21,light,r-x-16)
-    panel(206,192,694,425,'等 级|RANK|РАНГ')
-    txt(215,253,'总 评|Overall|Оценка',26,width=101)
-    txt(322,253,':',26)
-    panel(206,425,694,627,'得 分|SCORE|ОЧКИ')
-    for y,s in [(485,'奖 励|Bonus|Бонус'),(522,'个人得分|Your score|Ваши очки'),(605,'团队得分|Team score|Очки команды')]:
-        txt(215,y,s,26,width=175)
-        txt(399,y,':',26)
-    d.line((207,582,627,582),fill=rule)
-    panel(206,627,694,709,'时 间|TIME|ВРЕМЯ')
-    panel(206,709,446,792,'总 伤 害|DAMAGE|УРОН')
-    panel(446,709,694,792,'僚 机|WINGMAN|ВЕДОМЫЙ')
-    panel(724,192,1728,665,'个 人 击 毁|YOUR KILLS|ВАШИ ПОБЕДЫ')
-    panel(724,665,1728,792,'击 杀 百 分 比|KILL SHARE|ДОЛЯ ПОБЕД')
-    for x,y,right,title in [(733,730,938,'友 军|Allies|Союзники'),(733,769,938,'玩 家|Player|Игрок'),
-                            (1164,730,1355,'* 机炮|* Gun|* Пушка'),(1164,769,1355,'* 特殊武器|* Special|* Спецоружие'),
-                            (1424,730,1645,'* 导弹|* Missiles|* Ракеты'),(1424,769,1645,'* COMBO|* Combo|* Комбо')]:
-        txt(x,y,title,25,width=right-x-78)
-        txt(right-74,y,':',24,mono=True)
-    txt(249,689,':',29,mono=True)
-    save(code+'panel')
-    # Mission 03 alone has operation grades in the open area under Overall.
+    badge=im
+    for barto in (False,True):
+        if '--barto' in sys.argv and not barto: continue
+        im=badge.copy()
+        d=ImageDraw.Draw(im)
+        if not barto:txt(366,100,'任 务  01/Gracemeria（首 都）侵 攻 作 战|Mission 01/Invasion of Gracemeria|Миссия 01/Вторжение в Грейсмерию',23)
+        txt(322,130,'〉〉〉',22)
+        txt(382,130,'战 果|Results|Итоги',22)
+        def panel(x,y,r,b,title):
+            d.rectangle((x,y,r,b),fill=(4,6,36,133),outline=rule,width=1)
+            d.rectangle((x+1,y+1,r-1,y+37),fill=(3,5,27,180))
+            d.line((x,y+38,r,y+38),fill=rule,width=1)
+            txt(x+8,y+20,'[ '+title.split('|')[lang]+' ]',21,light,r-x-16)
+        panel(206,192,694,425,'等 级|RANK|РАНГ')
+        txt(215,253,'总 评|Overall|Оценка',26,width=101)
+        txt(322,253,':',26)
+        panel(206,425,694,627,'得 分|SCORE|ОЧКИ')
+        score='总 点 数|Points|Очки' if barto else '个人得分|Your score|Ваши очки'
+        result='参与总分|Total earned|Итог' if barto else '团队得分|Team score|Очки команды'
+        for y,s in [(485,'奖 励|Bonus|Бонус'),(522,score),(605,result)]:
+            txt(215,y,s,26,width=175)
+            txt(399,y,':',26)
+        d.line((207,582,627,582),fill=rule)
+        panel(206,627,694,709,'时 间|TIME|ВРЕМЯ')
+        panel(206,709,446,792,'总 伤 害|DAMAGE|УРОН')
+        panel(446,709,694,792,'僚 机|WINGMAN|ВЕДОМЫЙ')
+        panel(724,192,1728,665,'目 标 摧 毁|DESTROYED TARGETS|УНИЧТОЖЕНО ЦЕЛЕЙ' if barto else '个 人 击 毁|YOUR KILLS|ВАШИ ПОБЕДЫ')
+        panel(724,665,1728,792,'击 杀 百 分 比|KILL SHARE|ДОЛЯ ПОБЕД')
+        for x,y,right,title in [(733,730,938,'友 军|Allies|Союзники'),(733,769,938,'玩 家|Player|Игрок'),
+                                (1164,730,1355,'* 机炮|* Gun|* Пушка'),(1164,769,1355,'* 特殊武器|* Special|* Спецоружие'),
+                                (1424,730,1645,'* 导弹|* Missiles|* Ракеты'),(1424,769,1645,'* COMBO|* Combo|* Комбо')]:
+            txt(x,y,title,25,width=right-x-78)
+            txt(right-74,y,':',24,mono=True)
+        txt(249,689,':',29,mono=True)
+        save(code+('panel4' if barto else 'panel'))
+    canvas(1040,32)
+    txt(4,16,'任 务  04/Bartolomeo 要 塞 攻 略 战|Mission 04/Bartolomeo Fortress|Миссия 04/Крепость Бартоломео',23)
+    save(code+'barto')
+    canvas(1320,52,(5,12,26,165))
+    txt(660,26,'两项行动失败     回车  重试     退格  退出|TWO OPERATIONS FAILED     ENTER  Retry     BACKSPACE  Exit|ДВЕ ОПЕРАЦИИ ПРОВАЛЕНЫ     ENTER  Повтор     BACKSPACE  Выход',28,'#e6eef6',1296,True)
+    save(code+'failed_ops')
+    # No recorded button prompts or scores. The shop grants permission,
+    # not ownership. This card is shown only on a first campaign unlock.
+    canvas(1920,1080)
+    d.rectangle((156,54,254,152),outline='#a5adbe',width=2)
+    for x,y in [(176,93),(218,76),(218,113)]:
+        d.rectangle((x,y,x+15,y+15),outline='#b2bbce',width=2)
+    d.line([(191,100),(204,100),(204,83),(218,83)],fill='#b2bbce',width=2)
+    d.line([(204,100),(204,120),(218,120)],fill='#b2bbce',width=2)
+    for j,tag in enumerate(['战 役|Campaign|Кампания','格 纳 库|Hangar|Ангар','任务 04 / Bartolomeo 要塞攻略战|Mission 04 / Bartolomeo Fortress|Миссия 04 / Крепость Бартоломео']):
+        txt(272,74+30*j,'>'*(j+1),22,'#a4acbc')
+        txt(298+14*j,74+30*j,tag,22,'#b7bfd2')
+    txt(154,232,'[ 飞 机 ]|[ Aircraft ]|[ Самолёт ]',22,'#afbcd2')
+    txt(806,232,'[ 涂 装 ]|[ Colour ]|[ Окраска ]',22,'#afbcd2')
+    for j,craft in enumerate(['Mirage2000-5','A-10A Thunderbolt II']):
+        txt(155,291+75*j,craft,38,mono=True)
+        txt(806,291+75*j,'EMMERIA',38,mono=True)
+    d.line((0,828,1919,828),fill=(111,139,196,68))
+    txt(151,858,'已有新的飞机可供购买。|New aircraft are available for purchase.|Новые самолёты доступны для покупки.',31,'#b7bfd2')
+    txt(1540,1006,'左键  确认|LMB  Confirm|ЛКМ  Далее',28,'#c3ccee',280)
+    save(code+'licenses')
+    # Multi-operation missions list sector grades below the overall grade.
     canvas(1040,32,'#0a0d27')
     txt(4,16,'任 务  03/Sipli 平 原 战|Mission 03/Sipli Field|Миссия 03/Битва на равнине Сипли',23)
     save(code+'sipli')
@@ -262,12 +305,12 @@ for lang,code in enumerate(['zh','en','ru']):
     d.rectangle((2,2,1117,77),fill='#161e46')
     d.line((2,78,1117,78),fill='#66749d')
     d.rectangle((39,26,43,53),fill='#80deff')
-    txt(63,40,'战役  /  任务 03「Sipli 平原战」完成|Campaign  /  Mission 03 complete  /  Sipli Field|Кампания  /  Миссия 03 пройдена  /  Равнина Сипли',28,'#d4e6ff',690)
+    txt(63,40,'战役  /  任务 04「Bartolomeo 要塞攻略战」完成|Campaign  /  Mission 04 complete  /  Bartolomeo Fortress|Кампания  /  Миссия 04 пройдена  /  Крепость Бартоломео',28,'#d4e6ff',690)
     for j in range(15):
         x=784+20*j
-        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<3 else '#38456b')
+        d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<4 else '#38456b')
     lines=[
-        '你已完成当前开放的全部战役任务（3/15）。|You’ve completed all available campaign missions (3/15).|Вы прошли все доступные задания кампании (3/15).',
+        '你已完成当前开放的全部战役任务（4/15）。|You’ve completed all available campaign missions (4/15).|Вы прошли все доступные задания кампании (4/15).',
         '进度仅在本次 Forts 对局中保留。|Progress is kept only for this Forts session.|Прогресс сохраняется только в текущей сессии Forts.',
         '感谢你一路飞到这里，Garuda 1！后续任务将陆续开放。|Thanks for flying with us, Garuda 1! More missions are coming.|Спасибо за полёт, Garuda 1! Впереди новые задания.']
     for j,line in enumerate(lines):

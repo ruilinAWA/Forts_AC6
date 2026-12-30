@@ -22,8 +22,8 @@ for level,row in ipairs({{24,800,99,40},{24,800,99,40},{46,800,99,40},{82,720,89
     local p,s=start(level)
     local function stock()
         assert(s.gunAmmo==row[2] and s.racks[1].ammo==row[3] and s.racks[2].ammo==row[4])
-        assert(s.racks[1].delay==(level==5 and 360 or 288))
-        assert(s.racks[2].delay==(level==5 and 900 or 720))
+        assert(s.racks[1].delay==(level==5 and 600 or 480))
+        assert(s.racks[2].delay==(level==5 and 1200 or 960))
     end
     stock()
     for _,o in ipairs(s.targets) do
@@ -40,9 +40,9 @@ for level,row in ipairs({{24,800,99,40},{24,800,99,40},{46,800,99,40},{82,720,89
         local r=s.racks[mode]
         assert(r.ammo==row[2+mode]-1 and r[1]==r.delay)
         for i=1,r.delay-1 do w.step(p,{},sky) end
-        assert(r[1]==1 and not s.loaded[2*mode-1])
+        assert(r[1]==1 and not s.loaded[w.station(r,1)])
         w.step(p,{},sky)
-        assert(r[1]==0 and s.loaded[2*mode-1])
+        assert(r[1]==0 and s.loaded[w.station(r,1)])
     end
     w.step(p,{tap=true},sky)
     assert(s.gun==15 and s.gunAmmo==row[2]-(level<=2 and 0 or 1))

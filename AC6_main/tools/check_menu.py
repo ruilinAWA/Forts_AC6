@@ -194,13 +194,23 @@ tap('a') assert(M.page=='map' and M.row==15)
 tap('d') assert(M.page=='map' and M.row==1)
 tap('mouse right') assert(M.page=='difficulty')
 tap('space','backspace') assert(M.page=='difficulty')
-tap('enter','d','d','d','space') assert(M.page=='map' and M.row==4 and M.status==13)
+tap('enter','d','d','d','space') assert(M.page=='intro' and M.mission==4)
+tap('backspace') assert(M.page=='map' and M.row==4)
 pressAt(223,341) assert(M.page=='intro')
 tap('backspace') assert(M.page=='map' and M.row==1)
 tap("right") assert(M.page=="map" and M.row==2)
 tap("right","enter") assert(M.page=="intro" and M.mission==3)
 tap("backspace") assert(M.page=="map" and M.row==3)
-for i=4,15 do tap("right","enter") assert(M.page=="map" and M.row==i) end
+tap("right","enter") assert(M.page=="intro" and M.mission==4)
+for _,lang in ipairs({"en","ru","zh"}) do
+    AC6Settings.locale=lang
+    run(2)
+    local card=active("menu/m04/"..lang.."/intro")
+    assert(card and not active("menu/base") and card.pos.x==0 and card.pos.y==0)
+    assert(card.size.x==screenW and card.size.y==screenH)
+end
+tap("backspace") assert(M.page=="map" and M.row==4)
+for i=5,15 do tap("right","enter") assert(M.page=="map" and M.row==i and M.status==13) end
 tap('right','enter') run(242)
 assert(M.page=='brief')
 tap('space') assert(M.page=='prep' and current:find('music/41.mp3')) tap('enter')

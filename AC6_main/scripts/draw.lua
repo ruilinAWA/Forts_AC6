@@ -81,7 +81,9 @@ local batch,building={}
 -- frame. Bound the native child lookup for these writes. Each group owns
 -- a contiguous interval of the painter's list, including the menu on top.
 local flightSlots,bayParents,standby
-local groupSize,groupCount=96,56
+-- Two Thunderbolts plus masked standby slots need about 7,000 slots.
+-- Reserve the window order up front. Sprite controls still grow on demand.
+local groupSize,groupCount=96,96
 local function parentFor(i)
     if not flightSlots then return root end
     -- A larger scene can grow the frontmost batch without a hard cap.
@@ -708,7 +710,9 @@ end
 -- Keep changing pitch ticks and contact counts from rebinding the fixed
 -- instruments. These gaps contain no visible controls.
 function D.hudBand(key)
-    if inland and airspaceUsed then D.landBand(key) end
+    -- The fixed loadout follows the seeker. A narrow gap absorbs NEXT
+    -- and the capture cursor without pushing the radar into a new block.
+    if inland and airspaceUsed then D.landBand(key,key=="ammo") end
 end
 
 -- Only the leading, static scenery pass may be replayed. Camera fields are
@@ -737,7 +741,7 @@ function D.landCached(cam,low,shadowZ,stations)
     -- A fixed runway has persistent field and building boundaries.
     -- In open flight clipping changes too quickly for those fixed bands.
     a.turning=turning
-    a.flexible=stations==AC6Sipli or (turning and not shadowZ and cam.y>160)
+    a.flexible=stations==AC6Sipli or stations==AC6Bartolomeo or (turning and not shadowZ and cam.y>160)
     a.first=count
     groundPass=true
     return false

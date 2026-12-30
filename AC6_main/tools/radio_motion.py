@@ -12,6 +12,9 @@ takes = {
     "special": (2,34.85,52), "wind": (2,28.40,86),
     "av": (2,79.45,62), "fleet": (2,42.65,82),
     # --vitoze uses only the two valley recordings (07-26-32 and 09-28-18).
+    # --barto uses the three unit introductions and the final tank push.
+    "bwest": (5,135.43,44), "beast": (5,139.35,35),
+    "bsnake": (5,142.94,65), "bpush": (5,556.10,45),
     "vwatch": (4,10.60,49), "vtower": (4,16.60,54), "vpass": (3,128.10,55),
     "vwing": (3,135.72,56), "vav": (4,350.43,56), "vwind": (4,363.78,57),
 }
@@ -19,10 +22,10 @@ takes = {
 if __name__ == "__main__":
     dest = out / "motion"
     dest.mkdir(exist_ok=True)
-    valley = sys.argv[1] == "--vitoze"
-    sources = sys.argv[2:] if valley else sys.argv[1:]
+    group = {"--vitoze": 1, "--barto": 2}.get(sys.argv[1], 0)
+    sources = sys.argv[2:] if group else sys.argv[1:]
     for key,(source,start,n) in takes.items():
-        if (source>2) != valley:
+        if (source-1)//2 != group:
             continue
         # Give the entire take a shared palette to avoid flicker between frames.
         # Separate passes avoid the 64-frame split queue of Forts' FFmpeg.

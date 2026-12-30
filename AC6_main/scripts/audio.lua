@@ -100,7 +100,7 @@ end
 -- Only suspend the sortie stream. ATC, navigation and the other effects
 -- stay live, and the same music handle resumes on the return flight.
 local function fieldMix()
-    if key~="03" or not valid(channel) then return end
+    if (key~="03" and key~="04A" and key~="04B") or not valid(channel) then return end
     -- The final ATC call may have ended, or the player may have changed
     -- the volume, while the stream was paused.
     if not atField and S.musicMode==1 and AdjustStreamVolume then
@@ -165,7 +165,7 @@ local function effect(k,file)
 end
 function music.launch(mode,station,code)
     if code=="RCL" then effect(2+station,"rcl.mp3") return end
-    if code=="UGB" then effect(2+station,"ugb.mp3") return end
+    if code=="UGB" or code=="GPB" or code=="SFFS" or code=="FAEB" then effect(2+station,"ugb.mp3") return end
     effect((mode-1)*2+station,mode==1 and "mssl.mp3" or "xma4.mp3")
 end
 -- Only the locally rendered pilot owns the sustained streams. The
@@ -245,7 +245,7 @@ function music.play(name,loop)
         return false
     end
     channel,key,repeatTrack=id,name,loop
-    if name~="03" then atField=false elseif atField then fieldMix() end
+    if name~="03" and name~="04A" and name~="04B" then atField=false elseif atField then fieldMix() end
     if Log then Log("[AC6] playing "..name.." "..file) end
     return true
 end
@@ -304,7 +304,7 @@ local function dialogue(folder,index)
     if ok and valid(id) then cue=id end
 end
 function music.briefLine(index,mission)
-    dialogue(mission==3 and "/media/menu/m03/line" or mission==2 and "/media/menu/m02/line" or "/media/menu/m01/line",index)
+    dialogue("/media/menu/m0"..(mission or 1).."/line",index)
 end
 -- Navigation ticks have their own stream. Only leaving a selection
 -- screen supersedes the question about that screen.
@@ -312,7 +312,7 @@ function music.wingPrompt(name)
     dialogue("/media/menu/",name)
 end
 function music.reportLine(index,mission)
-    dialogue(mission==3 and "/media/finale/sreport" or mission==2 and "/media/finale/vreport" or "/media/finale/report",index)
+    dialogue(mission==4 and "/media/finale/breport" or mission==3 and "/media/finale/sreport" or mission==2 and "/media/finale/vreport" or "/media/finale/report",index)
 end
 -- A weapon change must not interrupt the evacuation or strike cue.
 function music.missionEffect(name)
@@ -328,10 +328,10 @@ function music.pauseBrief(paused)
     if valid(cue) then pcall(PauseStream,cue,paused,0) end
     if valid(missionFx) then pcall(PauseStream,missionFx,paused,0) end
 end
-function music.startMatch(mission,servicing)
+function music.startMatch(mission,servicing,assault)
     music.stop()
-    atField=mission==3 and servicing==true
-    return music.play(mission==3 and "03" or mission==2 and "02" or "01A")
+    atField=(mission==3 or mission==4) and servicing==true
+    return music.play(mission==4 and (assault and "04B" or "04A") or mission==3 and "03" or mission==2 and "02" or "01A")
 end
 
 -- Some Forts builds finish individual files even in a looping series.

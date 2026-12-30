@@ -119,7 +119,7 @@ local function behind(q,p)
     if s.tick<(q.lookAgain or 0) then return end
     q.lookAgain=s.tick+60
     for _,o in ipairs(s.targets) do
-        if o.kind=="air" and not o.rotor and o.health>0 then
+        if o.kind=="air" and not o.rotor and not o.unmarked and o.health>0 then
             local x,y,z=o.x-p.x,o.y-p.y,o.z-p.z
             local d=x*x+y*y+z*z
             local dot=x*p.fx+y*p.fy+z*p.fz
@@ -136,6 +136,7 @@ local function watch(q,p)
     if tracked then q.trackedAt=s.tick end
     q.tracked=tracked
 end
+R.watch=watch
 local function recent(now,at,after)
     return at and at>=(after or 0) and now>=at and now-at<180
 end
@@ -175,6 +176,12 @@ local function acknowledge(q,s)
     if order.started~=q.request then
         local zones=s.sipli.zones
         q.request,q.replies=order.started,{}
+        if s.sipli.barto then
+            if active(s.friends,"avalanche") then q.replies[1]="btAck"
+            elseif zones[1].success and active(s.friends,"warlock") then q.replies[1]="spWarlockAck"
+            else q.replies[1]="spAcquired" end
+            return q.replies[1]
+        end
         if zones[1].success and active(s.friends,"warlock") then
             q.replies[#q.replies+1]="spWarlockAck"
         end
@@ -196,6 +203,7 @@ function R.combat(q,p,t,room,play)
     local name=q.ready and personal(q,p,t,alive)
     if not name then
         if reply then name=reply
+        elseif s.sipli.barto and recent(s.tick,s.blizzardHit) then name="btBlizzard"
         elseif recent(s.tick,q.trackedAt) and not q.tracked and t>=q.warning then name="spLost"
         elseif alive and recent(s.tick,s.wingEvaded) then name="spEvade"
         elseif recent(s.tick,s.allyDamaged) and not q.engine then name="spEngine"
@@ -203,9 +211,11 @@ function R.combat(q,p,t,room,play)
         elseif recent(s.tick,s.allyLaunch) and t>=(q.nextAlly or 0) then name="spAllyFox"
         elseif s.feed[1] and s.feed[1].ttl>710 and (s.feed[1].model=="mir" or s.feed[1].model=="f4e") then name="spEject" end
     end
-    if name and clips[name].length+.3<room then
-        if not play(q,name,t) then return end
-        if name==reply then table.remove(q.replies,1)
+    local line=name
+    if s.sipli.barto then line=AC6FortressRadio.tactical(name,s,alive,q.ready) end
+    if line and clips[line].length+.3<room then
+        if not play(q,line,t) then return end
+        if reply and name==reply then table.remove(q.replies,1)
         elseif name=="spLocked" or name=="spRadar" or name=="spLost" or name=="spSix" or name=="spEvadeOne" then
             q.short,q.warning=not q.short,t+18
         elseif name=="spGuns" then q.nextGuns=t+26

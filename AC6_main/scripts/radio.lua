@@ -33,7 +33,7 @@ local timeline={
         {46,"enemy"},{56,"pursuit"},{87,"hit"},{91,"confused"},{96,"captain"},
     },
     egress={{.1,"clear"},{4.7,"promise"}},
-    front={},
+    front={},bfront={},assault={},
     sweep={{1,"sipliOrders"},{7.55,"sipliPursue"},{15.4,"sipliSupport"},{28,"sipliGunners"}},
     vitoze={},vhome={{.1,"vhome"}},
 }
@@ -44,6 +44,10 @@ local function phaseTime(s)
         if f then
             if f.phase=="egress" then return "shome",(f.exitTicks-f.exitLeft)/120 end
             return nil,0
+        end
+        if ops.barto then
+            if ops.sweepTick then return "assault",(s.tick-ops.sweepTick)/120 end
+            return "bfront",s.tick/120
         end
         if ops.sweepTick then return "sweep",(s.tick-ops.sweepTick)/120 end
         if ops.complete then return "regroup",(s.tick-ops.complete)/120 end
@@ -83,6 +87,9 @@ local personal={
     spFox=true,spHit=true,spEmpty=true,spRadar=true,spLocked=true,spESM=true,
     spLock=true,spGround=true,spFacility=true,spArmour=true,spDown=true,spGuns=true,
     spEvadeOne=true,spSix=true,
+    btGroundLock=true,btTracked=true,btLock=true,btEvade=true,btTail=true,btESM=true,
+    btFox=true,btSAM=true,btVehicle=true,btFacility=true,btGround=true,btAA=true,
+    btRockets=true,btFAEB=true,btAir=true,
 }
 local state,channel,field
 local function silence()
@@ -103,7 +110,7 @@ local function play(q,name,t)
         if not q.ready then return false end
         q.channel.next=q.channel.tick+interval
         q.ready=false
-        if name=="vsupport" or name=="spESM" then q.channel.entry=nil end
+        if name=="vsupport" or name=="spESM" or name=="btESM" then q.channel.entry=nil end
     end
     q.name,q.start=name,t
     q.busy=finish+.12
@@ -241,8 +248,12 @@ end
 -- caption. This leaves the engine's single movie player and input alone.
 local lengths={awacs=68,bank=58,command=140,wing=56,promise=70,
     special=52,wind=86,av=62,fleet=82,
+    bwest=44,beast=35,bsnake=65,bpush=45,
     vwatch=49,vtower=54,vpass=55,vwing=56,vav=56,vwind=57}
-local takes={sipliSupport="promise",sipliHome="promise",orders="command",regroup="command",evacuate="command",
+local takes={btWest="bwest",btEast="beast",btSnake="bsnake",btQuoxPush="bpush",
+    btRotors="bpush",btEastWin="beast",btWestWin="bwest",
+    btSnakeFire="bsnake",btSnakeHurt="bsnake",btSnakeWin="bsnake",
+    sipliSupport="promise",sipliHome="promise",orders="command",regroup="command",evacuate="command",
     clear="bank",strigon="bank",tail="bank",special="special",promise="promise",
     vridge="vwatch",vsupply="vtower",vradar="vpass",vfront="vwing",
     vorders="vwatch",vlast="vpass",vhere="vwing",vtracked="vwing",
@@ -252,6 +263,7 @@ local homeTakes={"av","av","vwatch","vwatch","vav","vpass","vpass","vwing","vwin
 local function transmission(name,clip,index,age,k)
     local who=clip[index][3]
     local key=name=="vhome" and homeTakes[index] or takes[name] or who
+    if name=="btWestWin" and who~="warlock4" then return end
     local count=lengths[key]
     if not count then return end
     local first,last=index,index
@@ -278,7 +290,7 @@ local function draw(q,t,cam)
     local k=math.min(D.w/1920,D.h/1080)
     local _,lang=S.dialogue()
     if lang then
-        local y=clip.base and 48 or cam.chase and (cam.mix or 0)>0 and 126 or 24
+        local y=clip.base and 48 or 24
         D.sprite(texture(lang.."_"..clip[index][2]),D.cx-576*k,y*k,1152*k,140*k,-70,white)
     end
     if not clip.base then transmission(q.name,clip,index,age,k) end
@@ -387,10 +399,14 @@ function R.hud(p,cam)
     q.ready=s.tick>=channel.next
     q.missileAlert=cam.missileAlert
     finish(q,t)
-    if s.sipli and not s.finale and p.returnAt and p.fz<0 and p.z-AC6Sipli.returnZ<=3000 then
+    if s.sipli and not s.finale and p.returnAt and p.fz<0 and p.z-(s.sipli.barto and AC6Bartolomeo or AC6Sipli).returnZ<=3000 then
         if channel.approach~=p.returnAt and play(q,"baseNear",t) then
             channel.approach=p.returnAt
         end
+        return draw(q,t,cam)
+    end
+    if phase=="bfront" or phase=="assault" then
+        AC6FortressRadio.step(q,p,t,play,allowed)
         return draw(q,t,cam)
     end
     if phase=="front" then

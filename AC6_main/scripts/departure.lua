@@ -39,10 +39,10 @@ function Departure.update(dt,suspended)
 end
 
 -- Coordinates are in the same 1920x1080 reference as the flight planner.
-function Departure.hit(x,y)
+function Departure.hit(x,y,mission)
     if x>=163 and x<=339 and y>=357 and y<537 then return 1+math.floor((y-357)/60) end
     local best,limit=nil,17*17
-    for i,point in ipairs(AC6Sipli.starts) do
+    for i,point in ipairs((mission==4 and AC6Bartolomeo or AC6Sipli).starts) do
         local d=(x-point.u)^2+(y-point.v)^2
         if d<limit then best,limit=i,d end
     end
@@ -55,11 +55,12 @@ local function confirm(box)
     box("ui/"..S.locale.."/accept",1270,976,530,60,Colour(192,193,200,255))
 end
 function Departure.draw(box,level,free,mission,start)
-    if mission==3 then
-        local ui="m03/"..S.locale.."/"
+    if mission==3 or mission==4 then
+        local dir="m0"..mission.."/"
+        local ui=dir..S.locale.."/"
         start=start or 1
-        box("m03/start"..start,0,0,1920,1080)
-        if not free or S.locale~="zh" then
+        box(dir.."start"..start,0,0,1920,1080)
+        if (mission==4)==free or S.locale~="zh" then
             box(ui..(free and "head" or "campaignHead"),267,51,900,103)
         end
         if S.locale~="zh" then

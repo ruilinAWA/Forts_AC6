@@ -124,10 +124,11 @@ function B.arm(p,x,y,z)
 end
 local function scenery(cam,a)
     local shade=a and a.y<34 and a.z or nil
-    if D.landCached(cam,false,shade,B) then return end
+    local barto=a and a.mission==4
+    if D.landCached(cam,false,shade,barto and AC6Bartolomeo.noon or B) then return end
     local q,line,stamp=D.landView(cam)
-    D.horizon(cam,AC6Sipli.dawn)
-    clouds.prepare(cam,true,"sipli")
+    D.horizon(cam,barto and AC6Bartolomeo.noon or AC6Sipli.dawn)
+    clouds.prepare(cam,true,barto and "barto" or "sipli")
     clouds.untilRange(3500)
     D.landBand("sky")
     D.beginGround()
@@ -198,7 +199,7 @@ local function banner(id,y,color)
     box("resupply/"..id,x,y-21,w,42,color and night or green)
 end
 function B.cue(p)
-    if not p.returnAt or p.weapons.finale or p.fz>=0 or p.z-AC6Sipli.returnZ>3000 then return end
+    if not p.returnAt or p.weapons.finale or p.fz>=0 or p.z-(p.mission==4 and AC6Bartolomeo or AC6Sipli).returnZ>3000 then return end
     layout()
     banner("return",755)
 end

@@ -101,7 +101,7 @@ def snap(name):
             part=t.resize((r-l,b-u),box=(l*t.width/w,u*t.height/h,r*t.width/w,b*t.height/h))
             x,y=x+l,y+u
         else:part=t.resize((w,h))
-        if '/menu/' in c.file or '/radio/' in c.file or '/finale/' in c.file or '/crash/' in c.file or '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/bay/' in c.file:
+        if '/menu/' in c.file or '/radio/' in c.file or '/finale/' in c.file or '/crash/' in c.file or '/vapor' in c.file or '/hud_' in c.file or '/f16/' in c.file or '/mir/' in c.file or '/a10/' in c.file or '/bay/' in c.file:
             from PIL import ImageChops
             part=ImageChops.multiply(part,Image.new('RGBA',part.size,tuple(c.color[i] for i in range(1,5))))
         elif not any('/'+i+'.png' in c.file for i in ['clear','jet','flame','cockpit','sun']):
@@ -223,15 +223,18 @@ assert(OnKey('c',true))
 run(1)
 mouseX,mouseY=1210,119
 run(30)
-assert(AC6Camera.external and active("hud_orbit") and not active("nose"))
+assert(AC6Camera.external and not active("hud_orbit") and not active("nose") and active("hud_w_mssl"))
 OnKey('c',false) run(22)
 assert(not AC6Camera.external and active("nose"))
 OnKey('v',true) OnKey('v',false) run(2)
 assert(active('cockpit'))
 OnKey('c',true) OnKey('j',true) run(30)
-assert(not AC6Camera.external and not active("hud_orbit") and not active("cockpit"))
+assert(not AC6Camera.external and not active("hud_orbit") and active("cockpit") and active("hud_full"))
 OnKey('c',false) OnKey('j',false) run(25)
 assert(active('cockpit') and active('hud_full'))
+-- Switch to the HUD-only view. The cockpit ignores held C.
+OnKey("v",true) OnKey("v",false) run(3)
+assert(not active("cockpit") and active("hud_full"))
 -- Simulate costly native rendering. C should shed draw work without
 -- slowing the 120 Hz flight clock or remaining capped after release.
 do
@@ -250,7 +253,7 @@ do
     GetRealTime=real
     OnKey("l",false) OnKey("c",false)
     run(50,1/120)
-    assert(active("cockpit"))
+    assert(active("hud_full") and not active("cockpit"))
     drawn=0
     run(120,1/120)
     assert(drawn==60)
@@ -354,14 +357,20 @@ function inspect(yaw,elev,keys)
     p.y=820
     for i=1,120 do AC6Flight.step(p,keys,1/120) end
     C.reset()
+    local normal=C.view(p,1)
+    local ca,sb=normal.ca,normal.sb
     mouseX,mouseY=960,540
     C.look({c=true},1/60)
     mouseX=960+math.rad(yaw)*1920/6.6
     mouseY=540-math.rad(elev)*1080/3.55
     for i=1,36 do C.look({c=true},1/60) end
     local cam=C.view(p,1)
-    assert(math.abs(cam.ca-math.cos(math.rad(yaw)))<.0001)
-    assert(math.abs(cam.sb-math.sin(math.rad(elev)))<.0001)
+    if yaw==0 and elev==0 then
+        assert(cam.mix==0 and cam.ca==ca and cam.sb==sb)
+    else
+        assert(math.abs(cam.ca-math.cos(math.rad(yaw)))<.0001)
+        assert(math.abs(cam.sb-math.sin(math.rad(elev)))<.0001)
+    end
     D.begin() AC6Islands.draw(cam,false) D.jet(p,cam) C.hud(p,cam,1) D.finish()
 end
 inspect(0,0,{s=true})

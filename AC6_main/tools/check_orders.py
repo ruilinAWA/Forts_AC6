@@ -109,9 +109,9 @@ local function render(external)
     assert(AC6Camera.external==external)
     return count
 end
-local countWith=render(false)
-local countWithout=render(true)
-assert(countWith>=countWithout+5)
+local normal=render(false)
+local freelook=render(true)
+assert(normal>=5 and freelook==normal,"support arrows must survive free look")
 d.tri=tri
 AC6Camera.reset()
 -- Six ordinary contacts, including a designated one behind the pilot.

@@ -81,7 +81,7 @@ OnKey("Tab",false) tap("1") assert(s.mode==1)
 tap("2") assert(s.mode==2)
 run(18) assert(shown("special")==1 and shown("secondary")==3 and shown("lock")==0)
 tap("x") assert(#s.salvo==0 and active("hud_w_primary") and not active("hud_w_secondary"))
-run(14) assert(#s.salvo==1 and s.selected.locked)
+run(14) assert(#s.salvo==3 and s.selected.locked)
 run(15) assert(#s.salvo==4 and s.salvo[1]==s.targets[3])
 for _,o in ipairs(s.targets) do
     assert(o.locked==(o==s.selected) and o.secondary==(o~=s.selected))
@@ -99,14 +99,14 @@ do
 end
 tap("Space")
 assert(count(s,2)==1 and #s.queue==3)
-run(18)
+run(30)
 assert(count(s,2)==4 and s.racks[2].ammo==36 and active("hud_w_empty"))
 local locked={}
 for _,a in ipairs(s.shots) do
     assert(a.target and not locked[a.target]) locked[a.target]=true
 end
 tap("mouse right") assert(s.racks[2].ammo==36)
-run(155)
+run(130)
 assert(pilot.score==200 and not s.awaitingRetreat)
 for _,o in ipairs(s.targets) do AC6Weapons.damage(pilot,o,4,"ally") end
 assert(pilot.score==800 and s.awaitingRetreat and not s.grade)
@@ -114,13 +114,13 @@ local record=AC6Finale.results(s)
 assert(record.types[2]==1 and record.points==200 and record.own==1 and record.team==3)
 local model,row=next(record.tally)
 assert(row.n==1 and row.value==200 and not next(record.tally,model))
-run(210)
+run(340)
 assert(s.racks[2][1]==0 and active("hud_w_ready"))
 s=fresh()
 local score=pilot.score
 tap("mouse right") tap("space") tap("space")
 assert(count(s,1)==2 and s.racks[1].ammo==97)
-run(200)
+run(241)
 assert(pilot.score==score+200 and s.racks[1][2]==0)
 s=fresh()
 score=pilot.score
@@ -143,14 +143,14 @@ assert(#s.shots==0)
 s=fresh()
 tap("2") s.racks[2].ammo=2 run(17)
 assert(shown("special")==1 and shown("secondary")==1 and shown("target")==2)
-tap("spacebar") run(6)
+tap("spacebar") run(10)
 assert(count(s,2)==2 and s.racks[2].ammo==0)
 tap("right mouse")
 assert(count(s,2)==2 and s.racks[2].ammo==0)
 tap("V") assert(active("cockpit") and active("hud_w_xma4"))
 tap("V") assert(active("hud_full") and active("hud_w_xma4"))
 tap("V") assert(active("hud_simple") and active("hud_w_xma4"))
-OnKey("c",true) run(20) assert(active("hud_w_xma4") and active("hud_orbit"))
+OnKey("c",true) run(20) assert(active("hud_w_xma4") and active("hud_simple") and not active("hud_orbit"))
 OnKey("c",false) run(22)
 s=fresh()
 for _,o in ipairs(s.targets) do o.health=0 end

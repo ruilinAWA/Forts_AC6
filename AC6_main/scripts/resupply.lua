@@ -1,4 +1,4 @@
--- Sipli's south return line. The approach has its own pilot and clock:
+-- South return line on the inland battlefields. The approach has its own pilot and clock:
 -- the campaign world (including its references and checkpoint) stays put.
 local B={}
 local F,W,A,C=AC6Flight,AC6Weapons,AC6Airfield,AC6Camera
@@ -13,9 +13,12 @@ local function wingman(s)
     if o and o.health>0 then return o end
 end
 
+local function battlefield(p)
+    return p.mission==4 and AC6Bartolomeo or AC6Sipli
+end
 function B.stepLine(p,z,mode)
-    if p.mission~=3 or p.weapons.finale or p.weapons.network or p.service then return false end
-    local line=AC6Sipli.returnZ
+    if (p.mission~=3 and p.mission~=4) or p.weapons.finale or p.weapons.network or p.service then return false end
+    local line=battlefield(p).returnZ
     local distance=p.z-line
     if distance>3250 then
         p.returnAt=nil
@@ -52,11 +55,11 @@ local function request(b)
     phase(b,"request")
 end
 local function newPilot(s)
-    local a={mission=3,practice=true,atBase=true}
+    local a={mission=s.mission or 3,practice=true,atBase=true}
     F.reset(a)
     W.reset(a)
     W.configureDifficulty(a,s.level or 2)
-    W.equip(a.weapons,s.slot)
+    W.equip(a.weapons,s.slot,s.plane)
     a.gear=0
     return a
 end
@@ -78,12 +81,12 @@ function B.requestCamera(t)
 end
 function B.prepare(p)
     local s=p.weapons
-    local d=p.z-AC6Sipli.returnZ
+    local d=p.z-battlefield(p).returnZ
     if d>8500 or s.finale then staging=nil return end
     if d<=0 or d>8000 or p.fz>=0 then return end
-    if not staging or staging.slot~=s.slot or staging.level~=s.level then
+    if not staging or staging.mission~=s.mission or staging.plane~=s.plane or staging.slot~=s.slot or staging.level~=s.level then
         local yaw,pitch,distance=B.requestCamera(0)
-        staging={slot=s.slot,level=s.level,pilot=newPilot(s),
+        staging={mission=s.mission,plane=s.plane,slot=s.slot,level=s.level,pilot=newPilot(s),
             cam={mix=1,sa=math.sin(yaw),ca=math.cos(yaw),sb=math.sin(pitch),
                  cb=math.cos(pitch),filmRange=distance}}
     end
@@ -95,7 +98,7 @@ function B.prepare(p)
 end
 function B.enter(p,mode)
     local s=p.weapons
-    local a=staging and staging.slot==s.slot and staging.level==s.level and staging.pilot or newPilot(s)
+    local a=staging and staging.mission==s.mission and staging.plane==s.plane and staging.slot==s.slot and staging.level==s.level and staging.pilot or newPilot(s)
     local job=staging and staging.pilot==a and staging.job
     staging=nil
     a.damage,a.score=p.damage,p.score
@@ -112,14 +115,14 @@ end
 
 local function options(b)
     local pilot=b.row==2
-    local index=pilot and 1 or b.wingPlane
+    local index=pilot and (b.pilot.weapons.plane or 1) or b.wingPlane
     local slot=pilot and b.slot or b.wingSlot
     b.options,b.pick={},1
     for n,w in ipairs(AC6HangarCatalog[index].weapons) do
         if AC6Hangar.owned(index,n) or n==slot then
             local ammo=w.ammo
-            if index==1 and (pilot or w.code=="UGB" or w.code=="RCL") then
-                ammo=W.stockRack(2,b.pilot.weapons.level,n).ammo
+            if F.types[index] then
+                ammo=W.stockRack(2,b.pilot.weapons.level,n,index).ammo
             end
             b.options[#b.options+1]={slot=n,code=w.code,ammo=ammo}
             if n==slot then b.pick=#b.options end
@@ -144,9 +147,9 @@ local function returnToBattle(p,b)
     local s=p.weapons
     local x,easy=p.x,p.easyFlight
     F.reset(p)
-    p.x,p.z=clamp(x,AC6Sipli.bounds.east-600),AC6Sipli.returnZ+1800
+    p.x,p.z=clamp(x,battlefield(p).bounds.east-600),battlefield(p).returnZ+1800
     p.altScale,p.easyFlight,p.speed=F.feetPerMetre,easy,322
-    p.y=F.worldY(8202,p)
+    p.y=max(F.worldY(8202,p),battlefield(p).surface(p.x,p.z)+500)
     W.service(p,b.slot)
     if s.sipli then s.sipli.rejoined=true end
     -- Drop projectiles which were following the departed flight. Other
@@ -158,6 +161,7 @@ local function returnToBattle(p,b)
             if a.player or (not a.ally and a.target==s.wingman and s.wingman) then table.remove(list,i) end
         end
     end
+    breakLock(s.aaFire)
     breakLock(s.airMissiles)
     breakLock(s.sipli and s.sipli.shells)
     s.enemyMissiles={}
@@ -227,7 +231,7 @@ local function failed(b,impact)
     phase(b,"failed")
     if impact then
         local a=b.pilot
-        b.impact={x=a.x,y=max(1,a.y),z=a.z,bearing=math.atan2(a.fx,a.fz),kind="land"}
+        b.impact={x=a.x,y=max(1,a.y),z=a.z,bearing=math.atan2(a.fx,a.fz),kind="land",plane=a.weapons.plane}
     end
 end
 function B.deviation(a)
@@ -240,9 +244,12 @@ function B.director(a)
     local dx,dy=a.x,B.deviation(a)
     if not a.runway then
         local lead=min(300,a.speed*F.speedScale*2)
-        local fx=a.fx+.16*(a.rx*a.yaw+a.ux*a.pitch)
-        local fy=a.fy+.16*(a.ry*a.yaw+a.uy*a.pitch)
-        local fz=a.fz+.16*(a.rz*a.yaw+a.uz*a.pitch)
+        -- Keep the needle's initial response per pedal deflection even
+        -- on aircraft with less rudder authority. No steering assistance.
+        local yaw=.57*a.yaw/F.aircraft(a).yawRate
+        local fx=a.fx+.16*(a.rx*yaw+a.ux*a.pitch)
+        local fy=a.fy+.16*(a.ry*yaw+a.uy*a.pitch)
+        local fz=a.fz+.16*(a.rz*yaw+a.uz*a.pitch)
         dx=dx+fx*lead
         local glide=min(lead,max(0,aim-a.z)/max(.1,fz))
         -- Blend to a level reference over the last 80 m. Keep the pitch

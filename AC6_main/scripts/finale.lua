@@ -40,22 +40,35 @@ end
 
 -- Stop the report at victory, not the gun, racks or airborne rounds.
 -- In M01/M02 the old targets leave the world at the same time.
-function F.finishReplay(p)
+function F.finishReplay(p,keepTargets)
     local s=p.weapons
+    s.aaFire=nil
     if s.replay then
-        F.positionSample(p)
+        if s.replay.frames then F.positionSample(p) end
         s.replay.closed=true
     end
     for _,a in ipairs(s.shots) do
         if a.path and a.path[#a.path-3]<s.tick then F.shotSample(s,a,false) end
-        a.path,a.target=nil,nil
+        a.path=nil
+        if not keepTargets then a.target=nil end
     end
+    if keepTargets then return end
     for _,q in ipairs(s.queue) do q.target=nil end
 end
 
 -- Kill totals are independent of the visual replay.
 local function pilotStats()
     return {own=0,points=0,tally={},types={[0]=0,0,0}}
+end
+-- The battle and its read-only report use identical classification rules.
+local function credit(pilot,model,kind,points)
+    pilot.own=pilot.own+1
+    pilot.points=pilot.points+points
+    if kind==3 then pilot.types[3]=(pilot.types[3] or 0)+1
+    elseif pilot.types[kind] then pilot.types[kind]=pilot.types[kind]+1 end
+    local row=pilot.tally[model] or {n=0,value=0}
+    row.n,row.value=row.n+1,row.value+points
+    pilot.tally[model]=row
 end
 -- Record only the lethal hit. AI contributes to the denominator, never to
 -- a pilot's list. The shared world calls this once, not once per seeker.
@@ -66,23 +79,36 @@ function F.kill(s,o,ally,kind,points,client)
         s.summary=a
     end
     a.total=a.total+1
+    local model=s.sipli and o.kind=="ground" and "grounds" or o.model
+    if s.sipli and o.mixedHit then kind=3 end
+    local events=s.replay and s.replay.events
+    if events and not s.replay.closed then
+        events[#events+1]={tick=s.tick,model=model,kind=kind,points=points,ally=ally}
+    end
     if ally then return end
     local key=client or "solo"
     local pilot=a.pilots[key] or pilotStats()
     a.pilots[key]=pilot
-    pilot.own=pilot.own+1
-    pilot.points=pilot.points+points
-    if s.sipli and o.mixedHit then
-        pilot.types[3]=(pilot.types[3] or 0)+1
-    elseif pilot.types[kind] then pilot.types[kind]=pilot.types[kind]+1 end
+    credit(pilot,model,kind,points)
     if s.sipli then
         local totals=s.sipli.points
         totals[o.zone]=totals[o.zone]+points
     end
-    local model=s.sipli and o.kind=="ground" and "grounds" or o.model
-    local row=pilot.tally[model] or {n=0,value=0}
-    row.n,row.value=row.n+1,row.value+points
-    pilot.tally[model]=row
+end
+function F.replayStats(events,now,a)
+    if not a or now<a.tick then
+        a=pilotStats()
+        a.count,a.team=0,0
+    end
+    a.tick=now
+    local e=events[a.count+1]
+    while e and e.tick<=now do
+        if e.ally then a.team=a.team+1
+        else credit(a,e.model,e.kind,e.points) end
+        a.count=a.count+1
+        e=events[a.count+1]
+    end
+    return a
 end
 function F.results(s,client)
     local a=s.summary
@@ -94,6 +120,7 @@ end
 -- Ground stations and ships share the friendly list with aircraft.
 -- Compact both the world and the private views in their original order.
 local function clearSurface(s)
+    s.aaFire=nil
     local wing=s.wingman and s.friends[s.wingman]
     local air={}
     s.wingman=nil
@@ -280,7 +307,7 @@ function F.step(s,p,room)
         return
     end
     if not p or s.objectives==0 or F.frozen(s) then return end
-    if s.sipli then AC6SipliOps.progress(s,p) return end
+    if s.sipli then AC6Operations(s).progress(s,p) return end
     if s.raid then
         if s.remaining==0 then AC6VitozeRaid.finish(s,p) end
         return

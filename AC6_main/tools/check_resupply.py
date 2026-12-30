@@ -55,7 +55,7 @@ function StartStream(file)
     return voiceCount
 end
 
--- The four reference strokes are screen-space, in contrast with the
+-- The wire aircraft stays in screen space, in contrast with the
 -- boresight which goes out of the viewport when the pilot turns around.
 local function lookTest(view,up)
     local a={}
@@ -66,7 +66,7 @@ local function lookTest(view,up)
     for i=1,(up and 150 or 40) do C.look(k,1/120,view) end
     for i=1,50 do C.look({c=true},1/120,view) end
     local c=C.view(a,view)
-    assert(c.head and not c.chase and not c.cockpit and not C.external)
+    assert(c.head==(view==3) and not c.chase and c.cockpit==(view==2) and not C.external)
     eq(c.x,ax) eq(c.y,ay) eq(c.z,az)
     local edges=0
     local sprite=D.sprite
@@ -77,9 +77,12 @@ local function lookTest(view,up)
     D.begin() D.airspace() C.hud(a,c,view,view==2 and D.cockpit)
     W.hud(a,c) R.hud(a,false,nil,.01) D.finish()
     D.sprite=sprite
-    assert(edges==4 and not active("cockpit") and not active("hud_orbit"))
+    assert(edges==(view==3 and 5 or 0) and not active("hud_orbit"))
     assert(active("hud_w_mssl") and active("hud_r_jet0"))
-    if up then assert(c.fy>.999 and not c.hudX and not active("hud_full"))
+    if view==2 then
+        eq(c.fy,a.fy) eq(c.fx,a.fx) eq(c.fz,a.fz)
+        assert(active("cockpit") and active("hud_full"))
+    elseif up then assert(c.fy>.999 and not c.hudX and not active("hud_full"))
     else assert(c.fy<-.47 and c.hudY<0 and active("hud_full")) end
     for i=1,70 do C.look({},1/120,view) end
     c=C.view(a,view)
@@ -89,7 +92,7 @@ end
 for v=2,3 do lookTest(v,false) lookTest(v,true) end
 C.reset()
 OnKey("c",true) OnKey("i",true) run(75)
-assert(not active("cockpit") and not active("hud_orbit") and not active("hud_full"))
+assert(active("cockpit") and not active("hud_orbit") and active("hud_full"))
 OnKey("i",false) OnKey("c",false) run(24)
 assert(active("cockpit") and active("hud_full"))
 

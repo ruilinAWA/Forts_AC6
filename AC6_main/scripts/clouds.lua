@@ -87,6 +87,16 @@ for j=0,2 do
     end
 end
 local plain=groups
+-- Fair weather above the Marcello passes. Small banks break up the view
+-- at valley height, with white detached clouds at the level of the peaks.
+groups={}
+for j=0,3 do
+    for i=0,3 do
+        bank(-6440+i*3440+rand()*1220,(i+j)%3==0 and 1470+rand()*270 or 2350+rand()*460,
+            -6530+j*3700+rand()*740,280+rand()*315,rand()*math.pi)
+    end
+end
+local marcello=groups
 groups=coast
 
 -- Insertion is bounded by the number of visible lobes. A lobe has
@@ -132,8 +142,8 @@ end
 
 function C.prepare(p,low,inland)
     air,count=0,0
-    local groups=inland=="sipli" and plain or inland and overcast or coast
-    local ink=groups==plain and dawn or inland and grey or tint
+    local groups=inland=="sipli" and plain or inland=="barto" and marcello or inland and overcast or coast
+    local ink=groups==plain and dawn or groups==marcello and tint or inland and grey or tint
     local far=inland and 6900 or low and 5250 or 6900
     for i=1,#groups do
         local g=groups[i]

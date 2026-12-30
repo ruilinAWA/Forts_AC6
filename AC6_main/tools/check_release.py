@@ -14,7 +14,7 @@ for asset in (maps/'media').rglob('*'):
     if not asset.is_file(): continue
     rel=asset.relative_to(maps)
     assert not (pack/rel).exists(),rel
-    assert re.fullmatch(r'media/(?:(?:bay|vapor)/.+\.png|menu/chart\.png|menu/m0[123]/[^/]+\.(?:png|ogv))',rel.as_posix()),rel
+    assert re.fullmatch(r'media/(?:(?:bay|vapor)/.+\.png|menu/chart\.png|menu/m0[1234]/[^/]+\.(?:png|ogv))',rel.as_posix()),rel
     assert asset.read_bytes()==(map_source/rel).read_bytes(),rel
 assert not any(f.is_file() for f in (pack/'media/menu/hangar_f16').rglob('*'))
 bay=Path('media/menu/hangar_ui')
@@ -28,12 +28,17 @@ for mask in ('falloff','fadeX','fadeY'):
     assert (source/rel).read_bytes()==(pack/rel).read_bytes(),rel
 for pat in ('base.png','shade.png','plan[0-9]*.png','profile*.png'):
     assert not list((pack/bay).glob(pat)),pat
-for name in ('f16','weapons'):
+for name in ('f16','mir','a10','weapons'):
     for file in (source/'media'/name).glob('*.png'):
         assert file.read_bytes()==(pack/file.relative_to(source)).read_bytes(),file
 assert (pack/'media/cockpit.png').read_bytes()==(source/'media/cockpit.png').read_bytes()
 assert (pack/'media/finale/mission_clear.mp3').is_file()
 assert not (pack/'media/finale/strike.mp3').exists()
+for pattern in ('finale/breport*.mp3','finale/*breport*.png','radio/bt*.mp3','radio/*_bt*.png','radio/motion/b*.png'):
+    assets=list((source/'media').glob(pattern))
+    assert assets,pattern
+    for file in assets:
+        assert file.read_bytes()==(pack/file.relative_to(source)).read_bytes(),file
 music=source.parent/'AC6_music'
 assert (music/'catalog.lua').exists()
 os.chdir(pack)
@@ -42,6 +47,7 @@ modules = set(re.findall(r'dofile\(path\.\."/([^"]+\.lua)"\)', entry))
 assert modules and all(p.startswith("scripts/") and Path(p).is_file() for p in modules)
 assert {'scripts/hangar_'+part+'.lua' for part in ('scene','aircraft','geometry')} <= modules
 assert {'scripts/gallery.lua','scripts/resupply.lua','scripts/resupply_view.lua','scripts/resupply_clips.lua'} <= modules
+assert {'scripts/aircraft.lua','scripts/bartolomeo.lua','scripts/fortress.lua','scripts/fortress_clips.lua'} <= modules
 assert modules == {p.as_posix() for p in Path("scripts").glob("*.lua")}
 assert not ({p.name for p in Path(".").glob("*.lua")} -
             {"script.lua","mod.lua","displayname.lua","itemversion.lua","publishedfileid.lua"})
@@ -58,6 +64,11 @@ for folder,prefix,indices in [('menu/m03','line',range(1,14)),('finale','sreport
     for index in indices:
         file=Path('media')/folder/f'{prefix}{index}.mp3'
         assert (pack/file).read_bytes()==(source/file).read_bytes(),file
+for file in (source/'media/menu/m04').rglob('*'):
+    if not file.is_file(): continue
+    rel=file.relative_to(source)
+    assert not (file.parent.name=='m04' and file.suffix in ('.png','.ogv')),rel
+    assert file.read_bytes()==(pack/rel).read_bytes(),rel
 for sound in ('select','confirm','back','garuda','reveal','wingplane','wingweapon','wingready'):
     file = Path('media/menu') / (sound + '.mp3')
     assert file.stat().st_size > 4096 and file.read_bytes() == (source / file).read_bytes()
@@ -79,7 +90,7 @@ def resolves(uri):
         if uri.startswith(folder+'/'):
             return (owner/uri[len(folder)+1:]).is_file()
     return False
-for mission in ('m01','m02','m03'):
+for mission in ('m01','m02','m03','m04'):
     for clip in ('report','deploy','orbit','outro'):
         assert resolves(g.AC6Media('menu/'+mission+'/'+clip)+'.ogv')
 assert resolves(g.AC6Media('menu/chart')+'.png')
@@ -127,6 +138,7 @@ for owner in (pack,maps):
 # of main must read every terrain texture and briefing movie from Workshop.
 resolver=(pack/'scripts/map_assets.lua').read_text('utf8')
 media={p.relative_to(maps/'media') for p in (maps/'media').rglob('*') if p.is_file()}
+assert {Path('bay/barto/overview.png'),Path('bay/barto/scrub29.png'),Path('menu/m04/orbit.ogv')} <= media
 assert media and media=={p.relative_to(map_source/'media') for p in (map_source/'media').rglob('*') if p.is_file()}
 apps='X:/Steam Library/steamapps'
 for root,base in (
@@ -143,7 +155,7 @@ for root,base in (
         key=asset.with_suffix('').as_posix()
         expected=f'{base}/{map_id}/media/{key}'
         assert g.AC6Media(key)==expected,(root,key,g.AC6Media(key))
-    for key in ('menu/m03/zh/c12','menu/m01/zh/ready','f16/body','menu/hangar_ui/falloff'):
+    for key in ('menu/m03/zh/c12','menu/m01/zh/ready','f16/body','mir/body','a10/body','menu/hangar_ui/falloff','menu/m04/zh/intro','menu/m04/zh/c12','menu/m04/zh/objective4','finale/breport1','radio/btAssault','hud_w_esm_xagm_sp'):
         assert g.AC6Media(key)==root+'/media/'+key,(root,key)
 print(len(media),"map files resolved through Workshop",map_id,"for local and subscribed main")
 print("Numeric event route, Steam music, cover and PNG integrity passed;",len(atlas),"texture bindings resolved")

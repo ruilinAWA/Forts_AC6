@@ -14,10 +14,14 @@ function AC6CreateConsole()
     local history,lines,mods,queue={},{},{},{}
     local input,cursor,position,draft="",0,1,""
     local pending={}
-    local slots={xma4=1,ugb=2,rcl=3}
+    local function slotFor(s,name)
+        for slot,w in ipairs(AC6HangarCatalog[s.plane or 1].weapons) do
+            if w.code:lower()==name then return slot end
+        end
+    end
     local function mode(s,name)
         if name=="mssl" then return 1 end
-        if name=="sp" or slots[name]==s.slot then return 2 end
+        if name=="sp" or name==s.racks[2].code:lower() then return 2 end
     end
     local function output(msg)
         lines[#lines+1]=tostring(msg):gsub("[%c]"," ")
@@ -54,7 +58,7 @@ function AC6CreateConsole()
             local k=alias(name)
             if v[k]==nil then error("Unknown field "..name,0) end
             local a,b=low[k] or 0,high[k] or (seconds[k] and 600) or 100000
-            if k=="salvo" then b=r.code=="RCL" and 12 or r.code=="XMA4" and 4 or 1 end
+            if k=="salvo" then b=r.profile.pods and r.profile.pods*6 or (r.code=="XMA4" or r.code=="XAGM") and 4 or 1 end
             if type(x)~="number" or x~=x or x<a or x>b or (integer[k] and x%1~=0) then
                 error(k.." needs "..(integer[k] and "an integer " or "a number ")..a.." .. "..b,0)
             end
@@ -63,6 +67,8 @@ function AC6CreateConsole()
         if v.full<v.ramp then error("full must be >= ramp (seconds)",0) end
         if edits.ammo~=nil and not edits.unlimited then v.unlimited=0 end
         local g={}
+        for k,v0 in pairs(r.profile) do g[k]=v0 end
+        if edits.locktime~=nil then g.fixedLock=true end
         for _,k in ipairs(fields) do
             if k~="ammo" and k~="reload" and k~="capacity" then
                 g[k]=seconds[k] and math.floor(v[k]*120+.5) or v[k]
@@ -112,8 +118,13 @@ function AC6CreateConsole()
     function C.preview(p)
         local edits=pending[p.mission]
         if edits then
-            if edits.slot then W.equip(p.weapons,edits.slot) end
-            apply(p.weapons,edits,false)
+            local s=p.weapons
+            local slot=edits.sp and slotFor(s,edits.sp)
+            if slot then W.equip(s,slot) end
+            -- Slot 1, for example, means three different weapons. Don't
+            -- transfer edits to a different weapon when changing aircraft.
+            local compatible=not edits.sp or slot
+            apply(s,compatible and edits or {edits[1],{}},false)
         end
     end
     function C.start(p)
@@ -126,7 +137,8 @@ function AC6CreateConsole()
     local stages={
         [1]={count=6,default=2,help="skip 1 TGT / 2 film / 3 Nimbus / 4 Strigon / 5 escape / 6 line"},
         [2]={count=1,default=1,help="skip or skip 1   /   Clear all bombers and finish Mission 02"},
-        [3]={count=5,help="skip 1 clear A / 2 clear B / 3 clear C / 4 sweep / 5 clear sweep"}
+        [3]={count=5,help="skip 1 clear A / 2 clear B / 3 clear C / 4 sweep / 5 clear sweep"},
+        [4]={count=5,help="skip 1 Warlock / 2 Quox / 3 Snake Pit / 4 fortress / 5 finish"}
     }
     local aliases={tgt=1,film=2,nimbus=3,strigon=4,escape=5,retreat=5,line=6}
     local function hint(mission)
@@ -140,8 +152,8 @@ function AC6CreateConsole()
         if not n or n<1 or n>spec.count then error(spec.help,0) end
         local p,view=start(mission)
         local s=p.weapons
-        if mission==3 then
-            if not AC6SipliOps.skip(s,p,n) then error("Operation unavailable in this phase",0) end
+        if mission==3 or mission==4 then
+            if not AC6Operations(s).skip(s,p,n) then error("Operation unavailable in this phase",0) end
             R.advance(p,view)
             C.close()
             return
@@ -275,6 +287,17 @@ function AC6CreateConsole()
         end
         output("Money = "..h.credits)
     end
+    local function unlock(cmd)
+        local name=cmd:sub(7):gsub("[%s_%-]","")
+        if name=="4" or name=="04" or name=="aircraft" or name=="" then
+            AC6Hangar.unlockForMission(4)
+            output("Purchase enabled: Mirage2000-5 and A-10A")
+        elseif name=="mirage" or name=="mirage2000" or name=="mirage20005" or name=="a10" or name=="a10a" then
+            local code=name:sub(1,1)=="a" and "A-10A" or "Mirage2000-5"
+            AC6Hangar.unlockAircraft(code)
+            output("Purchase enabled: "..code)
+        else error("Use unlock 4 / unlock mirage / unlock a10",0) end
+    end
     local function execute(line,p,staging,start)
         if not C.open or not allowed() then return end
         line=line:match("^%s*(.-)%s*$")
@@ -290,18 +313,25 @@ function AC6CreateConsole()
         if cmd=="help" or cmd=="?" then
             output(hint(p.mission))
             output("mssl ammo 999    xma4 lock 45000    xma4 lifetime 15")
-            output("sp xma4 / sp ugb / sp rcl    show sp    refill all    reset all")
+            local names={}
+            for _,w in ipairs(AC6HangarCatalog[s.plane or 1].weapons) do names[#names+1]=w.code end
+            output("sp ["..table.concat(names," / ").."]    show sp    refill all    reset all")
             output("money    money +5000    money -5000    /    Hangar balance")
+            output("unlock 4    unlock mirage    unlock a10    /    Enable purchase only")
             output("Lua: mssl.damage=8    p.damage=0    =s.tick/120")
             output("Distances: HUD ft    Times: s    Speed: m/s    Angle: deg")
             output("Up / Down: history    Ctrl+U: clear line    Esc: close")
         elseif cmd=="money" or cmd=="show money" or cmd:match("^money[%s+-]") then
             money(cmd)
-        elseif cmd:match("^sp%s+%a+$") and slots[cmd:match("%a+$")] then
-            local slot=slots[cmd:match("%a+$")]
+        elseif cmd=="unlock" or cmd:match("^unlock%s") then
+            unlock(cmd)
+        elseif cmd:match("^sp%s+%w+$") then
+            local name=cmd:match("%w+$")
+            local slot=slotFor(s,name)
+            if not slot then error("Store unavailable on "..AC6HangarCatalog[s.plane or 1].code,0) end
             W.equip(s,slot)
-            if staging then staging.slot,staging[2]=slot,{} end
-            output("F-16C SP = "..s.racks[2].code)
+            if staging then staging.sp,staging[2]=name,{} end
+            output(AC6HangarCatalog[s.plane or 1].code.." SP = "..s.racks[2].code)
         elseif cmd=="clear" then lines={}
         elseif cmd=="exit" or cmd=="close" then C.close()
         elseif cmd=="skip" or cmd:match("^skip%s") then
@@ -315,7 +345,7 @@ function AC6CreateConsole()
                     if cmd:match("^refill") then
                         batch[i]={ammo=s.racks[i].capacity,unlimited=s.racks[i].profile.unlimited}
                     else
-                        s.racks[i]=W.stockRack(i,s.level,s.slot)
+                        s.racks[i]=W.stockRack(i,s.level,s.slot,s.plane)
                         if staging then staging[i]={} end
                         if i==2 then s.queue,s.burst={},nil end
                     end
@@ -391,7 +421,7 @@ function AC6CreateConsole()
         end
         row(1,"AC6   /   SANDBOX   /   LUA      "..(staging and "NEXT SORTIE" or "PAUSED").."      Enter  Run      Esc  Close")
         for i,r in ipairs(p.weapons.racks) do
-            local fixed=r.code=="UGB" or r.code=="RCL"
+            local fixed=(r.profile.bomb and r.code~="GPB") or r.code=="RCL"
             row(i+1,string.format(fixed and "%s    AMMO %s    BLAST %g m    LIFE %g s    DMG %g"
                 or "%s    AMMO %s    LOCK %g ft    LIFE %g s    DMG %g",
                 r.code,r.profile.unlimited==1 and "INF" or tostring(r.ammo),fixed and r.profile.radius or r.profile.lock,r.profile.lifetime/120,r.profile.damage))
@@ -458,7 +488,7 @@ function AC6CreateConsole()
                     replace("")
                     AC6Video.pause(true)
                     AC6Music.pauseBrief(true)
-                    if #lines==0 then output("sp ugb    sp rcl    sp xma4    show sp    refill all    money +5000    help") end
+                    if #lines==0 then output("unlock 4    show sp    refill all    money +5000    help") end
                 end
             elseif not down then mods.ins=nil end
             return true

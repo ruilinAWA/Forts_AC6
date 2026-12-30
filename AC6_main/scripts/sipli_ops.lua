@@ -5,8 +5,8 @@ local O={}
 local min,max,sqrt,sin,cos=math.min,math.max,math.sqrt,math.sin,math.cos
 local points={tank=150,apc=100,launcher=120,aaa=100,sam=120,howitzer=120,
               tent=150,container=150,vehicle=100,storage=300,tower=100,sub=500,mir=400,f4e=240,ah64=300}
--- X/Z pairs in metres. One row per cluster on the long-range HUD. Keep
--- each vehicle independent for damage, missiles and the tactical map.
+-- X/Z pairs in metres. Each row is a unit group. All deployed members
+-- have independent HUD markers, radar contacts, hit tests and damage.
 local batteries={
     -- A. Two armour echelons straddle the crossing. The howitzers form a
     -- long file beyond the north edge of the main bridgehead.
@@ -239,8 +239,15 @@ local camps={
 local function disengage(s,p,complete)
     -- IDs in the two target lists overlap. Drop references and in-flight
     -- rounds before changing lists, but keep racks, cooldowns and wingmen.
-    s.sipli.shells,s.airMissiles,s.enemyMissiles={},{},{}
-    if not complete then s.shots,s.queue={},{} end
+    s.sipli.shells,s.airMissiles,s.enemyMissiles,s.aaFire={},{},{},nil
+    if not complete then
+        if s.replay then
+            for _,shot in ipairs(s.shots) do
+                if shot.path and shot.path[#shot.path-3]<s.tick then AC6Finale.shotSample(s,shot,false) end
+            end
+        end
+        s.shots,s.queue={},{}
+    end
     s.salvo,s.candidates={},{}
     s.selected,s.designate,s.manual,s.cycles,s.scan=nil,nil,false,0,0
     s.support,s.signal,s.wingOrder,s.wing=nil,nil,nil,"cover"
@@ -393,7 +400,7 @@ function O.skip(s,p,n)
     for _,o in ipairs(s.targets) do
         if o.zone==n and o.health>0 then AC6Weapons.damage(p,o,o.health,"skip") end
     end
-    for _,list in ipairs({s.airMissiles,s.sipli.shells}) do
+    for _,list in ipairs({s.airMissiles,s.sipli.shells,s.aaFire}) do
         for i=#list,1,-1 do
             local a=list[i]
             local o=s.targets[a.ally and a.target or a.source]
@@ -424,11 +431,11 @@ local function nearest(o,list,kind,range,patrolCentre)
     return best
 end
 
-local function fireShell(s,o,t,ally,p)
+local function fireShell(s,o,t,ally,p,scene)
     local dx,dy,dz=t.x-o.x,t.y-o.y,t.z-o.z
     local d=sqrt(dx*dx+dy*dy+dz*dz)
     local heavy=o.model=="howitzer" or o.model=="launcher"
-    if not heavy and P.shot(o.x,o.y+1,o.z,dx,dy-1,dz)<1 then
+    if not heavy and (scene or P).shot(o.x,o.y+1,o.z,dx,dy-1,dz)<1 then
         o.reload=s.tick+240
         return
     end
@@ -441,9 +448,9 @@ local function fireShell(s,o,t,ally,p)
     end
     -- A salvo covers the column, rather than landing every distant
     -- round on the lead vehicle. Deterministic spread keeps replays stable.
-    if not ally and t.kind=="ground" then
+    if (not ally or o.barto) and t.kind=="ground" then
         local phase=o.id*2.4+s.tick*.021
-        local spread=heavy and 62 or o.rotor and 46 or 34
+        local spread=ally and (heavy and 58 or 30) or heavy and 62 or o.rotor and 46 or 34
         dx,dz=dx+spread*sin(phase),dz+spread*.63*cos(phase*1.7)
     end
     local shells=s.sipli.shells
@@ -454,6 +461,7 @@ local function fireShell(s,o,t,ally,p)
     if #s.effects<10 then
         s.effects[#s.effects+1]={x=o.x,y=o.y+2,z=o.z,size=8,age=0}
     end
+    return true
 end
 
 local function shells(s,p)
@@ -539,7 +547,7 @@ local function drive(s,o,ally)
     o.headingX,o.headingZ=dx/d,dz/d
 end
 
-local ranges={aaa=1900,tank=1600,ifv=1220,apc=1150,howitzer=6800,launcher=5100,ah64=2050,uh9=1850}
+local ranges={tank=1600,ifv=1220,apc=1150,howitzer=6800,launcher=5100,ah64=2050,uh9=1850}
 local function ground(s,p,o,ally,list,fire)
     if o.model=="sam" then
         if distance(o,p)<2350^2 then fire(o,p,s,P,false,true) end
@@ -549,11 +557,8 @@ local function ground(s,p,o,ally,list,fire)
     if not o.rotor then drive(s,o,ally) end
     local range=ranges[o.model]
     if not range or s.tick<o.reload then return end
-    -- Gun batteries lead flying targets. Armour engages ground columns.
-    local kind=o.model=="aaa" and "air" or "ground"
-    local t
-    if not ally and kind=="air" and distance(o,p)<1500^2 then t=p
-    else t=nearest(o,list,kind,range) end
+    -- AAA has a separate burst cadence in AC6AntiAir.
+    local t=nearest(o,list,"ground",range)
     o.reload=s.tick+120
     if t then
         local x,z=t.x-o.x,t.z-o.z
@@ -726,4 +731,11 @@ function O.step(s,p,fly,intercept,evade,fire,assist,orient)
     shells(s,p)
 end
 
+-- Shared by the two multi-operation maps. The per-sortie state only
+-- contains plain data, so checkpoints never capture a renderer or a scene.
+O.disengage=disengage
+O.fireShell,O.shells=fireShell,shells
+function AC6Operations(s)
+    return s.sipli and s.sipli.barto and AC6Fortress or O
+end
 AC6SipliOps=O

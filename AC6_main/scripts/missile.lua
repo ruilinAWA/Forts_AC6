@@ -64,14 +64,12 @@ local function project(p,c,x,y,z)
         local q=min(1,max(0,(sqrt(a*a+b*b+d*d)-8)/55))
         if q<1 then
             q=q*q*(3-2*q)
-            local t=c.mix
-            local zoom=min(D.h,D.w*.71)
-            local focus=(1.44-(.025+.121*abs(c.sb))*t)*zoom
+            local focus,range,cy,offset=D.chaseLens(p,c)
             local h=a*c.fx+b*c.fy+d*c.fz
-            local range=17.6+8.1*t+h
+            range=range+h
             if range>1 then
                 local sx=D.cx+focus*(a*c.rx+b*c.ry+d*c.rz)/range
-                local sy=D.h*(.733-.197*t)-(focus*(a*c.ux+b*c.uy+d*c.uz)+.172*(1-t)*zoom*h)/range
+                local sy=cy-(focus*(a*c.ux+b*c.uy+d*c.uz)+offset*h)/range
                 return sx+(u-sx)*q,sy+(v-sy)*q,focus/range*(1-q)+k*q
             end
         end
@@ -88,7 +86,7 @@ local function slim(p,c,a,rx,ry,rz,ux,uy,uz,x,y,s)
     if not u then return end
     local dx,dy=u-x,v-y
     local length=sqrt(dx*dx+dy*dy)
-    local bomb=a.store=="UGB"
+    local bomb=a.profile and a.profile.bomb
     local r=max(.65,s*(bomb and .17 or .078))
     if r>=1 then
         -- The projected fins also rotate when the missile flies along
@@ -232,12 +230,15 @@ function R.draw(p,c,shots,rays,spark,budget)
                             budget=rocketTrail(p,c,a,u,v,budget)
                         else budget=trail(p,c,a,u,v,s,budget) end
                     end
-                    if k>=11 then body(p,c,a,u,v,s,k)
+                    if a.fragment then
+                        stamp(1,x,y,min(5,max(1,k*.25)),olive)
+                    elseif k>=11 then body(p,c,a,u,v,s,k)
                     elseif k>=1 then
                         local l,m=project(p,c,a.x+a.fx*1.5,a.y+a.fy*1.5,a.z+a.fz*1.5)
-                        local bodyInk=a.store=="UGB" and olive or metal
+                        local bomb=a.profile and a.profile.bomb
+                        local bodyInk=bomb and olive or metal
                         if l then streak(rays,u,v,l,m,bodyInk) end
-                        stamp(1,x,y,max(1,(a.store=="UGB" and .34 or .17)*k),bodyInk)
+                        stamp(1,x,y,max(1,(bomb and .34 or .17)*k),bodyInk)
                     end
                     if a.lit then
                         stamp(spark,u,v,min(44,max(3,s*.91)),fire)

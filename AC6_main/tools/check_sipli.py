@@ -591,7 +591,11 @@ do
     assert(count("hud_w_blocked")==2 and count("hud_w_tgt")==2)
     t.required,u.required=false,false
     x,tag=render()
-    assert(x and not tag and count("hud_w_blocked")==1)
+    assert(x and not tag and count("hud_w_blocked")==2)
+    s.mode=1
+    render()
+    assert(count("hud_w_ground")==2)
+    s.mode=2
     u.visible=false
     t.kind,t.model,t.required="air","mir",true
     W.equip(s,2)

@@ -74,12 +74,15 @@ advance(1,{tap=true})
 assert(s.gunAmmo==799 and #fx==0)
 advance(1,{launch=1}) advance(1,{launch=1}) advance(1,{launch=1})
 assert(#fx==2 and fx[1]=="./media/weapons/mssl.mp3" and fx[2]==fx[1])
-s.mode=2
-advance(36)
+s.mode,s.scan=2,0 -- isolate launch sounds from the switch cue
+advance(37)
 assert(#s.salvo==4 and #fx==2)
 advance(1,{launch=2})
 assert(#fx==3)
-advance(35) assert(#fx==5)
+advance(19) assert(#fx==3)
+advance(1) assert(#fx==4)
+advance(20) assert(#fx==5)
+advance(19) assert(#fx==5)
 advance(1) assert(#fx==6 and not next(stopped))
 for i=3,6 do assert(fx[i]=="./media/weapons/xma4.mp3") end
 OnStreamComplete(3,false)
@@ -119,10 +122,11 @@ A.weaponState(t) assert(#fx==11)
 A.stop() assert(stopped[10] and stopped[11])
 for _,o in ipairs(s.targets) do if o.required then w.damage(p,o,4,"player") end end
 assert(p.score==400 and s.awaitingRetreat)
-for i,v in ipairs({"simple","full","full","orbit"}) do
+for i,v in ipairs({"simple","full","full","simple"}) do
     AC6Draw.begin()
+    if i==4 then AC6Camera.look({c=true,j=true},.08,1) end
     local cam=AC6Camera.view(p,i==4 and 1 or i)
-    cam.mix=i==4 and 1 or 0
+    if i==4 then assert(AC6Camera.external and cam.mix>0) end
     AC6Camera.hud(p,cam,i==4 and 1 or i)
     w.hud(p,cam) AC6Radar.hud(p)
     AC6Draw.finish()

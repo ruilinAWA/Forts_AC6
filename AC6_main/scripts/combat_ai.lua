@@ -60,6 +60,7 @@ function A.addWingman(p,s)
     s.wingman,s.wing=o.id,"cover"
     if s.sipli then
         o.sipli,o.maxHealth=true,o.health
+        o.barto=s.sipli.barto
     elseif s.raid or (p.practice and p.mission==2) then
         -- Vitoze: the second aircraft is already lined up ahead of Garuda 1.
         o.x,o.y,o.z=0,AC6Flight.worldY(5,p),170
@@ -103,7 +104,10 @@ local function follow(o,scene,tick)
         o.vx,o.vy,o.vz=o.vx*k,o.vy*k,o.vz*k
     end
     o.x,o.y,o.z=o.x+o.vx*dt,o.y+o.vy*dt,o.z+o.vz*dt
-    if o.y<1200 then
+    if o.barto then
+        local ground=scene.height(o.x,o.z)+32
+        if o.y<ground then o.y,o.vy=ground,max(0,o.vy) end
+    elseif o.y<1200 then
         if tick%8==1 or not o.floor then
             o.floor=18+1200*(1-scene.shot(o.x,1200,o.z,0,-1200,0))
         end
@@ -128,7 +132,9 @@ local function fly(o,dx,dy,dz,wanted,rate)
     local scale=1+clamp(wanted-speed,48*dt)/max(.01,speed)
     o.vx,o.vz=(o.vx*v+o.vz*u)*scale,(o.vz*v-o.vx*u)*scale
     local floor
-    if o.sipli then
+    if o.barto then
+        floor=AC6Bartolomeo.height(o.x+o.vx*3,o.z+o.vz*3)+220
+    elseif o.sipli then
         floor=AC6Sipli.height(o.x+o.vx*2,o.z+o.vz*2)+170
     else
         floor=o.z+max(0,o.vz)*4>=4600 and 1180 or 425
@@ -245,6 +251,47 @@ local function compatible(code,t)
     return surfaceSP[code]
 end
 
+-- Garuda 2 can ripple XAGM or XMA4 across a sector on a direct order. Reserve
+-- the IDs at launch, not at separation. Allied attack keeps one assignment.
+local function wingVolley(s,o,t,scene,call)
+    local rack=o.guidedRack
+    local g=rack.profile
+    AC6Weapons.wingMissile(s,o,t.id)
+    rack.pending=nil
+    local count=min(o.specialAmmo,g.salvo-1)
+    if call or count<1 then return end
+    local order=s.wingOrder
+    local pending={}
+    for _,v in ipairs(s.targets) do
+        if v~=t and v.health>0 and compatible(g.code,v) and not v.unmarked
+            and AC6Orders.matches(v,order and order.operation) then
+            local x,y,z=v.x-o.x,v.y-o.y,v.z-o.z
+            local d2=x*x+y*y+z*z
+            if d2>=240^2 and d2<=g.lock2 and AC6Weapons.inCone(g.code,x*o.fx+y*o.fy+z*o.fz,d2,v.kind=="air",g.cone)
+                and scene.shot(o.x,o.y,o.z,x,y,z)>=1 then
+                pending[#pending+1]=v.id
+                if #pending==count then break end
+            end
+        end
+    end
+    if #pending>0 then
+        rack.pending,rack.due,rack.issued=pending,s.tick+g.interval,order and order.started
+    end
+end
+local function wingRipple(s,o,order)
+    local r=o.guidedRack
+    if not r or not r.pending then return end
+    if not order or order==s.support or order.mode~="attack" or r.issued~=order.started then
+        r.pending=nil
+    elseif s.tick>=r.due then
+        local t=s.targets[table.remove(r.pending,1)]
+        if t and t.health>0 and not t.unmarked and compatible(r.code,t) and AC6Orders.matches(t,order.operation) then
+            AC6Weapons.wingMissile(s,o,t.id)
+        end
+        if #r.pending==0 then r.pending=nil else r.due=s.tick+r.profile.interval end
+    end
+end
+
 -- AI fire has a launch cone, a real flight time, limited corrections and
 -- terrain collision. Player fire and these shots share the same kill path.
 local function fire(o,t,s,scene,ally,player,call,attack)
@@ -274,10 +321,10 @@ local function fire(o,t,s,scene,ally,player,call,attack)
     local dot=x*o.vx+y*o.vy+z*o.vz
     local speed=sqrt(o.vx^2+o.vy^2+o.vz^2)
     if rack then
-        -- Only the angular gate is shared here. Store compatibility above
-        -- already checks both air-to-air and air-to-surface targets.
-        local cone=sp and (sp=="QAAM" and "QAAM" or "XMA4") or "MSSL"
-        if dot<=0 or not weapons.inCone(cone,dot/max(.01,speed),d*d,true) then return end
+        local g=sp and o.guidedRack and o.guidedRack.profile
+        if g and d*d>g.lock2 then return end
+        local cone=g and g.code or sp and (sp=="QAAM" and "QAAM" or "XMA4") or "MSSL"
+        if dot<=0 or not weapons.inCone(cone,dot/max(.01,speed),d*d,not g or t.kind=="air",g and g.cone) then return end
     elseif dot<.85*d*speed then return end
     if scene.shot(o.x,o.y,o.z,x,y,z)<1 then return end
     if player then
@@ -288,7 +335,13 @@ local function fire(o,t,s,scene,ally,player,call,attack)
         end
         o.tracked=tick
         t.incoming=tick+8
+        if o.barto then s.groundLock=o.kind=="ground" end
         if tick<o.ready then return end
+    end
+    if sp and o.guidedRack then
+        wingVolley(s,o,t,scene,call)
+        rack.wingReady,rack.wingSP=tick+36,tick+o.guidedRack.delay
+        return true
     end
     local a={x=o.x,y=o.y,z=o.z,age=0,speed=320,weapon=sp or "MSSL",
         source=o.id,ally=ally,player=player,target=player and (t.client or 0) or t.id,
@@ -299,7 +352,10 @@ local function fire(o,t,s,scene,ally,player,call,attack)
     local len=max(1,sqrt(x*x+y*y+z*z))
     a.dx,a.dy,a.dz=x/len,y/len,z/len
     s.airMissiles[#s.airMissiles+1]=a
-    if s.sipli and ally and o.kind=="air" and not sp then s.allyLaunch=tick end
+    if s.sipli and ally and o.kind=="air" and not sp then
+        s.allyLaunch=tick
+        if s.sipli.barto then s.wingFired=o.role=="wing" end
+    end
     local interval=(player and 2460 or o.role=="wing" and 1380 or ally and 720 or 1420)+o.id%5*45
     if rack then
         if sp then
@@ -320,8 +376,10 @@ end
 
 local function impact(s,p,room,t,a)
     if a.player then
-        t.damage=min(100,t.damage+(t.weapons.missileDamage or 24))
+        local hit=a.aa and AC6Weapons.antiAirDamage(t.weapons) or (t.weapons.missileDamage or 24)
+        t.damage=min(100,t.damage+hit)
     elseif a.ally then
+        if s.sipli and s.sipli.barto and a.source and s.friends[a.source] and s.friends[a.source].callsign=="blizzard" then s.blizzardHit=s.tick end
         if room then AC6Coop.damage(room,nil,t.id,1,p)
         else AC6Weapons.damage(p,t,1,a.source and a.source==s.wingman and "wing" or "ally") end
     else
@@ -330,10 +388,11 @@ local function impact(s,p,room,t,a)
         if t.brillante and t.health==0 then t.visible=false end
     end
     if #s.effects<10 then
-        s.effects[#s.effects+1]={x=t.x,y=t.y,z=t.z,size=t.health==0 and 70 or 28,age=0}
+        s.effects[#s.effects+1]={x=t.x,y=t.y,z=t.z,size=t.health==0 and 70 or a.aa and 8 or 28,age=0}
     end
 end
 local function advance(a,s,p,room,scene)
+    if a.wingGuided then return AC6Weapons.advanceWingMissile(a,s,p,scene,room) end
     if a.store then
         a.age=a.age+1
         return AC6Strike.advance(a,s,p,scene)
@@ -625,7 +684,7 @@ local function assist(o,s,p,scene,order)
         local offset=(o.id%5-2)*min(70,d*.032)
         local side=sin(o.id*2.4+s.tick*.003)*min(.26,780/max(1,d))
         local dx,dz=t.x-o.x,t.z-o.z
-        fly(o,dx+t.vx*leadTime+side*dz,t.y+offset-o.y,dz+t.vz*leadTime-side*dx,min(515,225+d*.065))
+        fly(o,dx+(t.vx or 0)*leadTime+side*dz,t.y+offset-o.y,dz+(t.vz or 0)*leadTime-side*dx,min(515,225+d*.065))
     elseif wing or (escort and (not t or separation(t,p)>=3600^2 or separation(o,p)>=4800^2)) then
         o.tactic="formation"
         follow(o,scene,s.tick)
@@ -646,6 +705,7 @@ local function assist(o,s,p,scene,order)
         end
     end
     if wing or escort then orient(o) end
+    if wing and o.guidedRack then wingRipple(s,o,order) end
     if wing and o.burst then
         AC6Strike.ripple(o,s,not attack)
         if attack then return end
@@ -758,7 +818,8 @@ function A.sipli(s,scene,p)
     end
     if s.support and s.support.expires<=s.tick then s.support=nil end
     if s.support and s.support.mode=="attack" then A.attackPlan(s,p,s.support) end
-    AC6SipliOps.step(s,p,fly,intercept,evade,fire,assist,orient)
+    AC6Operations(s).step(s,p,fly,intercept,evade,fire,assist,orient)
+    AC6AntiAir.step(s,scene,p,nil,impact)
     for i=#s.airMissiles,1,-1 do
         if advance(s.airMissiles[i],s,p,nil,scene) then table.remove(s.airMissiles,i) end
     end
@@ -783,6 +844,7 @@ function A.valley(s,scene,p)
     end
     if s.finale then return end
     AC6VitozeRaid.step(s,p,scene,fly,intercept,evade,fire)
+    AC6AntiAir.step(s,scene,p,nil,impact)
     for i=#s.airMissiles,1,-1 do
         if advance(s.airMissiles[i],s,p,nil,scene) then table.remove(s.airMissiles,i) end
     end
@@ -823,6 +885,7 @@ function A.step(s,scene,solo,room)
             else AC6Mission.move(o,s.tick,s) end
         end
     end
+    AC6AntiAir.step(s,scene,p or solo,room,impact)
     -- An inactive solo pilot still owns the score for allied hits.
     -- advance() separately checks active() for missiles aimed at the pilot.
     for i=#s.airMissiles,1,-1 do

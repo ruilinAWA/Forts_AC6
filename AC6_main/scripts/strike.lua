@@ -1,31 +1,31 @@
--- F-16C unguided stores. The sight never depends on a target, the HUD
--- distance units, or the camera. Physics, replays and ripple use 120 Hz.
+-- Air-to-surface stores. Prediction and release share the same terrain
+-- tests, release station and inertial velocity, independent of the camera.
 -- The four HUD icons empty from port to starboard. The mesh numbers
 -- stations from the tips inward, port before starboard on each pair.
 local B={bombMount={3,5,6,4}}
 local sqrt,min,max,abs=math.sqrt,math.min,math.max,math.abs
 local gravity=9.81
 local depression=.102
-local function station(p,slot)
-    local m=AC6Mesh.mounts[slot]
-    return p.x+p.fx*m.z+p.rx*m.x+p.ux*m.y,
-           p.y+p.fy*m.z+p.ry*m.x+p.uy*m.y,
-           p.z+p.fz*m.z+p.rz*m.x+p.uz*m.y
+local function station(p,slot,tube)
+    local m=AC6Flight.mount(p,slot)
+    local x,y=m.x,m.y
+    if tube then
+        local offset=AC6Flight.rocketTubes[tube]
+        x,y=x+offset[1],y+offset[2]
+    end
+    return p.x+p.fx*m.z+p.rx*x+p.ux*y,
+           p.y+p.fy*m.z+p.ry*x+p.uy*y,
+           p.z+p.fz*m.z+p.rz*x+p.uz*y
 end
 
 -- Cast chords of the parabola against the current map's shot geometry.
 -- With quarter-second chords the arc error is below 8 cm. Skip the long
 -- part above the terrain envelope in larger steps. Cache the first contact:
 -- the maps are static, so no terrain query is needed on falling rounds.
-local function solve(a,p,slot,g,scene,carrierSpeed)
-    local x,y,z=station(p,B.bombMount[slot])
-    local speed=carrierSpeed or p.speed*AC6Flight.speedScale
-    local vx=(p.trackX or p.fx)*speed-p.ux*g.drop
-    local vy=(p.trackY or p.fy)*speed-p.uy*g.drop
-    local vz=(p.trackZ or p.fz)*speed-p.uz*g.drop
-    a.ox,a.oy,a.oz,a.vx,a.vy,a.vz=x,y,z,vx,vy,vz
+local function freeFall(a,scene)
     a.time=nil
-    local limit=g.lifetime/120
+    local x,y,z,vx,vy,vz=a.ox,a.oy,a.oz,a.vx,a.vy,a.vz
+    local limit=a.lifetime/120
     local t=0
     while t<limit do
         local dt=min(limit-t,y>4000 and 1 or .25)
@@ -40,9 +40,122 @@ local function solve(a,p,slot,g,scene,carrierSpeed)
     end
 end
 
+-- The three locked surface stores share a flight path in the game world.
+-- Freeze the release pitch per store (including staggered launches). Only
+-- the horizontal heading follows the designation until the overhead turn.
+function B.topPath(p,path)
+    path=path or {}
+    local h=sqrt(p.fx*p.fx+p.fz*p.fz)
+    if h>.00001 then path.u,path.w=p.fx/h,p.fz/h
+    else path.u,path.w=0,1 end
+    path.flat,path.rise=h,p.fy
+    path.bend,path.dive=nil,nil
+    return path
+end
+
+-- Return one displacement for the existing swept-hit test. The little
+-- rounded corner has a horizontal extent of at most 120 world units. It
+-- starts tangent to the inbound leg and ends directly above the target.
+function B.topStep(path,x,y,z,gx,gy,gz,step,turn)
+    local dx,dy,dz=gx-x,gy-y,gz-z
+    local r=sqrt(dx*dx+dz*dz)
+    local h=path.flat
+    if not path.dive and not path.bend then
+        local u,w=path.u,path.w
+        if r>.001 and turn>0 then
+            local a=math.atan2(dx*w-dz*u,dx*u+dz*w)
+            -- Close off-axis releases have little time to correct the
+            -- bearing before overflight. Tighten only the horizontal turn,
+            -- with the same release delay and progressively rising authority.
+            turn=max(turn,min(10*turn,2.8*step*h*abs(a)/max(6,r)))
+            if abs(a)<=turn then u,w=dx/r,dz/r
+            else
+                a=a<0 and -turn or turn
+                local c,s=math.cos(a),math.sin(a)
+                u,w=u*c+w*s,w*c-u*s
+            end
+            path.u,path.w=u,w
+        end
+        local run=r/max(.00001,h)
+        local over=y+path.rise*run
+        -- Never lift the flight path to clear a ridge or rescue a dive.
+        -- With no overhead clearance the original tangent hits the ground.
+        if turn>0 and over>gy and dx*u+dz*w>=.98*r
+            and (run<=step or r<=min(120,(over-gy)*.38)) then
+            local depth=min(over-gy,run)
+            if run<=step then path.dive=true
+            else
+                path.bend={x=x,y=y,z=z,over=over,finish=over-depth,span=.8*(run+depth),age=0}
+            end
+        else
+            return u*h*step,path.rise*step,w*h*step
+        end
+    end
+    local b=path.bend
+    if b then
+        b.age=b.age+step
+        local f=min(1,b.age/b.span)
+        local v=1-f
+        if f==1 then path.bend,path.dive=nil,true end
+        return dx+(b.x-gx)*v*v,b.y*v*v+2*v*f*b.over+f*f*b.finish-y,dz+(b.z-gz)*v*v
+    end
+    local distance=sqrt(r*r+dy*dy)
+    if distance<=step then return dx,dy,dz,true end
+    local k=step/distance
+    return dx*k,dy*k,dz*k
+end
+
+-- The CCIP and the wingman use the same GPB path as the live store. Cast
+-- longer chords on the straight segment, shortening them near the corner.
+local function forecast(a,p,o,scene)
+    local path=B.topPath(p,a.topPath)
+    local x,y,z=a.ox,a.oy,a.oz
+    local t,limit=0,a.lifetime/120
+    a.time,a.eta=nil,limit
+    while t<limit do
+        local gx,gz=o.x+(o.vx or 0)*t,o.z+(o.vz or 0)*t
+        local near=(gx-x)^2+(gz-z)^2<220^2
+        local dt=min(limit-t,t<.4 and .05 or near and not path.dive and .025 or .2)
+        local dx,dy,dz,done=B.topStep(path,x,y,z,gx,o.y,gz,a.cruise*dt,t<.099 and 0 or 2.8*dt)
+        local hit=scene.shot(x,y,z,dx,dy,dz)
+        if hit<1 or done then
+            a.time=t+dt*hit
+            a.eta=a.time
+            a.ix,a.iy,a.iz=x+dx*hit,y+dy*hit,z+dz*hit
+            break
+        end
+        t,x,y,z=t+dt,x+dx,y+dy,z+dz
+    end
+    a.topPath=B.topPath(p,path)
+end
+
+local function solve(a,p,slot,g,scene,carrierSpeed,target)
+    local x,y,z=station(p,g.code=="UGB" and B.bombMount[slot] or 4+slot)
+    local speed=carrierSpeed or p.speed*AC6Flight.speedScale
+    a.ox,a.oy,a.oz=x,y,z
+    a.vx=(p.trackX or p.fx)*speed-p.ux*g.drop
+    a.vy=(p.trackY or p.fy)*speed-p.uy*g.drop
+    a.vz=(p.trackZ or p.fz)*speed-p.uz*g.drop
+    a.eta,a.target,a.split,a.lifetime=nil,nil,nil,g.lifetime
+    if g.code=="GPB" and target and target.health>0 and target.kind~="air" and target.y<y then
+        a.target=target
+        a.gx,a.gy,a.gz=target.x,target.y,target.z
+        a.cruise=max(165,speed)
+        a.vx,a.vy,a.vz=p.fx*a.cruise,p.fy*a.cruise,p.fz*a.cruise
+        forecast(a,p,target,scene)
+        return
+    end
+    a.topPath=nil
+    freeFall(a,scene)
+    if g.code=="SFFS" and a.time then
+        -- Low drops produce a concentrated pattern and high drops a long strip.
+        a.split=a.time-min(3.2,a.time*.40)
+    end
+end
+
 function B.sight(p,s,scene,disabled)
     local r=s.racks[2]
-    if disabled or s.mode~=2 or r.code~="UGB" or r.ammo==0 then
+    if disabled or s.mode~=2 or not r.profile.bomb or r.ammo==0 then
         s.solution=nil
         return
     end
@@ -52,7 +165,14 @@ function B.sight(p,s,scene,disabled)
         if r[i]>=0 and r[i]<wait then slot,wait=i,r[i] end
     end
     local a=s.solution or {}
-    solve(a,p,slot,r.profile,scene)
+    local target=s.salvo[1]
+    -- The captured GPB reticle follows the live designation, not the
+    -- predicted endpoint. Refresh its long terrain trace at 10 Hz and
+    -- recompute from the exact attitude and station at every real release.
+    if r.code=="GPB" and target and a.target==target and target.health>0 and
+        a.slot==slot and a.sampled and s.tick-a.sampled<12 then return end
+    a.sampled=s.tick
+    solve(a,p,slot,r.profile,scene,nil,target)
     a.slot=slot
     s.solution=a
 end
@@ -60,7 +180,9 @@ end
 local function round(s,p,code,g,solution)
     local ally=p.role=="wing"
     local a=solution or (not ally and table.remove(s.spares)) or {}
-    a.kind,a.store,a.profile,a.target=2,code,g,nil
+    a.kind,a.store,a.profile,a.target=2,code,g,solution and solution.target
+    if not solution then a.topPath=nil end
+    a.eta,a.split,a.fuse,a.fragment=solution and solution.eta,solution and solution.split,nil,nil
     a.age,a.born,a.travel,a.lifetime=0,s.tick,0,g.lifetime
     a.samples,a.lit,a.esm=0,code=="RCL",0
     a.impact,a.prediction,a.time=nil,nil,solution and solution.time
@@ -81,6 +203,14 @@ end
 -- current aircraft pose when it leaves its pod, even through a bank.
 local spread={{0,0},{.24,-.22},{-.57,.15},{.41,.48},{.08,-.6},{-.22,.3},
               {.53,-.16},{-.61,-.41},{.23,.15},{.02,.64},{-.27,-.18},{.07,-.05}}
+-- Each of the four A-10 stations fires a triple before the next one starts.
+-- The F-16 has two launchers and alternates sides on each release instead.
+local function rocketStation(g,index)
+    if g.pods==4 then
+        return AC6Flight.rippleOrder[math.floor((index-1)/3)%4+1],(index-1)%3+1
+    end
+    return 5+(index-1)%2,math.floor((index-1)/2)%3+1
+end
 function B.ripple(p,s,disabled)
     local owner=p.role=="wing" and p or s
     local burst=owner.burst
@@ -89,9 +219,12 @@ function B.ripple(p,s,disabled)
     local g=burst.profile
     local i=burst.index
     local offset=spread[(i-1)%#spread+1]
-    local side,up=offset[1]*.036,offset[2]*.036-depression
+    local side,up=offset[1]*.036,offset[2]*.036
+    if i>#spread then side,up=-up,side end
+    up=up-depression
     local a=round(s,p,"RCL",g)
-    a.x,a.y,a.z=station(p,5+(i-1)%2)
+    local slot,tube=rocketStation(g,i)
+    a.x,a.y,a.z=station(p,slot,tube)
     attitude(a,p.fx+p.rx*side+p.ux*up,p.fy+p.ry*side+p.uy*up,p.fz+p.rz*side+p.uz*up)
     a.speed=max(1,g.speed)
     if not a.ally then
@@ -102,27 +235,35 @@ function B.ripple(p,s,disabled)
     else burst.index,burst.due=i+1,s.tick+g.interval end
 end
 
--- Garuda 2 flies the same unguided stores as the player. Check the
--- release window at 10 Hz. Once released, neither store tracks a unit.
+-- Garuda 2 uses the same stores as the player. Check the release
+-- window at 10 Hz. Only a guided bomb may correct its path after release.
 function B.wingFire(o,t,s,scene,timers)
     local rack=o.strikeRack
-    if s.tick<(timers.wingSP or 0) or s.tick<(timers.wingReady or 0)
+    -- A guided bomb can still be gliding after the reload is complete.
+    -- Stay on the pass until the live seeker resolves this target.
+    if rack.code=="GPB" then
+        for _,a in ipairs(s.airMissiles) do
+            if a.ally and a.source==o.id and a.store=="GPB" and a.target==t then return true end
+        end
+    end
+    if o.burst or s.tick<(timers.wingSP or 0) or s.tick<(timers.wingReady or 0)
         or s.tick<(o.nextSolution or 0) or o.specialAmmo<=0 then return end
     o.nextSolution=s.tick+12
     local x,y,z=t.x-o.x,t.y-o.y,t.z-o.z
     local forward=x*o.fx+y*o.fy+z*o.fz
     if forward<240 or forward>AC6Weapons.ranges[2] then return end
     local g=rack.profile
-    if rack.code=="UGB" then
+    if g.bomb then
+        if rack.code=="GPB" and (y>=0 or x*x+y*y+z*z>g.lock2) then return end
         local speed=sqrt(o.vx^2+o.vy^2+o.vz^2)
         local a=rack.solution or {}
         rack.solution=a
-        solve(a,o,rack.next,g,scene,speed)
+        solve(a,o,rack.next,g,scene,speed,t)
         if not a.time then return end
-        local dx,dz=t.x+t.vx*a.time-a.ix,t.z+t.vz*a.time-a.iz
+        local dx,dz=t.x+(t.vx or 0)*a.time-a.ix,t.z+(t.vz or 0)*a.time-a.iz
         -- Keep the attack run aligned with the lethal centre. Expanding
         -- the blast alone must not make Shamrock release earlier.
-        if dx*dx+dz*dz+(t.y-a.iy)^2>(g.radius*.375)^2 then return end
+        if dx*dx+dz*dz+(t.y-a.iy)^2>((g.releaseRadius or g.radius)*.375)^2 then return end
         -- Transfer the prediction to the live bomb instead of casting
         -- a second trajectory or overwriting it on the next pass.
         round(s,o,rack.code,g,a)
@@ -139,7 +280,8 @@ function B.wingFire(o,t,s,scene,timers)
     end
     o.specialAmmo=o.specialAmmo-1
     rack.ammo=o.specialAmmo
-    timers.wingSP,timers.wingReady=s.tick+rack.delay,s.tick+36
+    local tail=g.pods and (g.salvo-1)*max(1,g.interval) or 0
+    timers.wingSP,timers.wingReady=s.tick+tail+rack.delay,s.tick+36
     return true
 end
 
@@ -152,17 +294,17 @@ function B.wingRun(o,t,fly)
     local speed=max(1,sqrt(o.vx^2+o.vz^2))
     local lead=min(15,d/(rockets and o.strikeRack.profile.speed or speed))
     local dy=rockets and (depression+(t.y-o.y)/d)*speed/.7 or t.y+420-o.y
-    fly(o,x+t.vx*lead,dy,z+t.vz*lead,320)
+    fly(o,x+(t.vx or 0)*lead,dy,z+(t.vz or 0)*lead,320)
 end
-function B.release(p,s,scene,r,slot)
+function B.release(p,s,scene,r,slot,target)
     local g=r.profile
     if r.code=="RCL" then
         s.burst={index=1,due=s.tick,profile=g}
         B.ripple(p,s,false)
         return
     end
-    local a=round(s,p,"UGB",g)
-    solve(a,p,slot,g,scene)
+    local a=round(s,p,r.code,g)
+    solve(a,p,slot,g,scene,nil,target)
     a.x,a.y,a.z=a.ox,a.oy,a.oz
     attitude(a,a.vx,a.vy,a.vz)
     AC6Finale.shotStart(s,a)
@@ -194,9 +336,55 @@ local function rocket(a,s,scene)
     if t<1 then return true,direct end
 end
 
+-- The dispenser is consumed once. Lobes in the strip separate above the
+-- terrain and each tests its own ground contact (including slopes, roads
+-- and bridges). Use one representative per lobe, not a particle per fragment.
+local function scatter(a,s,scene,t)
+    local speed=max(1,sqrt(a.vx*a.vx+a.vz*a.vz))
+    local fx,fz=a.vx/speed,a.vz/speed
+    local list=a.ally and s.airMissiles or s.shots
+    for i=-5,5 do
+        local side=i==0 and 0 or ((i%2==0) and 23 or -23)
+        local b={kind=2,store="SFFS",fragment=true,profile=a.profile,age=0,born=s.tick,
+            lifetime=a.lifetime-a.age,ally=a.ally,source=a.source,weapon=a.weapon,
+            x=a.x,y=a.y,z=a.z,ox=a.x,oy=a.y,oz=a.z,travel=0,
+            rx=a.rx,ry=a.ry,rz=a.rz,ux=a.ux,uy=a.uy,uz=a.uz,
+            vx=a.vx+fx*i*29+fz*side,vy=a.vy-gravity*t+i*2.5,vz=a.vz+fz*i*29-fx*side}
+        freeFall(b,scene)
+        attitude(b,b.vx,b.vy,b.vz)
+        list[#list+1]=b
+        if not b.ally then AC6Finale.shotStart(s,b) end
+    end
+    if a.path then AC6Finale.shotSample(s,a,false) end
+end
+
+local function guided(a,scene)
+    local o=a.target
+    if o and o.health>0 and o.kind~="air" and not o.unmarked then
+        a.gx,a.gy,a.gz=o.x,o.y,o.z
+    end
+    local dx,dy,dz,done=B.topStep(a.topPath,a.x,a.y,a.z,a.gx,a.gy,a.gz,
+        a.cruise/120,a.age<=12 and 0 or 2.8/120)
+    local h=scene.shot(a.x,a.y,a.z,dx,dy,dz)
+    a.x,a.y,a.z=a.x+h*dx,a.y+h*dy,a.z+h*dz
+    attitude(a,120*dx,120*dy,120*dz)
+    if h<1 or done then
+        if o and o.health>0 and not o.unmarked and o.kind~="air"
+            and (o.x-a.x)^2+(o.y-a.y)^2+(o.z-a.z)^2<12^2 then
+            return true,o
+        end
+        return true
+    end
+end
+
 function B.advance(a,s,p,scene,room)
     local impact,direct
-    if a.store=="UGB" then
+    if a.fuse then
+        if a.age<a.fuse then return false end
+        impact=true
+    elseif a.eta then
+        impact,direct=guided(a,scene)
+    elseif a.store~="RCL" then
         local t=a.age/120
         if a.time and t>=a.time then
             a.x,a.y,a.z=a.ix,a.iy,a.iz
@@ -204,13 +392,24 @@ function B.advance(a,s,p,scene,room)
         else
             a.x,a.y,a.z=a.ox+a.vx*t,a.oy+(a.vy-.5*gravity*t)*t,a.oz+a.vz*t
             attitude(a,a.vx,a.vy-gravity*t,a.vz)
+            if a.split and t>=a.split then scatter(a,s,scene,t) return true end
         end
     else impact,direct=rocket(a,s,scene) end
     local hit
     if impact then
+        if a.store=="FAEB" and not a.fuse then
+            -- A short dispersal puff precedes the single damaging flash.
+            a.fuse=a.age+16
+            if #s.effects<10 then
+                s.effects[#s.effects+1]={x=a.x,y=a.y+14,z=a.z,size=104,age=0}
+            end
+            return false
+        end
         hit=AC6Weapons.splash(p,a,direct,scene,room)
         if #s.effects<10 then
-            s.effects[#s.effects+1]={x=a.x,y=a.y,z=a.z,size=min(260,a.profile.radius*1.35),age=0}
+            local fuel=a.store=="FAEB"
+            s.effects[#s.effects+1]={x=a.x,y=a.y+(fuel and 36 or 0),z=a.z,
+                size=fuel and min(1600,a.profile.radius*1.85) or min(260,a.profile.radius*1.35),age=0,fuel=fuel}
         end
     end
     local done=impact or a.age>=a.lifetime
@@ -228,19 +427,38 @@ local function tex(name)
 end
 local ring=tex("ccip")
 B.art={}
-for _,name in ipairs({"ugb","rcl"}) do
+for _,name in ipairs({"ugb","rcl","lasm","gpb","sffs","faeb","xagm"}) do
     B.art[string.upper(name)]={
         panel={tex(name.."_mssl"),tex(name.."_sp")},
         esm={tex("esm_"..name.."_mssl"),tex("esm_"..name.."_sp")},
         banner=tex(name.."_switch"),ready=tex(name.."_ready"),empty=tex(name.."_dry")}
 end
+-- The two common stores have plane-specific silhouettes but share their
+-- own icons, launch notices and gauges with the F-16C.
+local function sharedPlate(name,art)
+    return {panel={tex(name.."_mssl"),tex(name.."_sp")},
+        esm={tex("esm_"..name.."_mssl"),tex("esm_"..name.."_sp")},
+        banner=art and art.banner,
+        ready=art and art.ready,empty=art and art.empty}
+end
+local mirageXMA=sharedPlate("mir_xma4")
+local warthogRCL=sharedPlate("a10_rcl",B.art.RCL)
+function B.plate(s)
+    local code=s.racks[2].code
+    if s.plane==2 and code=="XMA4" then return mirageXMA end
+    if s.plane==3 and code=="RCL" then return warthogRCL end
+    return B.art[code]
+end
 function B.reticle(p,c,k,project,mark)
-    if AC6Camera.external then return end
     local s=p.weapons
     local r=s.racks[2]
     if s.mode~=2 or r.ammo==0 then return end
     local x,y
-    if r.code=="UGB" then
+    local designation=r.code=="GPB" and s.salvo[1]
+    if r.code=="GPB" and not designation and s.selected and s.selected.since then return end
+    if designation then
+        x,y=project(c,designation.x,designation.y,designation.z)
+    elseif r.profile.bomb then
         local aim=s.solution
         if not aim or not aim.time then return end
         x,y=project(c,aim.ix,aim.iy,aim.iz)
@@ -249,7 +467,7 @@ function B.reticle(p,c,k,project,mark)
             p.z+2500*(p.fz-depression*p.uz))
     end
     if not x or x<0 or x>D.w or y<0 or y>D.h then return end
-    if r.code=="UGB" and (not c.head or c.hudX) then
+    if r.profile.bomb and (not c.free or c.hudX) then
         local u,v=c.hudX or D.cx,c.hudY or D.cy
         local dx,dy=x-u,y-v
         local length=sqrt(dx*dx+dy*dy)
@@ -268,22 +486,99 @@ function B.reticle(p,c,k,project,mark)
             end
         end
     end
-    mark(c.alert and D.red[ring] or ring,x,y,84*k,84*k)
+    -- Locked GPB uses the contact's red circle, with no second green ring.
+    if not designation then mark(c.alert and D.red[ring] or ring,x,y,84*k,84*k) end
 end
-function B.indicator(r,art,x,y,k,red,ink,mark)
+-- Right-hand contours of the HUD artwork in tools/weapon_art.py.
+-- Each pair is (half width, row), measured from the centre of the icon.
+-- The two air-to-air racks share the slightly wider 26x100 source.
+local missile={0,2,4,13,4,19,12,26,4,25,4,77,9,88,9,96,3,96,3,99}
+local contours={
+    MSSL=missile,XMA4=missile,
+    UGB ={0,2,4,7,7,18,8,33,8,65,5,80,9,96,9,98},
+    RCL ={10,2,10,98},
+    LASM={0,2,4,7,5,16,5,46,11,60,11,66,5,64,5,86,9,94,9,98},
+    GPB ={0,2,3,3,3,9,8,15,8,20,4,19,7,31,7,67,4,81,9,91,9,98},
+    SFFS={0,2,4,4,7,12,7,85,10,94,10,98},
+    FAEB={0,2,6,4,10,14,10,69,5,82,9,85,9,97},
+    XAGM={0,2,6,5,7,15,7,53,11,78,11,88,8,88,8,98}
+}
+local charge=Colour(99,255,162,190)
+local hotCharge=Colour(255,116,102,204)
+local floor=math.floor
+-- Compile adjacent rows of equal width once per silhouette and HUD size.
+-- The tint fits inside the existing outline, including the gaps under fins.
+local function gauge(shape,w,h)
+    if shape.w==w and shape.h==h then return shape.runs end
+    local runs={}
+    local scale=w/(shape==missile and 26 or 24)
+    for row=h-1,0,-1 do
+        local y=(row+.5)*100/h
+        local half
+        if y>=shape[2]+1 and y<=shape[#shape]-1 then
+            for i=1,#shape-3,2 do
+                local a,b=shape[i+1],shape[i+3]
+                if a<=y and y<b then
+                    local t=(y-a)/(b-a)
+                    half=shape[i]+(shape[i+2]-shape[i])*t
+                    -- First crossing from the centre, including the thin
+                    -- cut-outs where the trailing edge doubles back.
+                    if shape[i+5] and shape[i+5]<b and y>=shape[i+5] then half=shape[i+4] end
+                    break
+                end
+            end
+        end
+        if half and half>1 then
+            local left=floor(w*.5-(half-1)*scale+.5)
+            if left*2<w then
+                local last=runs[#runs]
+                if last and last[1]==left and last[2]==row+1 then
+                    last[2]=row
+                else
+                    runs[#runs+1]={left,row,row+1}
+                end
+            end
+        end
+    end
+    shape.w,shape.h,shape.runs=w,h,runs
+    return runs
+end
+local function reload(code,x,y,k,remaining,red)
+    local w,h=max(1,floor(24*k+.5)),max(1,floor(100*k+.5))
+    local runs=gauge(contours[code] or missile,w,h)
+    if #runs==0 then return end
+    local l,t=floor(x-12*k+.5),floor(y-50*k+.5)
+    local first,last=runs[#runs][2],runs[1][3]
+    local top=first+floor((last-first)*remaining+.5)
+    local color=red and hotCharge or charge
+    for i=1,#runs do
+        local band=runs[i]
+        if band[3]<=top then break end
+        local a=max(band[2],top)
+        D.sprite(1,l+band[1],t+a,w-2*band[1],band[3]-a,-61,color)
+    end
+end
+function B.indicator(r,art,x,y,k,red,mark,queue)
+    local wide=r.plane==3
+    local inner,outer=wide and 103 or 81,wide and 140 or 117
+    local pod=r.code=="RCL"
     for i=1,#r do
-        local offset=i==1 and -116 or i==2 and -80 or i==3 and 80 or 116
-        local pod=r.code=="RCL"
-        local u=x+(112+(pod and 81 or offset))*k
-        local v=y+(not pod and (i==1 or i==4) and 100 or 88)*k
-        local icon=r[i]==0 and art.ready or art.empty
-        mark(red and red[icon] or icon,u,v,24*k,96*k)
-        if r[i]>0 then
-            -- The RCL gauge begins filling after the last rocket leaves.
-            local tail=pod and (r.profile.salvo-1)*r.profile.interval or 0
-            local ratio=max(0,1-r[i]/max(1,r.delay-tail))
-            local h=ratio*90*k
-            if h>=1 then mark(1,u,v+45*k-h*.5,(pod and 17 or 12)*k,h,red and D.warningInk or ink) end
+        local offset
+        if pod then offset=wide and 110 or 81
+        elseif #r==2 then offset=(i==1 and -1 or 1)*(wide and 110 or 81)
+        else offset=i==1 and -outer or i==2 and -inner or i==3 and inner or outer end
+        local u=x+(106+offset)*k
+        local v=y+((#r==4 and abs(offset)==outer) and 107 or 91)*k
+        local ready=r[i]==0
+        if ready and queue then
+            for j=1,#queue do
+                if queue[j].slot==i then ready=false break end
+            end
+        end
+        local icon=ready and art.ready or art.empty
+        mark(red and red[icon] or icon,u,v,24*k,100*k)
+        if r[i]>0 and r[i]<r.delay then
+            reload(r.code,u,v,k,r[i]/r.delay,red)
         end
     end
 end

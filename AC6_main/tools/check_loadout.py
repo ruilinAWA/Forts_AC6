@@ -33,8 +33,7 @@ assert(s.gunAmmo==0 and #s.shots==0)
 s.targets=group
 W.respawn(p)
 assert(p.weapons.gunAmmo==800)
-for mode,feet in ipairs({7700,24000}) do
-    local r=feet*.3048
+for mode,r in ipairs({2500,8000}) do
     s=fresh()
     s.mode=mode
     local o=s.targets[1]
@@ -79,8 +78,8 @@ W.press(p,{},"1")
 assert(calls==0)
 W.press(p,{},"tab")
 W.press(p,{},"2")
-step(30)
-assert(calls==1 and s.switchTicks==90)
+step(37)
+assert(calls==1 and s.switchTicks==83 and #s.salvo==4)
 local function chase()
     D.begin() D.jet(p,AC6Camera.view(p,1)) W.hud(p,AC6Camera.view(p,1)) D.finish()
     for i=1,6 do assert((active("f16/store"..i)~=nil)==s.loaded[i]) end
@@ -95,8 +94,8 @@ local function orbit()
 end
 local full=orbit()
 W.step(p,{launch=2},free)
-assert(s.mountMask==59 and orbit()==full-1)
-step(36)
+assert(s.mountMask==55 and orbit()==full-1)
+step(60)
 assert(s.mountMask==3 and orbit()==full-4)
 chase()
 W.press(p,{},"1")
@@ -107,16 +106,16 @@ assert(active("hud_w_wpn1") and not active("hud_w_wpn2"))
 W.step(p,{launch=1},free)
 assert(s.mountMask==0 and orbit()==full-6)
 chase()
-step(286)
+step(478)
 assert(s.mountMask==0)
 step(1) assert(s.mountMask==1)
 step(1) assert(s.mountMask==3)
-step(430) assert(s.mountMask==63)
+step(478) assert(s.mountMask==63)
 chase()
 assert(not active("hud_w_wpn1"))
 s.racks[1].ammo=1
 W.step(p,{launch=1},free)
-step(290)
+step(480)
 assert(s.mountMask==60 and not s.loaded[1] and not s.loaded[2])
 print("Switch cues, chase, orbit cache, cooldowns and exhausted racks passed")
 local R=AC6Region

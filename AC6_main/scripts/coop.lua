@@ -417,6 +417,7 @@ function N.view(dt,factor)
                 s.radar=radar
                 s.enemyMissiles=room.world.enemyMissiles
                 s.airMissiles=room.world.airMissiles
+                s.aaFire=room.world.aaFire
                 s.sharedEffects=room.world.effects
                 s.support,s.signal=room.world.support,room.world.signal
                 if s.selected and s.selected.id==requested then requested=nil end
