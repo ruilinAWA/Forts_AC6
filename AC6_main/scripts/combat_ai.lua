@@ -105,7 +105,7 @@ local function follow(o,scene,tick)
     end
     o.x,o.y,o.z=o.x+o.vx*dt,o.y+o.vy*dt,o.z+o.vz*dt
     if o.barto then
-        local ground=scene.height(o.x,o.z)+32
+        local ground=scene.flightFloor(o.x,o.z)+32
         if o.y<ground then o.y,o.vy=ground,max(0,o.vy) end
     elseif o.y<1200 then
         if tick%8==1 or not o.floor then
@@ -133,7 +133,7 @@ local function fly(o,dx,dy,dz,wanted,rate)
     o.vx,o.vz=(o.vx*v+o.vz*u)*scale,(o.vz*v-o.vx*u)*scale
     local floor
     if o.barto then
-        floor=AC6Bartolomeo.height(o.x+o.vx*3,o.z+o.vz*3)+220
+        floor=AC6Bartolomeo.flightFloor(o.x+o.vx*3,o.z+o.vz*3)+220
     elseif o.sipli then
         floor=AC6Sipli.height(o.x+o.vx*2,o.z+o.vz*2)+170
     else

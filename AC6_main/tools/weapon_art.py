@@ -23,7 +23,8 @@ def text(s,x,y,size=29,color=green):
     d.text((S*x,S*y),s,font=ImageFont.truetype('consolab.ttf',size*S),anchor='rm',
            fill=color,stroke_width=2,stroke_fill=dark)
 def save(name):
-    if '--barto' in sys.argv and not name.startswith('barto_lost') and name not in ("watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4","snake","saker","blizzard"): return
+    if '--reload' in sys.argv: return
+    if '--barto' in sys.argv and not name.startswith('barto_lost') and name not in ("f14","watch","gate","pillbox","armory","barracks","antenna","water","bridge","train","gunpost","radar4","tunnel","radome","flak","snake","saker","blizzard"): return
     if '--seekers' in sys.argv and name not in ('next','seeker_diamond','seeker_cross','lock','special','secondary','ground_sp','ground_lock','gpb_lock'): return
     if '--new-aircraft' in sys.argv:
         if not name.startswith(('lasm_', 'gpb_', 'sffs_', 'faeb_', 'xagm_', 'mir_xma4_', 'a10_rcl_')): return
@@ -151,14 +152,74 @@ def panel(mode,weapon,plane=1):
         save(name+('_mssl' if mode==1 else '_sp'))
     elif weapon=='XMA4': save('mssl' if mode==1 else 'xma4')
     else: save(weapon.lower()+('_mssl' if mode==1 else '_sp'))
-if '--new-aircraft' in sys.argv:
-    # Each outline starts at the nose and traces one half of the store.
-    edges={
+edges={
+        'UGB':[(12,2),(16,7),(19,18),(20,33),(20,65),(17,80),(21,96),(21,98)],
+
         'LASM':[(12,2),(16,7),(17,16),(17,46),(23,60),(23,66),(17,64),(17,86),(21,94),(21,98)],
         'GPB': [(12,2),(15,3),(15,9),(20,15),(20,20),(16,19),(19,31),(19,67),(16,81),(21,91),(21,98)],
         'SFFS':[(12,2),(16,4),(19,12),(19,85),(22,94),(22,98)],
         'FAEB':[(12,2),(18,4),(22,14),(22,69),(17,82),(21,85),(21,97)],
         'XAGM':[(12,2),(18,5),(19,15),(19,53),(23,78),(23,88),(20,88),(20,98)]}
+# One outline per store, shared with the full and empty rack icons.
+# Missile art uses 26 units, all other stores use 24.
+def rack_shape(weapon):
+    if weapon=='MSSL':
+        return 26,[(13,2),(17,13),(17,19),(25,26),(17,25),(17,77),(22,88),
+                   (22,96),(16,96),(16,99),(10,99),(10,96),(4,96),(4,88),(9,77),
+                   (9,25),(1,26),(9,19),(9,13)]
+    if weapon=='RCL':return 24,[(2,2),(22,2),(22,98),(2,98)]
+    right=edges[weapon]
+    return 24,right+[(24-x,y) for x,y in right[::-1]]
+
+def rack_icon(weapon,full):
+    # Keep the dark contrast stroke outside the silhouette. Painting
+    # it last used to cut another thin groove into the filled icon.
+    missile=weapon=='MSSL'
+    w,poly=rack_shape(weapon)
+    start(w,100)
+    xy=[(int(x*S),int(y*S)) for x,y in poly]
+    pts=xy+[xy[0]]
+    width=1.25 if missile else 1.4
+    edge=green
+    fill=(255,113,95,210) if alert else (93,243,152,199)
+    if not full:
+        fill=(10,30,22,60)
+        if missile:
+            fill=(68,16,16,80) if alert else (9,67,59,80)
+            edge=(193,92,85,200) if alert else (94,176,134,200)
+    d.line(pts,fill=dark,width=round((width+1.3)*S),joint='curve')
+    d.polygon(xy,fill=fill)
+    d.line(pts,fill=edge,width=round(width*S),joint='curve')
+    if missile: return 'ready' if full else 'empty'
+    return weapon.lower()+('_ready' if full else '_dry')
+
+if '--reload' in sys.argv:
+    # A single anti-aliased, tintable mask covers the inside of the dry
+    # outline, including all fin tips. No adjacent quads to round apart.
+    dest=out/'hud_reload'
+    dest.mkdir(exist_ok=True)
+    for code in ('MSSL','RCL',*edges):
+        for full in (False,True):
+            name=rack_icon(code,full)
+            img.save(out/(('hud_w_alert_' if alert else 'hud_w_')+name+'.png'),optimize=True)
+        if alert: continue
+        w,poly=rack_shape(code)
+        mask=Image.new('L',(w*8,800))
+        dr=ImageDraw.Draw(mask)
+        points=[(x*8,y*8) for x,y in poly]
+        dr.polygon(points,fill=255)
+        # Meet the middle of the existing bright stroke. Do not expose
+        # the dark keyline on the inside, even at fractional HUD scales.
+        dr.line(points+[points[0]],fill=0,width=5,joint='curve')
+        mask=mask.resize((w*2,200),Image.Resampling.BOX)
+        for level in range(1,48):
+            alpha=mask.copy()
+            alpha.paste(0,(0,0,alpha.width,196-level*4))
+            im=Image.new('RGBA',alpha.size,'white')
+            im.putalpha(alpha)
+            im.save(dest/(code.lower()+str(level)+'.png'),optimize=True)
+    sys.exit(0)
+if '--new-aircraft' in sys.argv:
     for plane,weapons in [(2,('LASM','XMA4','GPB','SFFS')),(3,('RCL','FAEB','XAGM'))]:
         for weapon in weapons:
             for mode in (1,2): panel(mode,weapon,plane)
@@ -168,13 +229,7 @@ if '--new-aircraft' in sys.argv:
             text(title,150+len(title)*8.8,19,32)
             save(weapon.lower()+'_switch')
             for full in (False,True):
-                start(24,100)
-                right=edges[weapon]
-                poly=right+[(24-x,y) for x,y in right[::-1]]
-                fill=(255,113,95,210) if alert else (93,243,152,199)
-                d.polygon([(x*S,y*S) for x,y in poly],fill=fill if full else (10,30,22,60))
-                line(poly+[poly[0]],green,1.4)
-                save(weapon.lower()+('_ready' if full else '_dry'))
+                save(rack_icon(weapon,full))
     sys.exit(0)
 if '--strike' in sys.argv:
     # Match the existing plate, including its ESM overlay and warning colours.
@@ -184,16 +239,7 @@ if '--strike' in sys.argv:
         text('WPN2 :'+weapon,150+9*8.8,19,32)
         save(weapon.lower()+'_switch')
         for full in (False,True):
-            start(24,100)
-            if weapon=='UGB':
-                right=[(12,2),(16,7),(19,18),(20,33),(20,65),(17,80),(21,96),(21,98)]
-                poly=right+[(24-x,y) for x,y in right[::-1]]
-            else:
-                poly=[(2,2),(22,2),(22,98),(2,98)]
-            fill=(255,113,95,210) if alert else (93,243,152,199)
-            d.polygon([(x*S,y*S) for x,y in poly],fill=fill if full else (10,30,22,60))
-            line(poly+[poly[0]],green,1.4)
-            save(weapon.lower()+('_ready' if full else '_dry'))
+            save(rack_icon(weapon,full))
     start(84,84)
     d.ellipse((2*S,2*S,82*S,82*S),outline=dark,width=3*S)
     d.ellipse((3*S,3*S,81*S,81*S),outline=green,width=4)
@@ -223,14 +269,7 @@ if '--esm' in sys.argv:
         img.save(out/'hud_r_esm.png',optimize=True)
     sys.exit(0)
 for ready in (0,1):
-    start(26,100)
-    poly=[(13,2),(17,13),(17,19),(25,26),(17,25),(17,77),(22,88),
-          (22,96),(16,96),(16,99),(10,99),(10,96),(4,96),(4,88),(9,77),
-          (9,25),(1,26),(9,19),(9,13)]
-    fill=(255,113,95,210) if alert else (93,243,152,199)
-    d.polygon([(x*S,y*S) for x,y in poly],fill=fill if ready else (68,16,16,80) if alert else (9,67,59,80))
-    line(poly+[poly[0]],green if ready else (193,92,85,200) if alert else (94,176,134,200),1.25)
-    save('ready' if ready else 'empty')
+    save(rack_icon('MSSL',ready))
 red=(255,255,255,255)
 start(50,50)
 d.rectangle((2*S,2*S,48*S,48*S),outline=(0,255,0,255),width=5)
@@ -264,12 +303,12 @@ save('blocked')
 start(50,50)
 line([(2,25),(13,5),(37,5),(48,25),(37,45),(13,45),(2,25)],(0,255,0,255),2)
 save('ground')
-for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
+for name,label,w in [('b52','B-52',60),('mir','MIR-2000-5',134),('f14','F-14D',73),('f18','F/A-18F',100),('rafale','RAFALE M',112),('uh9','UH-9',60),
                      ('ac130','AC-130',86),('ah64','AH-64',74),('f4e','F-4E',60),('f16','F-16C',73),('c17','C-17',60),('abn','ABN TANK',114),('ifv','IFV',48),
                      ('tank','TANK',60),('launcher','LAUNCHER',114),('aaa','AA GUN',86),('howitzer','HOWITZER',114),('sam','SAM',48),('tent','TENT',60),
                      ('apc','APC',48),('tower','ELEC. TOWER',156),('sub','SUB STATION',164),
                      ('container','CONTAINER',128),('storage','STORAGE',100),('vehicle','VEHICLE',100),
-                     ('watch','WATCH TOWER',156),('gate','GATE',60),('pillbox','PILLBOX',100),('armory','ARMORY',87),('barracks','BARRACKS',113),('antenna','ANTENNA',100),('water','WATER TANK',140),('train','AMD TRAIN',140),('gunpost','GUN TOWER',126),('radar4','ESM',47)]:
+                     ('watch','WATCH TOWER',156),('gate','GATE',60),('pillbox','PILLBOX',100),('armory','ARMORY',87),('barracks','BARRACKS',113),('antenna','ANTENNA',100),('water','WATER TANK',140),('bridge','BRIDGE',87),('train','AMD TRAIN',140),('gunpost','GUN TOWER',126),('radar4','RADAR',73),('tunnel','TUNNEL',87),('radome','RADOME',87),('flak','FLAK GUN',114)]:
     start(w,24)
     text(label,2+13.2*len(label),11,24)
     save(name)

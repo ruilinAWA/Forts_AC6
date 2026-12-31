@@ -1,0 +1,87 @@
+btFoxThree 85.76 87.62
+0 awacs|Garuda 1，Fox 3。|Garuda 1, Fox 3.|Гаруда 1, Fox 3.
+
+btShaken 91.46 93.07
+0 enemy|他怎么把我甩掉了？！|How'd he shake me off?!|Как он от меня оторвался?!
+
+btSnakeInbound 94.49 99.62
+0 snake|我是 Snake Pit，你们的电子支援机。|This is Snake Pit, your electronic support plane.|Это Snake Pit, ваш самолёт РЭБ.
+3.08 snake|我正接近任务目标点。|I'm approaching the mission objective point.|Подхожу к заданной точке.
+
+btSnakeTask 102.90 105.30
+0 awacs|Garuda 队，掩护 Snake Pit。|Garuda Team, give Snake Pit some cover.|Группа Гаруда, прикройте Snake Pit.
+
+btThreeDown 105.60 107.32
+0 enemy|Number 3 被击落！|Number three is down!|Третьего сбили!
+
+btFuelLeak 113.35 116.48
+0 enemy|队长，我的燃油正在泄漏。/退出战斗。|Captain, I've got a fuel leak!/Disengaging!|Командир, у меня утечка топлива!/Выхожу из боя!
+
+btEastNear 118.33 121.12
+0 awacs|Quox 营接近第 1 关卡中。|Quox Battalion is approaching the first checkpoint.|Батальон Quox подходит к первому КПП.
+
+btOpenFire 121.51 123.23
+0 redunit|他们来了。开火！|Here they are! Launch!|Вот они! Огонь!
+
+btNoSupport 142.32 146.03
+0 redradar|空军都他妈的在干吗？/这儿看来根本就没 ESM。|What the hell is the air force doing?/It's like there's no ESM at all!|Какого чёрта делают ВВС?/У нас тут будто вообще нет РЭБ!
+
+btCanopy 167.12 169.95
+0 enemy|我的座舱盖受损。/气压正在下降……|My canopy's been punctured!/Air pressure's dropping!|Фонарь пробит!/Давление падает!
+
+btIncoming 175.00 176.66
+0 awacs|警告，导弹来袭。|Warning, incoming missile.|Внимание! Ракета!
+
+btSnakeWin 177.01 181.51
+0 snake|这个空域已安全了。/没有你可办不到。|This airspace is relatively secure now./Couldn't have done it without you.|Теперь в этом секторе безопасно./Без вас мы бы не справились.
+
+btSnakeReport 181.93 186.80
+0 awacs|此任务空域的敌人已被全击落。|All enemy aircraft in this sector are down.|Все вражеские самолёты в секторе сбиты.
+3.41 awacs|干得不错，Garuda 队。|Well done, Garuda Team.|Молодцы, группа Гаруда.
+
+btRailHold 189.79 192.03
+0 redtrain|别让他们上山。|Don't let them get up the mountain.|Не дайте им подняться на гору.
+
+btTargetHit 205.13 206.26
+0 awacs|目标中弹。|Target hit.|Попадание.
+
+btClosing 314.92 318.70
+0 redunit|他们笔直前进！/该死！他们正在接近中！|They're advancing straight forward!/Damn it, they're closing in!|Они прут напролом!/Чёрт, они уже близко!
+
+btPairFox 339.68 341.53
+0 forces|Fox 2！Fox 2！|Fox 2! Fox 2!|Fox 2! Fox 2!
+
+btHuntESM 349.95 355.44
+0 enemy|我们的目标是干掉敌人的电子支援机。|Our objective is to shoot down/their electronic support aircraft.|Наша цель — сбить их самолёт РЭБ.
+3.73 enemy|别去管其他的。|Don't worry about anything else.|На остальных не отвлекайтесь.
+
+btRailReturn 359.72 363.43
+0 redtrain|我们的火力点被摧毁了。/用机枪反击！|Our gun port's been destroyed!/Return fire with the machine guns!|Нашу огневую точку уничтожили!/Отвечайте из пулемётов!
+
+btNearMiss 414.46 415.68
+0 forces|没打中？|A miss?!|Промах?!
+
+btFewRotors 490.26 493.87
+0 redrotor|我们仅有几架飞机还在了！/给我们些增援！|We only have a few birds left!/Send us some reinforcements!|У нас осталось несколько вертолётов!/Пришлите подкрепление!
+
+btMedic 510.29 513.85
+0 ground|Miller，坚持住！/这儿，靠到我肩上来！|Miller, hang in there!/Here, hang on to my shoulder!|Миллер, держись!/Давай, обопрись на моё плечо!
+
+btRocketsShort 521.53 523.38
+0 awacs|开始发射全部火箭弹。|Commencing full rocket fire.|Начинаю залповый пуск ракет.
+
+btLostLock 523.82 525.05
+0 enemy|失去锁定。|I've lost my lock.|Потерял захват.
+
+btRadarLock 583.42 584.98
+0 awacs|我们雷达已锁定。|We have radar lock-on.|Есть радиолокационный захват.
+
+btStubborn 610.55 613.89
+0 redunit|这些该死的 Emmerian 人。/他们不知道什么叫认输。|Those damn Emmerians!/They don't know when they're beaten.|Проклятые эммерийцы!/Они не знают, когда сдаваться.
+
+btPullOut 630.60 633.74
+0 redunit|要塞被攻陷了。|The fortress is gonna fall!|Крепость вот-вот падёт!
+1.78 redunit|我们正撤离。|We're pulling out!|Мы отступаем.
+
+btEvasion 717.91 719.49
+0 awacs|导弹被回避了。|Missile was evaded.|От ракеты уклонились.

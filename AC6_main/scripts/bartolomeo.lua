@@ -3,14 +3,20 @@
 local D,F,C=AC6Draw,AC6Flight,AC6Clouds
 local abs,min,max,sqrt,floor,ceil=math.abs,math.min,math.max,math.sqrt,math.floor,math.ceil
 local sin,cos=math.sin,math.cos
-local metre=140
-local P={minutes=40,overview={x=0,z=0,span=596*metre},medium=516*48}
+local metre=210
+-- On the 516 px overview the border runs from (64,64) to (429,418).
+-- Its centre, the viewing window and the 596 px planner have different
+-- origins. Changing the radar crop must not move the actual battlefield.
+local P={minutes=40,overview={x=2780,z=1300,span=596*metre},medium=516*80}
 local limit=210*metre
-P.bounds={west=-limit,east=limit,south=-limit,north=limit}
-P.returnZ=-147*metre
-function P.limits() return -limit,limit,-limit,limit end
-function P.clearance(x,z) return limit-max(abs(x),abs(z)) end
-P.starts={{u=1330,v=583},{u=1486,v=567},{u=1410,v=606}}
+P.bounds={west=-limit,east=limit,south=-37500,north=48300}
+P.returnZ,P.assaultReturnZ=-24900,-1500
+function P.returnLine(s)
+    return s and s.sipli and s.sipli.sweepTick and P.assaultReturnZ or P.returnZ
+end
+function P.limits() return -limit,limit,P.bounds.south,P.bounds.north end
+function P.clearance(x,z) return min(limit-abs(x),z-P.bounds.south,P.bounds.north-z) end
+P.starts={{u=1330,v=583,alt=12350},{u=1486,v=567,alt=12350},{u=1410,v=606,alt=17350}}
 function P.position(id)
     local a=P.starts[id] or P.starts[1]
     return (a.u-1443)*metre,(495-a.v)*metre
@@ -20,49 +26,156 @@ function P.reset(p)
     p.mission,p.altScale=4,F.feetPerMetre
     if not P.starts[p.startPoint] then p.startPoint=1 end
     p.x,p.z=P.position(p.startPoint)
-    p.y,p.speed=F.worldY(12350,p),322
-    local pitch=-.081
+    p.y,p.speed=F.worldY(P.starts[p.startPoint].alt,p),340
+    local pitch=-.045
     p.fy,p.fz=sin(pitch),cos(pitch)
     p.uy,p.uz=p.fz,-p.fy
 end
 
--- Two glacial valleys separated by a ridge. The rock shelves under the
--- outposts, railway and final stronghold are deliberately graded by hand.
--- Kilometres along X, then a height row for each Z, south to north.
-local axis={-20,-18,-16,-14,-12,-10,-8,-6,-4,-2,0,2,4,6,8,10,12,14,16,18,20}
-local relief={
- {-16,1940,1180,1580,2600,1820,1320,1890,2320,1940,1560,1200,930,1590,2140,1430,1830,1950,1720,1600,1560,2340,2800},
- {-14,2010,2640,1850,1740,2110,2150,1340,1870,1690,840,700,1080,1630,1920,2120,1360,1190,1340,1970,2400,2110},
- {-12,2650,1920,1680,1450,2380,1970,2050,2430,1050,680,1070,1460,2240,1510,1340,1290,1700,2240,2050,1880,2580},
- {-10,1860,1940,1130,1380,1740,1400,2400,1690,890,620,390,1600,1910,1690,880,1190,1430,1880,2300,1770,2140},
- {-8,2180,1430,920,1580,1610,1200,1450,1890,1560,740,565,970,1530,1220,570,960,1100,1730,2270,1850,2440},
- {-6,2430,1620,740,820,1310,1170,1540,2100,1080,780,400,860,1540,570,420,840,1330,1940,1540,1260,1940},
- {-4,1640,1230,550,430,1020,1680,1210,1530,680,400,310,430,940,450,320,530,970,1440,1760,2090,1740},
- {-2,2390,1940,1270,350,280,490,1280,1030,840,320,120,290,630,540,240,195,720,1620,1390,1830,2600},
- {0,2180,1760,1490,690,260,221,247,730,1150,410,220,365,760,960,540,218,234,1210,1620,2590,2370},
- {2,2780,2380,1650,1110,560,260,142,473,1410,470,315,450,1270,880,390,225,270,870,2400,1920,2610},
- {4,2460,2020,1630,1690,1450,730,341,370,830,750,395,550,1040,560,359,340,1210,1850,1660,2260,2080},
- {6,2130,1790,2250,1770,1240,980,473,487,526,870,730,940,970,460,452,590,1190,1520,2030,2670,2490},
- {8,1950,2680,2070,2470,1170,1690,1210,780,822,935,985,978,925,841,620,1040,1570,2260,2800,2120,1740},
- {10,2900,1970,2330,1920,1840,1990,1380,1180,1115,1130,1138,1124,1100,1190,1500,1670,2140,1930,2290,1940,2540},
- {12,2420,2160,1810,2610,2190,1430,1820,1520,1110,1125,1160,1155,1110,1450,1740,2210,1920,2140,1980,2260,2860},
- {14,2100,2880,2410,1850,1540,1840,1960,2270,1620,1430,1550,1470,1820,2300,2490,2060,1850,2310,2750,2140,2560},
- {16,2690,2310,1980,2050,2360,1670,1920,2220,2490,2710,1980,2170,1750,1780,2290,2640,2360,1890,2540,1920,2260}
+-- West: Warlock up the defile, under the railway, on to the depot.
+-- East: Quox swings northwest around the spur before climbing to the guns.
+-- The last stretch of each lane is used only after the phase transition.
+P.lanes={
+    {{-23200,-6310},{-22150,-5390},{-21080,-4210},{-20440,-2910},{-19000,-1840},
+     {-17580,-880},{-15960,360},{-15080,1130},{-14430,2190},{-13830,2690},
+     {-13210,3290},{-12580,3920},{-11940,4680},{-11690,5920},{-10960,6850},
+     {-10080,7750},{-9500,8530},{-9440,9380},{-8950,10270},{-7710,11120},
+     {-7530,12420},{-6360,13550},{-5890,14650},{-4710,15470},{-4990,16670},
+     {-3720,17580},{-3500,18600},{-2550,19280},{-2070,20540},{-1770,21560}},
+    {{12700,-7230},{13060,-5850},{13370,-4650},{14160,-3530},{14320,-2110},
+     {15040,-1020},{14700,570},{14010,2330},{13520,3160},{13050,4230},
+     {12740,5150},{11720,5680},{11350,6590},{10420,7300},{9810,8320},
+     {9360,9120},{9700,10330},{8860,11170},{7970,12070},{6560,12650},
+     {6490,13640},{5310,14660},{4370,14860},{4580,15730},{3650,16650},
+     {4000,17490},{3260,18150},{2820,19100},{2580,20150},{1770,21370}}
 }
--- The clipper, CCIP, missile sight lines and swept wing probes all use the
--- two actual triangles per cell. The inner grid has 2 km spacing. Outside
--- it, wider cells carry the skylines beyond the combat boundary.
-local xs,zs={},{}
-local function extend(dst,first,last)
-    for _,v in ipairs({-65,-46,-35,-29,-24,-21}) do dst[#dst+1]=v*1000 end
-    for i=first,last,2 do dst[#dst+1]=i*1000 end
-    for _,v in ipairs({21,24,29,35,46,65}) do dst[#dst+1]=v*1000 end
+P.stops={{7,16,21},{7,14,20}}
+-- Horizontal sections through the two cuts, the southern approach and the
+-- saddle below the fort. x, z, floor altitude, half-width of the valley bed.
+local westCut={{-26500,-24000,1860,1300},{-23800,-17700,1380,1050},{-22300,-9200,820,1350},
+    {-19700,-2400,570,1550},{-15300,950,450,1420},{-13000,3500,465,270},
+    {-11700,5470,446,780},{-9600,8450,434,1650},{-8680,10400,520,1180},
+    {-6840,13100,765,1280},{-5040,16400,1020,1480},{-2930,18800,1140,1490},
+    {-1880,20750,1290,1560},{-1600,22600,1490,1060},{100,25000,1630,700}}
+local eastCut={{9550,-23500,1690,900},{10100,-16600,1040,1530},{11800,-9400,740,1800},
+    {13560,-4200,550,1480},{14900,-770,417,1390},{14000,2460,340,1800},
+    {13000,4510,365,1300},{11660,6200,414,960},{9800,8450,505,1740},
+    {9300,10600,556,1080},{7850,12100,628,1470},{5840,13650,861,1200},
+    {4200,15100,925,1200},{3870,17000,1050,1250},{2350,19100,1150,1520},
+    {1550,21300,1320,1300},{1860,23100,1470,1130},{1900,25300,1590,870}}
+local middleCut={{-5800,-25300,1470,1240},{-6440,-16100,1290,1140},{-3750,-10400,840,1750},
+    {-3430,-7700,470,1250},{-2400,-4700,320,1310},{-900,-1020,435,1550},
+    {-1600,2320,545,1190},{-1150,4790,632,1150},{600,8240,725,1650},
+    {270,10120,653,1400},{-980,13000,846,1300},{210,16200,1050,710},
+    {-150,18200,1210,830},{-600,19300,1420,1000}}
+-- Endpoints of the diagonal span lie on two high rock shelves, 03:36
+-- and 04:55 in the second recording. Along-track and cross-track metres.
+local bx,bz,diag=-13000,3500,.70710678118655
+local function railAxes(x,z)
+    return ((x-bx)-(z-bz))*diag,((x-bx)+(z-bz))*diag
 end
-extend(xs,axis[1],axis[#axis])
-extend(zs,relief[1][1],relief[#relief][1])
+local function cut(list,x,z)
+    if z<list[1][2] or z>list[#list][2] then return 5000 end
+    for i=2,#list do
+        local a,b=list[i-1],list[i]
+        if z<=b[2] then
+            local t=(z-a[2])/(b[2]-a[2])
+            local u=1-t
+            local d=abs(x-a[1]*u-b[1]*t)
+            local w=a[4]*u+b[4]*t
+            return a[3]*u+b[3]*t+.035*min(d,w)+max(0,d-w)*.46
+        end
+    end
+end
+-- Small level terraces at the four compounds and the two separate gun
+-- terraces of the fortress. The ravine between the latter stays open.
+local terraces={
+    {-15080,1100,1710,1680,458},{-9690,8400,1520,1620,437},{-8720,9940,1350,1200,505},
+    {14080,2370,1730,1550,353},{15600,4800,1330,1500,610},
+    {9780,8350,1700,1600,512},{8720,11950,2330,1940,666},
+    {-6830,2780,1390,1640,1590},{4880,-290,1450,1580,1710},{720,5210,1300,1780,850},
+    {-18700,1820,1260,860,1190},{670,10240,820,890,742},
+    {-2190,20500,1390,1600,1335},{1760,18870,1640,1430,1160},
+    {4380,22750,1400,1180,1595},{-190,23250,1060,1060,1570},{2100,24700,1410,1300,1630}
+}
+-- Cut the road bed into the flank instead of draping the convoy over
+-- the spur. The grade constraints are used only while baking mesh vertices.
+local grades={
+    {762,710,667,621,579,532,472,458,460,460,460,460,458,453,447,440,444,473,543,649,751,853,944,1027,1095,1167,1215,1274,1335,1376},
+    {660,627,596,555,500,441,400,353,361,376,392,427,455,485,510,525,551,597,651,723,809,895,949,995,1047,1090,1127,1160,1220,1306}
+}
+local function earthwork(x,z,y)
+    for k,route in ipairs(P.lanes) do
+        local h=grades[k]
+        local width=k==1 and (z<0 and 3100 or z>=5500 and z<18000 and 3090 or 1910) or 2440
+        local best,level=width^2
+        for i=2,#route do
+            local a,b=route[i-1],route[i]
+            if abs(a[2]-z)<3500 and abs(a[1]-x)<3500 then
+                local u,v=x-a[1],z-a[2]
+                local dx,dz=b[1]-a[1],b[2]-a[2]
+                local s=min(1,max(0,(u*dx+v*dz)/(dx*dx+dz*dz)))
+                local d=(u-s*dx)^2+(v-s*dz)^2
+                if d<best then best,level=d,h[i-1]+s*(h[i]-h[i-1]) end
+            end
+        end
+        if level then
+            local weight=min(1,(width-sqrt(best))/530)
+            y=y+(level-y)*weight
+        end
+    end
+    return y
+end
+local function terrain(x,z)
+    -- Fixed ridge lines; only the local roughness is procedural. Sample
+    -- once here, never in the flight, missile or rendering loops.
+    local noisy=sin(x*.00102+z*.00057)*cos(z*.00118-x*.00042)
+    local ridge=2050+415*sin(x*.00043+z*.00018)+302*cos(z*.00088+x*.00036)+430*noisy
+    if z< -27000 then ridge=ridge*.65 elseif z>26000 then ridge=ridge+370 end
+    local y=min(ridge,cut(westCut,x,z),cut(eastCut,x,z),cut(middleCut,x,z))
+    y=y+max(0,min(1,(y-520)/1100))*120*noisy
+    -- A snow-capped spur screens Warlock until the pilot crosses its lip.
+    local spur=1-((x+17500)/2900)^2-((z+4050)/2600)^2
+    if spur>0 and x< -15750 then y=y+spur*825 end
+    y=earthwork(x,z,y)
+    for _,v in ipairs(terraces) do
+        local f=max(abs(x-v[1])/v[3],abs(z-v[2])/v[4])
+        if f<1.6 then
+            local t=min(1,(1.6-f)/.6)
+            y=y*(1-t)+(v[5]+noisy*7)*t
+        end
+    end
+    -- The gunners occupy distinct shoulders. The streambed between them
+    -- turns away under the relay, with a practicable saddle at its head.
+    if z>14300 and z<24300 then
+        local east=abs(x-180*sin(z*.0012))
+        local notch=max(0,1-east/1130)*max(0,1-((z-19700)/4400)^2)
+        local lip=max(0,1-((x+1050)/1370)^2-((z-16400)/1900)^2)
+        y=y-355*notch+328*lip
+    end
+    -- Rock spurs rising behind the forts rather than a continuous flat
+    -- ring. The left and right columns come up on the open sides.
+    if z>22800 and abs(x)<9900 then
+        y=y+max(0,1-((z-26800)/3400)^2)*
+            (520*max(0,1-abs(x+2000)/3300)+420*max(0,1-abs(x-6100)/3100))
+    end
+    if abs(x-bx)<4000 and abs(z-bz)<4000 then
+        local u,v=railAxes(x,z)
+        local t=max(0,1-abs(v)/860)
+        local grade=460+min(1,max(0,(abs(u)-540)/520))*625
+        y=y*(1-t)+grade*t
+    end
+    return floor(y+.5)
+end
+
+-- Concentrate the mesh along the pass and the batteries. All boundaries
+-- fall on multiples of 250 m so a bin search is exact in both directions.
+local xs={-96,-70,-54,-44,-36,-30,-25,-23,-22,-21,-20,-19,-18,-16.5,-15,-13.75,-13.25,-13,-12.75,-12.25,-11,-9.5,-8,-6,-4,-3,-2,-1,0,1,2,3,4.5,6,8,9.5,11,12.5,14,15.5,17,19,22,26,31,37,44,54,70,96}
+local zs={-96,-70,-54,-44,-36,-30,-25,-22,-18,-14,-11,-8,-5,-3.5,-1.75,0,1.25,1.5,2.75,3.25,3.5,3.75,4.25,5.5,7,8.5,10,12,14,16,17.5,18.75,20,21.25,22.5,23.75,25,26.5,28,31,35,41,48,54,70,96}
 local function bin(a)
+    for i=1,#a do a[i]=a[i]*1000 end
     local t,i={},1
-    for n=-260,260 do
+    for n=a[1]/250,a[#a]/250 do
         while i<#a-1 and a[i+1]<=n*250 do i=i+1 end
         t[n]=i
     end
@@ -71,28 +184,18 @@ end
 local ix,iz=bin(xs),bin(zs)
 local grid,tiles,highest={},{},0
 for j,z in ipairs(zs) do
-    local row=relief[j-6]
     grid[j]={}
     for i,x in ipairs(xs) do
-        local y=row and i>6 and row[i-5]
-        if not y then
-            local s=sin(i*3.53+j*4.13)*cos(i*1.47-j*.73)
-            y=floor(2010+920*s+380*cos(i*4.4+j))
-            if z< -16000 then y=y*(.6+.24*sin(i*1.41+j)) end
-        end
+        local y=terrain(x,z)
         highest=max(highest,y)
-        local glaze=1640+180*sin(x*.0016+z*.0011)+95*cos(i*1.13-j*2.95)
-        if z>=8000 then
-            -- The summit road runs along a bright limestone shelf, with
-            -- windblown snow over the shaded rim to the north and east.
-            if abs(x)>=4000 then glaze=glaze-265
-            elseif z>10000 then glaze=glaze-420 end
-        end
-        local woods=275*sin(x*.00085+z*.0007)+138*cos(x*.00162-z*.00137)-abs(y-575)+252
+        local glaze=1960+152*sin(x*.0016+z*.0011)+92*cos(i*1.13-j*2.95)
+        if z>=22000 or abs(x)>18000 then glaze=glaze-195 end
+        local woods=280*sin(x*.00085+z*.0007)+120*cos(x*.00162-z*.00137)-abs(y-790)+310
         grid[j][i]={x=x,y=y,z=z,snow=y-glaze,forest=woods}
     end
 end
 P.highest=highest
+
 local function rgb(r,g,b) return Colour(r,g,b,255) end
 local haze=rgb(85,104,126)
 -- The snow line and the treeline cross adjacent triangles at the same
@@ -112,19 +215,20 @@ local function ridge(a,b,c,seed)
     local dx,dz=(b.y-a.y)/(b.x-a.x),(c.y-a.y)/(c.z-a.z)
     local sun=(.54*dx+.61*dz+.48)/sqrt(1+dx^2+dz^2)
     local h=(a.y+b.y+c.y)/3
-    local light=floor(6*sin(seed*5.41)+sun*51)
+    local light=floor(5*sin(seed*5.41)+sun*43)
     local rock=material(54,57,53,light)
-    local mesa=abs(a.x+b.x+c.x)<=12600 and a.z+b.z+c.z>=26000 and a.z+b.z+c.z<=38900
+    local mesa=abs(a.x+b.x+c.x)<=15400 and a.z+b.z+c.z>=54000 and a.z+b.z+c.z<=76200
     local m,high,low
-    if mesa or max(a.y,b.y,c.y)>1280 then
+    if max(a.snow,b.snow,c.snow)>0 then
         m="snow"
         high=material(197,202,212,light)
-        low=mesa and material(151,143,121,light) or h>1360 and rock or material(78,80,60,light)
-    elseif abs(dx)+abs(dz)>.41 and h>930 then return {base=rock}
+        low=h>1540 and rock or material(68,71,56,light)
     else
         m="forest"
-        high=material(19,35,25,floor(light*.55))
-        low=material(64,73,42,floor(light*.86))
+        high=material(29,41,28,floor(light*.59))
+        local slope=min(1,(abs(dx)+abs(dz))/.7)
+        local ledge=mesa and max(0,1-abs(h-1550)/440) or 0
+        low=material(57+26*ledge,64+16*ledge,42+19*ledge+11*slope,floor(light*.86))
     end
     local u,v,w=a[m]>0,b[m]>0,c[m]>0
     local face={}
@@ -146,12 +250,13 @@ local function ridge(a,b,c,seed)
             for i=0,n-1 do
                 local j=i+seed
                 local t=(i+.24+.12*sin(j*2.7))/n
-                local e=min(1,t+(.34+.16*cos(j*1.92))/n)
+                local e=min(1,t+(.51+.13*cos(j*1.92))/n)
                 local x,y=lerp(left,right,t),lerp(left,right,e)
                 local point=lerp(x,y,.45+.4*cos(j*5.2))
                 local away=i%3==1
                 local anchor=away and (t>.5 and c or b) or a
-                local far=lerp(point,anchor,(m=="snow" and .32 or .18)+.14*sin(j*4.14))
+                local depth=(m=="snow" and .085 or .10)+.036*sin(j*4.14)
+                local far=lerp(point,anchor,min(depth,86/max(1,abs(anchor.y-point.y))))
                 relief[i+1]={x,y,far,away and face.tip or face.base}
             end
             face.relief=relief
@@ -182,11 +287,11 @@ for i,c in ipairs({{16,33,24},{50,48,37},{238,242,241},{106,116,69}}) do
     for j=1,14 do stain[i][j]=Colour(c[1],c[2],c[3],j*10) end
 end
 local function flecks(a,b,c,s)
-    if abs(b.x-a.x)>2100 or abs(a.x)>20200 or abs(a.z)>17600 then return end
+    if abs(b.x-a.x)>2100 or abs(a.x)>25000 or abs(a.z)>27000 then return end
     local sx=(b.y-a.y)/(b.x-a.x)
     local sz=(c.y-a.y)/(c.z-a.z)
     local g=sqrt(sx*sx+sz*sz)
-    if g<.065 and abs(a.x)<4900 and a.z>=8000 then return end
+    if g<.012 and abs(a.x)<5100 and a.z>=17700 then return end
     local brush={a=a,sx=sx,sz=sz,inv=1/sqrt(1+g*g)}
     local seed=s*1937+163
     local function rand()
@@ -205,8 +310,8 @@ local function flecks(a,b,c,s)
         local y=a.y+sx*(x-a.x)+sz*(z-a.z)
         local snow=a.snow+(b.snow-a.snow)*px+(c.snow-a.snow)*pz
         local woods=a.forest+(b.forest-a.forest)*px+(c.forest-a.forest)*pz
-        local id=y>1070 and (snow<0 and snow>-200 and 3 or 2) or (woods>80 and 4 or 1)
-        local length=285+rand()*368
+        local id=y>1070 and (snow<0 and snow>-160 and 3 or g>.35 and 2 or 1) or (woods>80 and 4 or 1)
+        local length=315+rand()*404
         if g>.07 or abs(x)>4100 or z<8700 then
             for n=1,(j==1 and 3 or 2) do
                 local step=(n-1)*length*.58
@@ -215,7 +320,7 @@ local function flecks(a,b,c,s)
                 local ax,az=(rx-a.x)/(b.x-a.x),(rz-a.z)/(c.z-a.z)
                 if ax>.055 and az>.055 and ax+az<.935 then
                     brush[#brush+1]={x=rx,z=rz,y=a.y+sx*(rx-a.x)+sz*(rz-a.z),
-                        u=dx,v=dy,w=dz,s=length*(.72+rand()*.39),ink=stain[id],max=(rand()*6+5)*min(1,.65+g*1.75)}
+                        u=dx,v=dy,w=dz,s=length*(.72+rand()*.39),ink=stain[id],max=(rand()*5+7)*min(1,.73+g*1.75)}
                 end
             end
         end
@@ -258,7 +363,7 @@ for j=1,#zs-1 do
     for i=1,#xs-1 do
         local a,b,c,d=grid[j][i],grid[j][i+1],grid[j+1][i],grid[j+1][i+1]
         local l,h=min(a.y,b.y,c.y,d.y),max(a.y,b.y,c.y,d.y)
-        local key=i+37*j
+        local key=i+53*j
         row[i]={a=a,b=b,c=c,d=d,x=(a.x+b.x)*.5,y=(l+h)*.5,z=(a.z+c.z)*.5,
             r=sqrt((b.x-a.x)^2+(c.z-a.z)^2+(h-l)^2)*.5,
             marks1=flecks(a,b,c,key),marks2=flecks(d,c,b,key+113),
@@ -281,17 +386,34 @@ function P.height(x,z)
 end
 function P.isLand() return true end
 
--- The train rides the actual railbed, including the elevated span over
--- the gorge. Vary bridge height linearly so neither abutment floats.
-local west,east,deckZ,halfWidth=-9370,-7420,2000,10
-local deckY=P.height(west,deckZ)+2
-local grade=(P.height(east,deckZ)+2-deckY)/(east-west)
-local function deck(x) return deckY+grade*(x-west) end
-P.viaduct={west,east,deckZ}
+-- Rotate rays into the trestle's own basis, including the aircraft's
+-- swept radius. A pass between the uprights never hits a terrain "wall".
+local halfSpan,halfWidth=1500*diag,10
+local deckY=1087
+local spans=11
+local function bridgePoint(u,v)
+    return bx+(u+v)*diag,bz+(v-u)*diag
+end
+P.viaduct={x=bx,z=bz,y=deckY,halfSpan=halfSpan,width=halfWidth*2,spans=spans,point=bridgePoint}
 function P.surface(x,z)
     local y=P.height(x,z)
-    if x>west and x<east and abs(z-deckZ)<halfWidth then return max(y,deck(x)) end
+    if abs(x-bx)<800 and abs(z-bz)<800 then
+        local u,v=railAxes(x,z)
+        if abs(u)<=halfSpan and abs(v)<halfWidth then return max(y,deckY) end
+    end
     return y
+end
+-- Fighters plan a gentle climb over the railway, including its piers
+-- and passing cars. The player, ground convoys and weapons still use
+-- the real openings under the bridge.
+function P.flightFloor(x,z)
+    local h=P.height(x,z)
+    if h<deckY+8 and abs(x-bx)<2000 and abs(z-bz)<2000 then
+        local along,across=railAxes(x,z)
+        local outside=max(0,abs(along)-halfSpan-90,abs(across)-90)
+        h=max(h,deckY+8-.48*outside)
+    end
+    return h
 end
 local function slab(lo,hi,a,b,d)
     if abs(d)<1e-9 then
@@ -301,15 +423,30 @@ local function slab(lo,hi,a,b,d)
     if d<0 then a,b=b,a end
     return max(lo,a/d),min(hi,b/d)
 end
+local masonry=halfSpan*(1-2/spans)
 local function hitDeck(x,y,z,dx,dy,dz,r)
-    if min(y,y+dy)>260+r or max(z,z+dz)<deckZ-halfWidth-r or min(z,z+dz)>deckZ+halfWidth+r then return 1 end
-    local a,b=slab(0,1,west-r-x,east+r-x,dx)
+    if min(y,y+dy)>deckY+r or max(z,z+dz)<bz-780-r or min(z,z+dz)>bz+780+r
+       or max(x,x+dx)<bx-780-r or min(x,x+dx)>bx+780+r then return 1 end
+    local u,v=railAxes(x,z)
+    local du=(dx-dz)*diag
+    local a,b=slab(0,1,-halfSpan-r-u,halfSpan+r-u,du)
     if a>b then return 1 end
-    a,b=slab(a,b,deckZ-halfWidth-r-z,deckZ+halfWidth+r-z,dz)
+    a,b=slab(a,b,-halfWidth-r-v,halfWidth+r-v,(dx+dz)*diag)
     if a>b then return 1 end
-    local h=y-deck(x)
-    a,b=slab(a,b,-6-r-h,r-h,dy-grade*dx)
-    return a<=b and a or 1
+    -- Only the two concrete abutments extend down to the valley sides.
+    -- Test them in the same rotated basis as the seven-metre deck.
+    a,b=slab(a,b,-r-y,deckY+r-y,dy)
+    if a>b then return 1 end
+    local first,last=slab(a,b,deckY-7-r-y,deckY+r-y,dy)
+    local hit=first<=last and first or 1
+    if a<hit then
+        if abs(u+du*a)>=masonry-r then return a end
+        if abs(u+du*b)>=masonry-r then
+            local face=(du>0 and masonry-r or r-masonry)
+            return min(hit,(face-u)/du)
+        end
+    end
+    return hit
 end
 -- Index the actual concrete volumes once. A shot, the chase camera and
 -- the aircraft probes then share the terrain traversal and first hit.
@@ -398,27 +535,17 @@ function P.step(p,k,dt)
     local f=p.weapons and p.weapons.finale
     if f and f.phase=="egress" then
         F.step(p,k,dt)
-        p.x,p.z=max(-limit,min(limit,p.x)),max(-limit,min(limit,p.z))
+        p.x,p.z=max(-limit,min(limit,p.x)),max(P.bounds.south,min(P.bounds.north,p.z))
         p.y=max(p.y,P.surface(p.x,p.z)+12)
         return false
     end
     if P.clearance(p.x,p.z)<0 then return true end
-    if p.y>max(P.height(p.x,p.z),260,cell(p.x,p.z).cap or 0)+22+2*p.speed*F.speedScale*dt then
+    if p.y>max(P.height(p.x,p.z),deckY,cell(p.x,p.z).cap or 0)+22+2*p.speed*F.speedScale*dt then
         F.step(p,k,dt)
     elseif AC6Islands.sweep(p,k,dt,trace,P.reset) then return true end
     return P.clearance(p.x,p.z)<0
 end
 
--- Convoy lanes, mountain switchbacks and fortress perimeter. Armoured
--- columns use the same waypoint arrays as the painted roads.
-P.lanes={
-    {{-15400,-3800},{-14080,-2900},{-12840,-1820},{-11600,-870},{-10630,-260},{-10035,595},
-     {-9840,1370},{-9810,2220},{-8860,2820},{-7710,3850},{-6800,4380},{-5950,5170},
-     {-5420,5920},{-4870,6650},{-3810,7560},{-4420,7960},{-2880,8600},{-3200,9250},{-2780,10100},{-1810,10800}},
-    {{8950,-3800},{9480,-3060},{10250,-2190},{10900,-780},{10780,130},{10280,1070},
-     {10220,1980},{9630,2600},{9280,3510},{8490,4600},{7750,4840},{7530,5670},
-     {7260,6300},{6590,7070},{5450,7500},{5740,8150},{4210,8630},{3220,9260},{2780,10100},{1810,10780}}
-}
 -- Arc-length waypoints keep the back of each line on the road through
 -- the switchbacks, not a fixed distance south of the lead vehicle.
 for _,route in ipairs(P.lanes) do
@@ -443,11 +570,13 @@ function P.vehicle(route,i,arc,offset)
     local z=a[2]*u+b[2]*t+offset*(a.nz*u+b.nz*t)
     return x,z
 end
-P.rail={{-16900,-5200},{-14760,-3120},{-13000,-2130},{-11880,-1120},{-11160,0},{-10740,1290},
-        {-10120,2000},{west,deckZ},{east,deckZ},{-7120,2380},{-6920,3450},{-6260,4300},
-        {-5710,4880},{-5020,6020},{-4400,7090}}
+-- The railway traverses the gap at right angles to the Warlock road.
+-- Exposed track between the two rock cuts. Its nodes follow mesh
+-- diagonals so the train never runs down a mountainside outside the span.
+P.rail={{-15000,5500},{-13750,4250},{-12250,2750},{-11000,1500}}
 local function railHeight(x,z)
-    if z==deckZ and x>=west and x<=east then return deck(x) end
+    local u,v=railAxes(x,z)
+    if abs(v)<1 and abs(u)<=halfSpan+.1 then return deckY end
     return P.height(x,z)+2
 end
 P.railLength=0
@@ -457,6 +586,7 @@ for i=2,#P.rail do
     b.start=P.railLength
     P.railLength=b.start+b.len
 end
+P.shuttle={mid=P.rail[3].start+halfSpan,reach=1280}
 function P.train(s)
     s=min(P.railLength,max(0,s))
     for i=2,#P.rail do
@@ -469,22 +599,61 @@ function P.train(s)
     end
 end
 local roads={P.lanes[1],P.lanes[2],
-    {{-1200,-14400},{-2700,-5800},{-1560,-2130},{-180,1170},{1540,2720},{-980,4530},{520,6510},{-660,7830},{940,9020},{240,10250},{240,10780},{430,10980},{430,11310},{240,11590}},
-    {{-3840,10100},{-2570,10100},{-1300,10800},{1760,10780},{3140,10030},{3920,10030}},
-    {{-3000,11360},{-950,11640},{240,11590},{1640,11800},{3320,11390}},
-    {{-10630,-260},{-9210,-320},{-9100,1420},{-9840,1370}},
-    {{10280,1070},{11760,1150},{11650,-60},{10780,130}},
-    {{-6800,4380},{-4690,4570},{-4870,6650}},{{6590,7070},{8380,7370},{8490,4600}}}
+    -- Snake Pit valley, radar access spurs and pass under the west line.
+    {{-4100,-12500},{-3620,-7800},{-2800,-5700},{-1580,-4200},{-1440,-2770},{-760,-1440},{-1850,1440},
+     {-1410,2460},{100,4340},{860,5480},{1440,6770},{300,8490},{550,9950},{-1230,13110},{-500,14950},{310,16700},{1560,17820},{2390,17950},{2660,18410},{2820,19100}},
+    {{-1440,-2770},{-4960,1780},{-6830,2780}},{{-760,-1440},{2440,-1480},{4880,-290}},
+    {{-15190,1770},{-15504,1300},{-15504,939}},{{-15080,1130},{-14960,1500}},
+    {{-9500,8530},{-9800,8350},{-10109,8380},{-10109,8990}},{{-9440,9380},{-9080,9510},{-8590,9760}},
+    {{14010,2330},{14400,2560},{14960,2370}},{{9810,8320},{9460,8460},{9332,8110}},
+    {{9360,9120},{10178,8830}},{{8860,11170},{8860,11970},{8940,12350}},
+    {{-15960,360},{-15750,1260},{-15190,1770},{-14430,2190}},
+    {{-10080,7750},{-8870,8280},{-8760,9410},{-8950,10270}},
+    {{14700,570},{14770,2090},{14390,3220},{13520,3160}},
+    {{13050,4230},{14180,4600},{15500,4880}},
+    {{10420,7300},{10810,8650},{9700,10330}},
+    {{8860,11170},{8430,11770},{6560,12650}},
+    -- Three high terraces, cliff road to the eastern radar and a central
+    -- saddle. Separated batteries replace the old single perimeter wall.
+    {{-2550,19280},{-2550,20160},{-2430,20802},{-1770,20912},{-1770,21560}},
+    {{1450,18890},{2150,19070},{2170,19580},{2580,20150}},
+    {{-110,23200},{-60,22750},{-396,22735},{-594,22428}},{{2240,24580},{1960,24020},{1980,22410}},
+    {{3470,22050},{4040,22500},{4040,22850},{4300,22800},{4380,22340}},
+    {{-3500,18600},{-2020,19030},{-640,19010},{1380,18650},{2820,19100}},
+    {{-2550,19280},{-2830,19720},{-2920,20700},{-2360,21900},{-1300,22460},{-110,23200},{1220,23800},{2240,24580}},
+    {{-1770,21560},{-830,21200},{450,21840},{1770,21370},{3470,22050},{4300,22760}},
+    {{2820,19100},{1720,19380},{1270,20020},{1770,21370},{1980,22410},{1220,23800}}}
 P.roads=roads
+-- Ridge silhouettes on the moving tactical map. The full relief and
+-- pause map are rasterised from the exact flight mesh by bartolomeo_art.
 local reliefEdges={
-    {-37000,25200,-14600,18700,-4770,15500,5620,14900,20200,17800,36700,25000,36000,37000,-37000,37000},
-    {-38000,23300,-17600,17200,-9650,8400,-13340,3220,-16800,910,-19350,-5320,-38700,-11540},
-    {13700,1900,15300,8230,10010,12600,17320,14840,32920,17920,37910,-19200,18800,-7900},
-    {-11530,-17000,-6570,-12200,-3470,-5300,-5620,840,-9850,-3100,-14200,-10430},
-    {-1130,-18070,5120,-14200,6190,-9050,4150,-4270,2790,-7380},
-    {-5160,7170,-4290,10880,2720,12870,5940,10010,3670,8480,1280,7910}}
+    {-62000,28500,-29800,25700,-16100,21900,-6750,22000,-3350,26400,2760,27400,8800,23000,22600,19500,62000,32600,62000,64000,-62000,64000},
+    {-62000,26600,-32100,23100,-15630,15900,-12200,10050,-14600,4050,-17750,1200,-21900,-1870,-26700,-11250,-62000,-17700},
+    {17800,-2600,17600,7200,11700,13500,9360,18530,16060,17120,30200,14300,62000,25700,62000,-26200,22300,-15400},
+    {-15600,-23600,-11850,-7900,-8400,-2250,-6400,3940,-6600,8750,-9950,4150,-12080,800,-19200,-5970},
+    {950,-22300,5290,-14300,9250,-4400,11560,1910,8090,7360,4950,12800,2960,10910,3170,4890},
+    {-4760,5420,-3300,2460,-2050,7400,-3320,13060,-4020,15800,-5400,10960},
+    {-1770,19380,-1270,21390,90,22310,1020,19700,990,18540}}
+-- Storage yards, support parks and gun pits. The same polygons appear in
+-- the relief and on the moving tactical chart. These are ground surfaces,
+-- never solid walls (even the long strips across the eastern terraces).
+local yards={
+    {-15480,1110,246,248},{-14710,780,238,106},{-14960,1500,188,170},
+    {-9900,8730,202,487},{-10220,8830,126,302},{-9650,8580,112,430},
+    {-9080,9510,384,154},{-8590,9760,236,189},{-9400,10200,90,220},
+    {13990,1610,410,127},{14400,2560,336,221},{14960,2370,140,362},
+    {14000,2800,281,115},{15540,4770,293,284},
+    {9230,8080,91,259},{9700,8600,323,187},{10270,8830,166,384},
+    {8940,12350,313,107},{8860,11970,175,140},
+    {-2680,20160,152,412},{-1990,19870,286,168},{-2130,20670,278,155},
+    {-1650,21120,132,356},{1410,19150,158,360},{1620,18655,321,153},
+    {1930,19300,339,148},{2150,18450,323,99},{2130,19970,194,63},
+    {-60,22650,384,107},{120,23150,493,226},{1700,24600,153,309},
+    {2200,24875,335,199},{2010,24020,331,108},{3920,22970,166,328},
+    {4300,22800,260,235},{4380,22340,350,162},
+}
 function P.chart(add)
-    add("land",{-50000,-50000,50000,-50000,50000,50000,-50000,50000})
+    add("land",{-74000,-74000,74000,-74000,74000,74000,-74000,74000})
     for _,v in ipairs(reliefEdges) do add("hill",v) end
     local function route(list,kind,w)
         for i=2,#list do
@@ -495,21 +664,25 @@ function P.chart(add)
             add(kind,{x-u,z-r,x+u,z+r,v+u,t+r,v-u,t-r})
         end
     end
+    for _,t in ipairs(yards) do
+        local x,z,w,d=t[1],t[2],t[3],t[4]
+        add("apron",{x-w,z-d,x+w,z-d,x+w,z+d,x-w,z+d})
+    end
     for _,list in ipairs(roads) do route(list,"road",29) end
     route(P.rail,"apron",38)
-    add("bridge",{west,deckZ,east,deckZ})
+    route({P.rail[2],P.rail[3]},"bridge",58)
 end
 
 -- A ridge in front of a base hides its roads and buildings. Every tile
 -- touched by a structure participates in its draw order.
 local asphalt,gravel,track=rgb(114,105,85),rgb(46,42,41),rgb(189,179,153)
-local steel,crete,light,dark=rgb(57,62,62),rgb(115,111,100),rgb(174,171,155),rgb(51,58,56)
+local steel,crete,light,dark=rgb(77,81,77),rgb(130,124,108),rgb(177,174,154),rgb(48,53,52)
 local shadow=Colour(26,31,35,119)
 local ridgeLight,edge,window,workface=rgb(199,196,176),rgb(97,96,87),rgb(35,41,46),rgb(171,155,127)
 local function store(x,y,z,o)
     o.x,o.y,o.z=x,y,z
     local wx,wz=o.w or 12,o.d or 12
-    local tx,tz=o.e or (o.bridge and x+(east-west)/15) or x,o.k or z
+    local tx,tz=o.e or x,o.k or z
     local i0,i1=ix[floor((min(x,tx)-wx)*.004)],ix[floor((max(x,tx)+wx)*.004)]
     local j0,j1=iz[floor((min(z,tz)-wz)*.004)],iz[floor((max(z,tz)+wz)*.004)]
     for j=j0,j1 do
@@ -524,32 +697,78 @@ local function store(x,y,z,o)
         end
     end
 end
+local hardstand={rgb(94,89,71),rgb(103,97,82),rgb(85,86,70)}
+for i,t in ipairs(yards) do
+    local x,z,w,d=t[1],t[2],t[3],t[4]
+    local y=P.height(x,z)
+    local a,b=P.height(x-w,z-d),P.height(x+w,z-d)
+    local c,e=P.height(x+w,z+d),P.height(x-w,z+d)
+    store(x,y,z,{pad=hardstand[i%3+1],w=w,d=d,r=sqrt(w*w+d*d),range=6400,
+        a=a+.2,b=b+.2,c=c+.2,corner=e+.2})
+end
+-- Cut each road at grid edges and at the diagonal of every facet it
+-- traverses. Endpoints alone can put a straight chord above a saddle or
+-- under a crest. Build these spans once, outside the camera loop.
 local function road(route,rails)
     local elevation=rails and railHeight or P.height
     for i=2,#route do
         local a,b=route[i-1],route[i]
-        local u,v=b[1]-a[1],b[2]-a[2]
-        -- The span has its own rails. A merged road strip would cover
-        -- every third girder with its wider, repeated 400-metre section.
-        local span=rails and a[1]==west and a[2]==deckZ and b[1]==east
-        local n=span and 0 or max(1,ceil(sqrt(u*u+v*v)/410))
-        local x,z=a[1],a[2]
-        local y=elevation(x,z)+.4
-        for j=1,n do
-            local e,k=a[1]+u*j/n,a[2]+v*j/n
-            local f=elevation(e,k)+.4
-            store(x,y,z,{road=true,e=e,f=f,k=k,rail=rails,summit=z>9100,range=rails and 6400 or 5250,r=480})
-            x,y,z=e,f,k
+        -- The viaduct owns its deck and rails.
+        if not rails or a~=P.rail[2] then
+            local x0,z0=a[1],a[2]
+            local u,v=b[1]-x0,b[2]-z0
+            local length=sqrt(u*u+v*v)
+            local cuts={0,1}
+            local function cross(grid,origin,d)
+                if d==0 then return end
+                for _,edge in ipairs(grid) do
+                    local t=(edge-origin)/d
+                    if t>0 and t<1 then cuts[#cuts+1]=t end
+                end
+            end
+            cross(xs,x0,u)
+            cross(zs,z0,v)
+            table.sort(cuts)
+            local x,z=x0,z0
+            local y=elevation(x,z)+.4
+            local function emit(t)
+                local e,k=x0+u*t,z0+v*t
+                local f=elevation(e,k)+.4
+                local size=sqrt((e-x)^2+(k-z)^2+(f-y)^2)
+                if size<.01 then return end
+                store(x,y,z,{road=true,e=e,f=f,k=k,rail=rails,summit=z>18000,
+                    range=rails and 6400 or 5250,r=size+20})
+                x,y,z=e,f,k
+            end
+            for j=2,#cuts do
+                local l,r=cuts[j-1],cuts[j]
+                local t=(l+r)*.5
+                local c=cell(x0+u*t,z0+v*t)
+                local w,h=c.b.x-c.a.x,c.c.z-c.a.z
+                local d=u/w+v/h
+                if abs(d)>1e-10 then
+                    local q=(1-(x0-c.a.x)/w-(z0-c.a.z)/h)/d
+                    if q>l and q<r then cuts[#cuts+1]=q end
+                end
+            end
+            table.sort(cuts)
+            for j=2,#cuts do
+                local l,r=cuts[j-1],cuts[j]
+                local n=ceil((r-l)*length/630)
+                for k=1,n do emit(l+(r-l)*k/n) end
+            end
         end
     end
 end
 for _,route in ipairs(roads) do road(route) end
 road(P.rail,true)
-for i=0,14 do
-    local x=west+i*(east-west)/15
-    store(x,deck(x),deckZ,{bridge=true,range=7000,r=160,
-        ground=P.height(x,deckZ),opposite=P.height(x+(east-west)/15,deckZ)})
-    protect(x,deckZ,6,6,P.height(x,deckZ)-1,deck(x),"bridge")
+for i=0,spans-1 do
+    local x,z=bridgePoint(halfSpan*(2*i/spans-1),0)
+    local e,k=bridgePoint(halfSpan*(2*(i+1)/spans-1),0)
+    local ground,opposite=P.height(x,z),P.height(e,k)
+    store(x,deckY,z,{bridge=true,range=8600,r=deckY-ground+195,
+        ground=ground,opposite=opposite,e=e,k=k,abutment=i==0 and -1 or i==spans-1 and 1 or nil})
+    protect(x,z,6,6,ground-1,deckY,"bridge")
 end
 local function block(x,z,w,d,h,roof,base,range)
     local y=P.height(x,z)
@@ -562,80 +781,117 @@ local function block(x,z,w,d,h,roof,base,range)
         sx=sx,sz=sz,sy1=P.height(x-w+sx,z+d+sz)+.9,sy2=P.height(x+w+sx,z+d+sz)+.9,
         sy3=P.height(x+w+sx,z-d+sz)+.9,s1=c,s2=e,s3=b})
 end
-local function works(x,z,side,pass)
-    for i=-2,2 do
-        if not pass or i~=0 then
-            local wx=x+i*(pass and 155 or 125)
-            block(wx,z,54,26,14+(i%2)*5,i%2==0 and crete or steel,dark)
-            block(wx,z+side*92,53,20,10,steel,crete)
-        end
+-- Buildings are individually placed beside the two through roads. The
+-- destroyable gates, towers, fuel and guns are owned by the garrisons.
+local function sheds(x,z,dx,dz,n,w,d)
+    for i=0,n-1 do
+        block(x+dx*i,z+dz*i,w,d,10+(i%3)*2,i%2==0 and steel or crete,dark)
     end
-    block(x-350,z,19,19,39,light,crete)
-    block(x+345,z,28,28,26,steel,crete)
 end
-works(-9900,1180,-1,true)
-works(-6350,5620,1)
-works(11030,480,-1)
-works(7680,6450,1)
--- Two concentric, broken belts of concrete ramparts with a central
--- gate, firing platforms, magazines and stepped revetments.
-for side=-1,1,2 do
-    for i=0,6 do
-        if i==5 then
-            -- Open the two flanking sally ports on the actual convoy lanes.
-            block(side*2670,9955,58,29,37,light,steel,5200)
-            block(side*3050,9955,58,29,37,light,steel,5200)
-        else block(side*(510+i*470),9740+i*43,226,29,28,crete,steel,5800) end
-        block(side*(540+i*460),12150-i*38,217,25,24,crete,steel,5000)
-        block(side*(3790-i*37),10190+i*283,28,130,33,light,steel,5100)
+-- Warlock. A small gatehouse then the much larger training and rail yard.
+sheds(-15600,960,0,98,4,47,24)
+sheds(-14730,780,128,0,3,39,25)
+block(-14530,1750,23,23,36,light,steel)
+sheds(-9900,8510,0,126,6,61,37)
+sheds(-10220,8630,0,126,4,50,36)
+sheds(-9290,9370,138,0,3,46,24)
+sheds(-9400,10100,0,98,4,45,27)
+-- Quox. A longitudinal supply yard and two staggered gun compounds.
+sheds(13760,1610,136,0,4,48,33)
+sheds(14960,2180,0,132,4,64,31)
+sheds(13870,2800,126,0,4,47,22)
+sheds(9230,7950,0,93,4,45,22)
+sheds(10270,8600,0,120,5,68,35)
+sheds(8870,12380,124,0,3,41,28)
+-- Separate armoured positions on the summit, linked by cuttings. Long
+-- concrete revetments follow the lips of the shelves, with open flanks.
+sheds(-2680,19860,0,117,6,54,30)
+sheds(-1650,20900,0,112,5,44,31)
+sheds(1370,19010,0,98,3,53,21)
+sheds(1990,18450,125,0,4,44,26)
+sheds(-300,22630,163,0,4,57,34)
+sheds(1640,24440,0,118,4,50,28)
+sheds(3900,22800,0,125,4,42,31)
+local function rampart(x,z,sx,sz,n)
+    for i=0,n-1 do
+        block(x+i*sx,z+i*sz,abs(sx)>abs(sz) and 117 or 17,abs(sx)>abs(sz) and 17 or 117,
+              19+i%3*2,crete,steel,5100)
     end
-    for i=0,3 do
-        local x=side*(570+i*930)
-        block(x,9710+i*86,58,53,55,light,steel,5700)
-        block(x,12120-i*76,46,45,43,crete,steel,4700)
-    end
-    for i=0,4 do block(side*(420+i*320),10350,149,21,19,crete,dark) end
-    works(side*2590,11180,1)
-    works(side*1060,11670,-1)
 end
-block(-245,11130,210,74,42,light,steel,5200)
-block(-505,11130,38,52,86,crete,dark,5700)
-block(195,11130,133,69,37,crete,steel,5100)
+rampart(-3230,19800,20,232,4)
+rampart(-1860,19600,232,20,4)
+rampart(1450,18150,232,14,4)
+rampart(3140,19240,22,232,3)
+rampart(-530,22310,232,25,4)
+rampart(3640,22680,9,232,3)
+rampart(1430,25110,232,-12,5)
+block(-3030,21090,45,35,51,light,steel,5400)
+block(-840,21630,36,31,69,crete,dark,5900)
+block(3070,20160,50,42,61,light,steel,5400)
+block(1060,23370,54,38,51,light,steel,5200)
+block(2410,24940,45,38,75,crete,dark,5900)
 
+local roadFade,trackFade={},{}
+for i=1,10 do
+    roadFade[i]=Colour(114,105,85,25*i)
+    trackFade[i]=Colour(46,42,41,25*i)
+end
 local iron,steelCap=rgb(81,51,42),rgb(149,99,68)
 local function structure(q,line,o,p,d,low)
     local x,y,z=o.x,o.y,o.z
-    if o.road then
-        line(x,y,z,o.e,o.f,o.k,o.rail and 15 or o.summit and 25 or 16,(o.rail or o.summit) and gravel or asphalt)
-        if o.rail and d<2300^2 then line(x,y+.3,z,o.e,o.f+.3,o.k,4,track)
-        elseif not low and d<1850^2 then line(x,y+.3,z,o.e,o.f+.3,o.k,o.summit and 19 or 11,o.summit and edge or gravel) end
-    elseif o.bridge then
-        local e=x+(east-west)/15
-        local h=deck(e)
-        local ground=o.ground
-        local near=z+(p.z<z and -9 or 9)
-        if d<3050^2 and ground+15<y then
-            local lower=max(y-38,ground+6)
-            local right=max(h-38,o.opposite+6)
-            local mid=(x+e)*.5
-            line(x,lower,near,mid,(y+h)*.5-4,near,3.6,iron)
-            line(mid,(y+h)*.5-4,near,e,right,near,3.6,iron)
-            if not low then
-                line(x,ground,z,x+(e-x)*.32,y-4,z,2.4,iron)
-                line(e,o.opposite,z,e-(e-x)*.32,h-4,z,2.4,iron)
+    if o.pad then
+        local l,r,u,v=x-o.w,x+o.w,z-o.d,z+o.d
+        q(o.pad,l,o.a,u,r,o.b,u,r,o.c,v,l,o.corner,v)
+        if d<2100^2 and not low then
+            if o.w>o.d then
+                line(l,o.a,u,r,o.b,u,4.5,edge)
+            else
+                line(l,o.a,u,l,o.corner,v,4.5,edge)
             end
         end
-        line(x,ground-1,z,x,y,z,12,iron)
-        if d<1570^2 then line(x,ground,z-6,x,y,z-6,3,steelCap) end
-        if d<2600^2 then
-            q(steel,x,y,z-10,x,y,z+10,e,h,z+10,e,h,z-10)
-            if p.y>y then
-                line(x,y+.6,z-3,e,h+.6,z-3,1.1,track)
-                line(x,y+.6,z+3,e,h+.6,z+3,1.1,track)
+    elseif o.road then
+        local darkRoad=o.rail or o.summit
+        local ink=darkRoad and gravel or asphalt
+        local limit=o.range*(low and .77 or 1)
+        if d>.49*limit*limit then
+            local opacity=max(1,min(10,ceil((1-sqrt(d)/limit)*33)))
+            ink=(darkRoad and trackFade or roadFade)[opacity]
+        end
+        line(x,y,z,o.e,o.f,o.k,o.rail and 15 or o.summit and 18 or 16,ink)
+        if o.rail and d<2300^2 then line(x,y+.3,z,o.e,o.f+.3,o.k,4,track)
+        elseif not low and d<1850^2 then line(x,y+.3,z,o.e,o.f+.3,o.k,o.summit and 15 or 12,o.summit and edge or gravel) end
+    elseif o.bridge then
+        local e,k=o.e,o.k
+        local sx=p.x+p.z<bx+bz and -6.4 or 6.4
+        local ground=o.ground
+        local top=y-7
+        if o.abutment then
+            local edgeY=min(ground,o.opposite)-9
+            local face=o.abutment<0 and e or x
+            local south=o.abutment<0 and k or z
+            q(crete,x+sx,edgeY,z+sx,e+sx,edgeY,k+sx,e+sx,y,k+sx,x+sx,y,z+sx)
+            q(steel,face-7,edgeY,south-7,face+7,edgeY,south+7,face+7,y,south+7,face-7,y,south-7)
+        end
+        if d<3700^2 then
+            local bottom,b=max(y-225,ground+6),max(y-225,o.opposite+6)
+            if not o.abutment and min(bottom,b)<top then
+                line(x+sx,bottom,z+sx,e+sx,top,k+sx,4.3,iron)
+                line(x+sx,top,z+sx,e+sx,b,k+sx,4.3,iron)
+                line(x+sx,bottom,z+sx,e+sx,b,k+sx,4,iron)
             end
-            line(x,y-3,near,e,h-3,near,6,iron)
-            line(x,y,near,e,h,near,1.5,steelCap)
-        else line(x,y,z,e,h,z,9,iron) end
+            if not low and d<2100^2 then
+                line(x-sx,ground,z-sx,x-sx,y,z-sx,5.4,steelCap)
+                line(x+sx,ground,z+sx,x+sx,y,z+sx,5.4,iron)
+            end
+            q(steel,x-7,y,z-7,x+7,y,z+7,e+7,y,k+7,e-7,y,k-7)
+            if p.y>y and d<1900^2 then
+                line(x-2,y+.5,z-2,e-2,y+.5,k-2,1.4,track)
+                line(x+2,y+.5,z+2,e+2,y+.5,k+2,1.4,track)
+            end
+            line(x+sx,y-3,z+sx,e+sx,y-3,k+sx,7,iron)
+            line(x+sx,y,z+sx,e+sx,y,k+sx,1.5,steelCap)
+        else line(x,y,z,e,y,k,10,iron) end
+        line(x,ground-1,z,x,y,z,12,iron)
     else
         local l,r,a,b=x-o.w,x+o.w,z-o.d,z+o.d
         local top,lo=y+o.h,o.lo
@@ -833,7 +1089,7 @@ local function paint(p,q,tri,line,low)
                         -- Road markings lie directly on the ground. Draw
                         -- them before any wall in the same tile.
                         o.distance=dd
-                        o.order=o.road and dd+1e9 or dd
+                        o.order=o.pad and dd+2e9 or o.road and dd+1e9 or dd
                         detail[n]=o
                     end
                 end
@@ -874,7 +1130,7 @@ end
 -- The fixed works live in the terrain cache. These destructible objects
 -- use each target's local axes and disappear on the frame of the hit.
 P.sizes={gate=44,pillbox=18,gunpost=22,armory=42,barracks=54,watch=8,
-         train=64,antenna=10,radar4=26,water=10}
+         train=64,bridge=28,antenna=10,radar4=26,water=10,tunnel=52,radome=23,flak=16}
 local plate,coal,slate,stone,top,band=rgb(82,92,82),rgb(35,43,41),rgb(77,80,76),
     rgb(133,134,119),rgb(167,171,163),rgb(198,166,99)
 -- Close contacts in the two valleys are seen from below as often as above.
@@ -944,7 +1200,33 @@ function P.building(o,k,q,f,g)
         q(cap or stone,x-a,y-b,t,x+a,y-b,t,x+a,y+b,t,x-a,y+b,t)
     end
     local m=o.model
-    if m=="train" then
+    if o.pit then
+        -- Rammed-earth apron and a recessed, south-facing gun carriage.
+        q(coal,-13,-12,-1.2,10,-12,-1.2,10,12,-1.2,-13,12,-1.2)
+        if k<.45 then
+            q(stone,-4,-3,1,8,-3,1,8,3,1,-4,3,1)
+            return
+        end
+        for j=-1,1,2 do
+            q(plate,-14,15*j,-3,10,13*j,-3,8,9*j,1,-11,11*j,1)
+            q(crete,-11,11*j,1,8,9*j,1,8,8*j,-1.1,-11,9*j,-1.1)
+        end
+        box(-12,0,1.3,10,-3,.8,slate)
+        box(-2,0,4,2.85,-1.65,1.1,plate,coal)
+        box(-1,0,2.7,2,1.1,3.3,stone,plate)
+        q(coal,0,0,2,11,0,6,11,0,6.95,0,0,3)
+        q(plate,0,-.5,3,11,-.5,6.95,11,.5,6.95,0,.5,3)
+    elseif m=="bridge" then
+        -- Instrument cabin on the service side, leaving both rails clear.
+        box(0,0,13,2.85,-2.25,-1.6,plate,coal)
+        box(0,0,8,2.5,-1.6,2.65,stone,slate)
+        box(0,0,7.95,2.52,.4,1.3,coal,coal)
+        box(0,0,8.32,2.76,2.64,3.15,top,plate)
+        for j=-1,1,2 do
+            box(11*j,0,.29,.29,-1.6,6,band)
+            box(11*j,0,.84,.55,4.6,6,coal,jetMark)
+        end
+    elseif m=="train" then
         -- Each target spans two coupled cars. At long range a single
         -- train silhouette is more stable than individual bogies.
         if k<.39 then box(0,0,32,2.9,-2,2,plate) return end
@@ -996,6 +1278,34 @@ function P.building(o,k,q,f,g)
             for y=-b+5,b-5,8 do
                 q(coal,10.1*f,y-2.5,-5,10.1*f,y+2.5,-5,10.1*f,y+2.5,2,10.1*f,y-2.5,2)
             end
+        end
+    elseif m=="tunnel" then
+        -- Recessed portals with wing walls cut into the gun terraces.
+        box(0,0,14,24,-15,11,stone)
+        box(0,0,15,26,10,14,top,plate)
+        for j=-1,1,2 do
+            box(15*f,18*j,6,5,-15,9,stone)
+            box(14.2*f,8*j,.3,5.8,-6,7,slate,coal)
+        end
+        q(coal,14.7*f,-13,7,14.7*f,13,7,14.7*f,11,9,14.7*f,-11,9)
+    elseif m=="radome" then
+        box(0,0,9,9,-6,3,plate)
+        for j=0,7 do
+            local a=j*math.pi/4
+            local x,z=10*cos(a),10*sin(a)
+            local u,v=10*cos(a+.7854),10*sin(a+.7854)
+            if (x+u)*f+(z+v)*g>0 then
+                q(j<4 and stone or light,x,z,3,u,v,3,u*.78,v*.78,10,x*.78,z*.78,10)
+            end
+            q(j<4 and light or top,x*.78,z*.78,10,u*.78,v*.78,10,u*.19,v*.19,13,x*.19,z*.19,13)
+        end
+        box(0,0,2,2,12,13,top)
+    elseif m=="flak" then
+        box(0,0,6,6,-2,1,slate)
+        box(0,0,2.5,3,1,4,plate)
+        for j=-1,1,2 do
+            q(coal,0,j,3,8,j,9,8,j,10,0,j,4)
+            q(stone,0,j-.5,4,8,j-.5,10,8,j+.5,10,0,j+.5,4)
         end
     elseif m=="radar4" then
         box(0,0,8,11,-5,1.5,stone)

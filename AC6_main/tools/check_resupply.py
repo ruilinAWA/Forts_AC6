@@ -11,6 +11,8 @@ exec(fixture)
 
 lua.execute("""
 local M=AC6Menu
+-- A fresh Forts game clears the previous campaign before the first paint.
+OnRestart()
 M.mission,M.view,M.level=3,2,2
 AC6Sortie.start()
 local org=AC6Weapons.step
@@ -23,7 +25,7 @@ AC6Settings.subtitles=2
 function tap(...)
     for _,v in ipairs({...}) do assert(OnKey(v,true)) OnKey(v,false) run(2) end
 end
-OnRestart() run(4)
+run(4)
 P,B,W=AC6Sipli,AC6Resupply,AC6Weapons
 s=p.weapons
 assert(s.sipli)

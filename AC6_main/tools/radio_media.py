@@ -94,7 +94,7 @@ def bracket(mark, height):
     return glyph.resize((round(height*.55),height),Image.Resampling.LANCZOS)
 
 def caption(name, speaker, lines):
-    color = ("#83ffb0" if speaker == "wing" else "#ff898c" if speaker in ("enemy","ground","redbase","unknown","toscha","voy","two","strigon4","redradar")
+    color = ("#83ffb0" if speaker == "wing" else "#ff898c" if speaker in ("enemy","ground","redbase","unknown","toscha","voy","two","strigon4","redradar","redunit","redtrain","redrotor")
              else "#ffef89" if speaker in ("dj","police") else "#83e9ff")
     for i, (lang, message) in enumerate(zip(("zh","en","ru"), lines)):
         im = Image.new("RGBA",(1152,140))

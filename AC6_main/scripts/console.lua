@@ -282,7 +282,7 @@ function AC6CreateConsole()
             if not amount or amount>9999999999 then error("Use money +5000 or money -5000 (up to 10 digits)",0) end
             local balance=math.max(0,h.credits+(sign=="-" and -amount or amount))
             if balance>9999999999 and balance>h.credits then error("Balance exceeds 10 digits",0) end
-            h.credits=balance
+            h.setCredits(balance)
             if h.notice=="funds" then h.notice,h.timeout=nil,0 end
         end
         output("Money = "..h.credits)

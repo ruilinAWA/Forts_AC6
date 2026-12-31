@@ -6,7 +6,8 @@ from pathlib import Path
 exec(Path("tools/check_render.py").read_text(encoding="utf8").split('scene = """')[0])
 program = fixture.replace("Load(true)", "swaps,changes=0,0\n" + native + "\nLoad(true)")
 scenario = """
-local D,B,P,W,M=AC6Draw,AC6Resupply,AC6Sipli,AC6Weapons,AC6Menu
+local D,B,W,M=AC6Draw,AC6Resupply,AC6Weapons,AC6Menu
+local P=mission==4 and AC6Bartolomeo or AC6Sipli
 local p
 local step=W.step
 function W.step(pilot,...)
@@ -14,14 +15,16 @@ function W.step(pilot,...)
     return step(pilot,...)
 end
 screenW,screenH=width,height
-M.mission,M.view,M.level=3,view,2
+-- A fresh Forts game clears the previous campaign before the first paint.
+OnRestart()
+M.mission,M.view,M.level=mission,view,2
 AC6Sortie.start()
-OnRestart() run(3)
+run(3)
 local s=p.weapons
 W.equip(s,slot)
-for i=1,240 do D.prepareVitoze(true) end
+for i=1,240 do D.prepareVitoze(true,mission==4) end
 local function south(d)
-    p.x,p.y,p.z=415,1930,P.returnZ+d
+    p.x,p.y,p.z=mission==4 and -21000 or 415,mission==4 and 5400 or 1930,P.returnZ+d
     p.rx,p.ry,p.rz=-1,0,0
     p.ux,p.uy,p.uz=0,1,0
     p.fx,p.fy,p.fz=0,0,-1
@@ -31,7 +34,7 @@ end
 local function frame()
     local rows={}
     for i=1,D.capacity() do
-        local o=controls["ac6_slot_"..i]
+        local o=controls[(mission==4 and "ac6_range_" or "ac6_slot_")..i]
         if o.show then
             assert(o.file and o.color)
             rows[#rows+1]=table.concat({o.file,o.pos.x,o.pos.y,o.size.x,o.size.y,unpack(o.color)},",")
@@ -63,7 +66,7 @@ for i=1,130 do
 end
 assert(not p.returnAt and not p.service and p.z>P.returnZ+5000)
 if warm then
-    assert(D.capacity()>cap)
+    assert(mission==4 and D.capacity()>=cap or D.capacity()>cap)
     local runway={}
     for _,o in pairs(controls) do
         if o.file and not o.show then runway[o.file]=true end
@@ -110,19 +113,20 @@ def simulate(case, warm):
     env = {}
     exec(program, env)
     vm = env["lua"]
-    env["g"].width, env["g"].height, env["g"].view, env["g"].slot = case
+    env["g"].mission, env["g"].width, env["g"].height, env["g"].view, env["g"].slot = case
     env["g"].warm = warm
     frames, *counts = vm.execute(scenario)
     return list(frames.values()), counts
 
 
-for case in [(1067,600,2,1), (1280,720,1,1), (1024,768,3,2),
-             (1920,1080,2,3), (3440,1440,1,2)]:
+sizes = [(1067,600,2,1), (1280,720,1,1), (1024,768,3,2), (1920,1080,2,3), (3440,1440,1,2)]
+for case in [(mission,*size) for mission in (3,4) for size in sizes]:
     cold, previous = simulate(case, False)
     staged, current = simulate(case, True)
     assert len(cold) == len(staged) == 11
     for i, (x, y) in enumerate(zip(cold, staged)):
         assert x == y, (case, i, len(x), len(y))
-    assert current[0] == 0 < previous[0] and current[1] < previous[1] / 2
+    assert current[0] == 0 and current[1] < previous[1] / 2
+    if case[0] == 3: assert previous[0] > 0
     assert current[2] < previous[2]
     print(case, "identical frames, first draw (new controls, swaps, setters)", previous, "->", current)

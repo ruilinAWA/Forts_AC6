@@ -353,7 +353,7 @@ end
 -- grid. The overlay can be hidden with X without losing the replay clock.
 local flightNames={"garuda1","garuda2","windhover","avalanche","mir","ah64","mir","mir","f4e"}
 local fortressNames={"garuda1","garuda2","windhover","avalanche","snake","warlock","quox",
-    "train","mir","f16","f4e","ah64","su33","mir","f16"}
+    "train","f14","f18","f4e","ah64","su33","mir","f16","f14","f18"}
 local trackInk={Colour(183,216,255,160),Colour(43,128,248,156),Colour(255,76,63,155)}
 -- Keep long missile segments inside the same 16:9 canvas as the grid.
 local tracer=Colour(255,196,97,206)
@@ -606,7 +606,8 @@ local function victory(p,world)
             (AC6Hangar.aircraftState("Mirage2000-5")=="locked" or AC6Hangar.aircraftState("A-10A")=="locked")
         AC6Gallery.report(E.mission,p,f,E)
         if f.sipli then AC6Menu.recordSipli(f,E.grade,E.ranks) end
-        AC6Hangar.credits=AC6Hangar.credits+(f.score or 0)
+        AC6Hangar.setCredits(AC6Hangar.credits+(f.score or 0))
+        if not p.practice then AC6Menu.advanceCampaign(E.mission) end
     end
     AC6Sortie.clear()
     E.narration=reports[E.mission]

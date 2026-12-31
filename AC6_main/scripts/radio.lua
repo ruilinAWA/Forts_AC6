@@ -89,7 +89,8 @@ local personal={
     spEvadeOne=true,spSix=true,
     btGroundLock=true,btTracked=true,btLock=true,btEvade=true,btTail=true,btESM=true,
     btFox=true,btSAM=true,btVehicle=true,btFacility=true,btGround=true,btAA=true,
-    btRockets=true,btFAEB=true,btAir=true,
+    btRockets=true,btFAEB=true,btAir=true,btRocketsShort=true,btRadarLock=true,
+    btFoxThree=true,btIncoming=true,btTargetHit=true,btEvasion=true,
 }
 local state,channel,field
 local function silence()
@@ -252,7 +253,7 @@ local lengths={awacs=68,bank=58,command=140,wing=56,promise=70,
     vwatch=49,vtower=54,vpass=55,vwing=56,vav=56,vwind=57}
 local takes={btWest="bwest",btEast="beast",btSnake="bsnake",btQuoxPush="bpush",
     btRotors="bpush",btEastWin="beast",btWestWin="bwest",
-    btSnakeFire="bsnake",btSnakeHurt="bsnake",btSnakeWin="bsnake",
+    btSnakeInbound="bsnake",btSnakeFire="bsnake",btSnakeHurt="bsnake",btSnakeWin="bsnake",
     sipliSupport="promise",sipliHome="promise",orders="command",regroup="command",evacuate="command",
     clear="bank",strigon="bank",tail="bank",special="special",promise="promise",
     vridge="vwatch",vsupply="vtower",vradar="vpass",vfront="vwing",
@@ -399,7 +400,7 @@ function R.hud(p,cam)
     q.ready=s.tick>=channel.next
     q.missileAlert=cam.missileAlert
     finish(q,t)
-    if s.sipli and not s.finale and p.returnAt and p.fz<0 and p.z-(s.sipli.barto and AC6Bartolomeo or AC6Sipli).returnZ<=3000 then
+    if s.sipli and not s.finale and p.returnAt and p.fz<0 and p.z-AC6Resupply.returnLine(p)<=3000 then
         if channel.approach~=p.returnAt and play(q,"baseNear",t) then
             channel.approach=p.returnAt
         end

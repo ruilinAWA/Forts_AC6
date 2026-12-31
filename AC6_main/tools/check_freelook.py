@@ -93,13 +93,22 @@ local function contacts(mode,angle)
     end
     eq(main.hx,500) eq(main.hy,310) eq(aux.hx,700)
     assert(s.selected==main and main.locked and s.salvo[2]==aux)
+    local label=assert(active("hud_w_f4e"))
+    eq(label.pos.x,518) eq(label.pos.y,290)
     s.salvo={main}
     local edge=place(D.w-1,3,"air")
     main.x,main.y,main.z=edge.x,edge.y,edge.z
     edge.visible=false
     draw(cam,mode)
-    local label=assert(active("hud_w_f4e"))
-    assert(label.pos.x+label.size.x<=D.w and label.pos.y>=0)
+    -- A label clips naturally at the edge instead of flipping to the other side.
+    eq(main.hx,D.w-1) eq(main.hy,3)
+    assert(not active("hud_w_f4e"))
+    edge=place(D.w-45,15,"air")
+    main.x,main.y,main.z=edge.x,edge.y,edge.z
+    edge.visible=false
+    draw(cam,mode)
+    label=assert(active("hud_w_f4e"))
+    eq(label.pos.x,D.w-27) eq(label.pos.y,-5)
 end
 for _,view in ipairs({1,3}) do
     for _,a in ipairs({0,-math.pi/2,math.pi}) do contacts(view,a) end

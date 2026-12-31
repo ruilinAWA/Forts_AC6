@@ -47,7 +47,7 @@ function clear(id)
         assert(a.zones[id].success and a.zones[id].left==0 and a.zones[id].first==0)
         assert(s.operation==0)
         for _,o in ipairs(s.targets) do
-            if o.zone==id then assert(o.health==0 and not o.visible) end
+            if o.zone==id and not o.railway then assert(o.health==0 and not o.visible) end
         end
     else assert(s.remaining==0) end
 end
@@ -55,14 +55,14 @@ for i=1,3 do
     make(i)
     local x,z=P.position(i)
     assert(x==p.x and z==p.z and p.y>P.surface(x,z)+500 and p.mission==4)
-    assert(math.abs(AC6Flight.altitude(p.y,p)-12350)<1 and p.fy<0 and p.fz>.97)
+    assert(math.abs(AC6Flight.altitude(p.y,p)-P.starts[i].alt)<1 and p.fy<0 and p.fz>.97)
     assert(p.remainingTicks==40*7200 and #s.targets==126 and #s.friends==54)
     assert(a.start==i and s.solo and a.barto and a.cleared==0 and a.failed==0)
     assert(a.zones[1].total==16 and a.zones[2].total==19 and a.zones[3].total==8)
     assert(s.remaining==43 and s.objectives==43 and s.operation==0 and #s.stations==3)
     assert(s.friends[s.wingman].role=='wing' and a.snake==s.stations[3])
     assert(AC6Brillante.level(s,a.snake.x,a.snake.z)>0)
-    local hidden,required=0,0
+    local hidden,required,pending=0,0,0
     for j,t in ipairs(s.targets) do
         assert(t.id==j and t.y>P.height(t.x,t.z) and P.clearance(t.x,t.z)>0,t.model)
         if t.reserve then
@@ -70,8 +70,9 @@ for i=1,3 do
             assert(t.unmarked and not W.damage(p,t,50,'player',false,2))
         end
         if t.required then required=required+1 end
+        if t.nextWave then assert(not t.required and t.check==2) pending=pending+1 end
     end
-    assert(hidden==12 and required==43)
+    assert(hidden==12 and required==23 and pending==20)
     advance(3)
     assert(s.selected and not s.selected.unmarked)
     make(i,6,true)
@@ -79,6 +80,128 @@ for i=1,3 do
     advance(8)
     assert(not s.finale)
 end
+-- Four independently led two-ships, including the delayed second wave.
+do
+    make(3)
+    local teams={}
+    for _,o in ipairs(s.targets) do
+        if o.zone==3 and o.required then
+            assert(o.pair and o.pair>=1 and o.pair<=4 and (o.slot==1 or o.slot==2))
+            local group=teams[o.pair] or {}
+            assert(not group[o.slot])
+            group[o.slot]=o
+            teams[o.pair]=group
+        end
+    end
+    for i=1,4 do
+        local lead,wing=unpack(teams[i])
+        assert(lead and wing.lead==lead and wing.model==lead.model)
+        assert(lead.model==(i<=2 and 'f14' or 'f18'))
+        assert((not lead.reserve)==(i<=2) and lead.reserve==wing.reserve)
+        assert(wing.z-lead.z==165 and (wing.x-lead.x)*wing.side==-135)
+    end
+    advance(50*120)
+    local row=a.track[#a.track]
+    for i,n in ipairs({9,16,10,17}) do
+        local lead,wing=unpack(teams[i])
+        assert(row[3*n-1] and not lead.unmarked and not wing.unmarked)
+        local dx,dy,dz=wing.x-lead.x,wing.y-lead.y,wing.z-lead.z
+        local gap=math.sqrt(dx*dx+dy*dy+dz*dz)
+        assert(gap>160 and gap<280 and dx*lead.vx+dz*lead.vz<0,gap)
+        for j=1,i-1 do
+            local other=teams[j][1]
+            assert((lead.x-other.x)^2+(lead.z-other.z)^2>900^2)
+        end
+    end
+    clear(1)
+    R.advance(p,2)
+    local lead,wing=unpack(teams[1])
+    assert(R.save and R.save.pilot.weapons.targets[wing.id].lead==R.save.pilot.weapons.targets[lead.id])
+    assert(W.damage(p,lead,99,'player',false,1))
+    advance(4)
+    assert(wing.health>0 and not wing.lead and wing.slot==1 and wing.pair==1)
+    assert(teams[2][2].lead==teams[2][1] and a.zones[3].left==7)
+end
+print("M04 four ESM raiding pairs, approach spacing, independent tracks and leader loss passed")
+
+-- Changing the operation must not fade either ESM colour, transmitter,
+-- bracket or airborne relay. A normal out-of-sector target still fades.
+do
+    make(3)
+    local D=AC6Draw
+    local ground,relay,snake=s.stations[1],s.enemyStations[1],a.snake
+    s.friends,s.targets,s.stations,s.enemyStations={ground,snake},{relay},{ground,snake},{relay}
+    s.selected,s.wingman=nil,nil
+    s.tick=155
+    p.x,p.z=0,0
+    ground.x,ground.z,relay.x,relay.z,snake.x,snake.z=-960,590,900,1200,-220,-735
+    local function paint(id)
+        s.operation=id
+        D.begin(false,true)
+        AC6Radar.hud(p,false,false,0)
+        D.finish()
+    end
+    local function ink(id)
+        paint(id)
+        local values={}
+        for _,o in pairs(controls) do
+            if o.show and o.file and o.color then
+                local r,g,b,alpha=unpack(o.color)
+                if (r==17 and g==121) or (r==233 and g==63) or (r==47 and g==240)
+                    or (r==89 and g==192) or (r==54 and g==161) then
+                    values[#values+1]=o.file..':'..table.concat(o.color,',')
+                end
+            end
+        end
+        table.sort(values)
+        return table.concat(values,'|')
+    end
+    for mode=1,3 do
+        s.radar=mode
+        local all=ink(0)
+        assert(all:find("47,240,89,255") and all:find("89,192,255,255"))
+        if mode<3 then
+            assert(all:find("233,63,35,") and all:find("17,121,248,") and all:find("esm_bracket"))
+        end
+        for zone=1,3 do assert(ink(zone)==all,mode) end
+    end
+    s.targets[2]={kind="ground",model="tank",x=145,z=600,zone=1,health=1}
+    assert(ink(2):find("47,240,89,76") and not ink(0):find("47,240,89,76"))
+end
+print("M04 friendly and hostile ESM visibility through ALL, A, B and C on all radar scales passed")
+
+-- The second line exists and can be hit, but never receives a TGT marker
+-- until every live first-line objective on this route is down.
+for id=1,2 do
+    for _,preempt in ipairs({false,true}) do
+        make(id)
+        local first,later={},{}
+        for _,o in ipairs(s.targets) do
+            if o.zone==id then
+                if o.required then first[#first+1]=o end
+                if o.nextWave then later[#later+1]=o end
+            end
+        end
+        assert(#first==(id==1 and 8 or 7) and #later==(id==1 and 8 or 12))
+        -- Even past the timed helo deployment the second batch stays untagged.
+        s.tick=201*120
+        advance(2)
+        if preempt then assert(W.damage(p,later[1],99,'player',false,2)) end
+        for _,o in ipairs(first) do
+            assert(not a.zones[id].gate)
+            for _,b in ipairs(later) do assert(not b.required) end
+            assert(W.damage(p,o,99,'player',false,1))
+        end
+        assert(a.zones[id].gate and not a.zones[3-id].gate)
+        assert(a.zones[id].left==#later-(preempt and 1 or 0))
+        for _,b in ipairs(later) do
+            assert(not b.nextWave and b.required==(b.health>0))
+        end
+        clear(id)
+        assert(a.cleared==1 and s.remaining==43-#first-#later)
+    end
+end
+print("M04 independent two-step TGT, early strikes and timed reinforcement passed")
 -- Every ordering must survive real damage, the regroup, a checkpoint,
 -- phase reset and a victory while a player shot is still in the air.
 for first=1,3 do
@@ -213,7 +336,7 @@ for phase=1,2 do
     make(1)
     advance(5)
     if phase==2 then assert(O.skip(s,p,4)) end
-    p.x,p.z=-22111,P.returnZ-.01
+    p.x,p.z=-22111,P.returnLine(s)-.01
     local t,hp,time=s.tick,a.snake.health,p.remainingTicks
     s.racks[1].ammo=0
     p.damage=55
@@ -223,7 +346,7 @@ for phase=1,2 do
     B.key(p,"space") B.key(p,"enter") B.key(p,"space")
     B.update(p,{},0,1)
     assert(not p.service and s.sipli==a and p.mission==4 and s.tick==t and time==p.remainingTicks)
-    assert(p.x==-22111 and p.z==P.returnZ+1800 and p.y>=P.surface(p.x,p.z)+499)
+    assert(p.x==-22111 and p.z==P.returnLine(s)+1800 and p.y>=P.surface(p.x,p.z)+499)
     assert(p.damage==0 and s.racks[1].ammo>0 and a.snake.health==hp)
     assert(a.rejoined)
     advance(1)
@@ -270,9 +393,19 @@ local function attack(zone,model,plane,slot,range,alt,lowRun)
     end
     assert(o,model)
     p.x,p.y,p.z,p.speed=o.x,o.y+alt,o.z-range,530
+    -- Both F-14 elements must fit the XMA4 cone. Aim down the gap
+    -- between their two leaders, before they converge over Snake Pit.
+    if model=="f14" and slot==1 then
+        local other
+        for _,t in ipairs(s.targets) do
+            if t.pair==2 and t.slot==1 then other=t end
+        end
+        p.x=(o.x+other.x)/2
+    end
     local tilt=math.atan(alt/range)-(rack.code=='RCL' and math.atan(.102) or 0)
     -- Level release leaves room for the horizontal leg and overhead turn.
-    -- A steep dive at the front tower must bury the three longer shots.
+    -- The new front SAM is slightly nearer than the tower. A steep dive
+    -- should reach both, but bury the longer shots at the rear AAA and flak.
     local overhead=rack.code=="XAGM" or rack.code=="GPB" or rack.code=="LASM"
     if overhead and not lowRun then tilt=0 end
     p.fy,p.fz=-math.sin(tilt),math.cos(tilt)
@@ -280,11 +413,12 @@ local function attack(zone,model,plane,slot,range,alt,lowRun)
     if rack.profile.bomb and rack.code~="GPB" then
         p.fy,p.fz,p.uy,p.uz=0,1,1,0
         if zone==1 then
-            local y,z=p.y,p.z
-            p.y,p.z=o.y+1000,o.z-3600
+            local x,y,z=p.x,p.y,p.z
+            p.x,p.z=-17300,-250
+            p.y=P.height(p.x,p.z)+215
             AC6Strike.sight(p,s,P,false)
-            assert(p.y>P.height(p.x,p.z) and s.solution.iz<o.z-2200)
-            p.y,p.z=y,z
+            assert(p.y>P.height(p.x,p.z) and s.solution.iz-p.z<760)
+            p.x,p.y,p.z=x,y,z
         end
         for i=1,5 do
             AC6Strike.sight(p,s,P,false)
@@ -296,6 +430,8 @@ local function attack(zone,model,plane,slot,range,alt,lowRun)
     for i=1,50 do W.step(p,{},P) AC6Finale.step(s,p) end
     local lock=o.locked
     local expected=#s.salvo
+    local targets={}
+    for _,t in ipairs(s.salvo) do targets[t.model]=t end
     local ammo=rack.ammo
     local pressed={}
     W.press(p,pressed,"mouseright")
@@ -312,7 +448,11 @@ local function attack(zone,model,plane,slot,range,alt,lowRun)
     if rack.profile.locktime>0 then assert(lock,rack.code) end
     if o.kind=="ground" then assert(#s.sipli.fires>0) end
     if rack.code=="RCL" then assert(#s.replay.shots==(plane==3 and 24 or 12)) end
-    if rack.code=="XMA4" or rack.code=="XAGM" then assert(expected==4 and a.own==(lowRun and 1 or 4)) end
+    if rack.code=="XMA4" or rack.code=="XAGM" then assert(expected==4 and a.own==(lowRun and 2 or 4)) end
+    if lowRun then
+        assert(targets.sam.health==0 and targets.gunpost.health==0)
+        assert(targets.aaa.health>0 and targets.flak.health>0)
+    end
     assert(#s.replay.events==a.own+a.team)
 end
 attack(1,"pillbox",1,2,4680,1500)
@@ -324,8 +464,8 @@ attack(4,"armory",2,3,1900,720)
 attack(4,"howitzer",2,4,1600,360)
 attack(4,"gunpost",3,3,1900,710)
 attack(4,"gunpost",3,3,1900,710,true)
-attack(3,"mir",1,1,1760,50)
-attack(3,"mir",1,0,1470,25)
+attack(3,"f14",1,1,3860,50)
+attack(3,"f14",1,0,1470,25)
 print("M04 live passes: guns and train sites, high saddle CCIP, ripple, glide, area and four-target intercepts passed")
 """)
 
@@ -421,8 +561,8 @@ print("M04 ordered voice, cooldown, assault, victory and late callback: "..table
 StartStream,StopStream=nil,nil
 H.reset() C.reset() A.stop()
 
--- The other branch is not present in the supplied recording. Exercise
--- the actual caption sprites, including the aircraft being shot down
+-- Check the new escort audio and the fallback caption sprites,
+-- including the aircraft being shot down
 -- after a warning, a checkpoint resume, and both possible land losses.
 local function window(n)
     for i=1,n do
@@ -449,14 +589,16 @@ for lang=2,4 do
     AC6Settings.subtitles=lang
     make(3)
     s.tick=120*64
-    a.zones[3].started=s.tick a.events.snakeStart=s.tick
+    a.zones[3].started=s.tick a.events.snakeStart=s.tick a.events.snakeApproach=s.tick
     window(17)
+    assert(shows("btSnakeInbound"))
+    window(239)
     assert(shows("btSnakeTask"))
-    window(194)
+    window(162)
     a.events.snakeFire=s.tick
     window(14)
     assert(shows("btSnakeFire"))
-    window(191)
+    window(326) -- let the follow-up patrol order finish
     a.snake.health=7
     s.tick=math.ceil(s.tick/24)*24
     advance(1) window(14)
@@ -469,14 +611,14 @@ for lang=2,4 do
     R.advance(p,1)
     window(14)
     assert(shows("btSnakeWin"))
-    window(110)
-    assert(not shows("btSnakeWin"))
+    window(152)
+    assert(not shows("btSnakeWin") and shows("btSnakeReport"))
     p=R.restore(false)
     s=p.weapons a=s.sipli
     C.reset()
     window(13)
     assert(shows("btSnakeWin"))
-    window(130)
+    window(305)
     assert(not shows("btSnakeFire"))
     loss(1)
     make(2)
@@ -553,7 +695,7 @@ for _,res in ipairs({{1024,768},{1280,720},{1920,1080},{2560,1080},{3840,2160}})
             end
         end
     end
-    assert(types.train and types.ah64 and types.f4e and types.su33 and types.gunpost)
+    assert(types.train and types.ah64 and types.f4e and types.f14 and types.f18 and types.su33 and types.gunpost)
 end
 D.tri=triangle
 screenW,screenH=width,height
@@ -589,50 +731,196 @@ print("M04 optical inset hidden by default; optional mesh and viewport checks pa
 """)
 
 lua.execute("""
+-- A surveyed ridge blocks the first gate on Warlock's approach. Compare
+-- the final Forts tint values at an identical range, including the XMA4 X.
+do
+    make(1)
+    local D=AC6Draw
+    local gate
+    for _,o in ipairs(s.targets) do
+        if o.model=="gate" and o.zone==1 and o.check==1 then gate=o end
+    end
+    p.x,p.y,p.z=-21830,975,-2070
+    advance(13)
+    assert(gate.visible and gate.physical==false and not gate.locked and not gate.inRange)
+    local dx,dz=gate.x-p.x,gate.z-p.z
+    local r=math.sqrt(dx*dx+dz*dz)
+    local cam={x=p.x,y=p.y,z=p.z,fx=dx/r,fy=0,fz=dz/r,rx=dz/r,ry=0,rz=-dx/r,ux=0,uy=1,uz=0,mode=3}
+    s.selected,s.manual=gate,true
+    for _,o in ipairs(s.targets) do o.visible=o==gate end
+    for _,o in ipairs(s.friends) do o.visible=false end
+    local function show(clear,mode)
+        s.mode=mode
+        gate.physical=clear
+        D.begin() W.hud(p,cam) D.finish()
+        local t={}
+        for _,c in pairs(controls) do
+            if c.show and c.file and c.parent and c.file:match("/hud_w_") then
+                t[c.file:match("hud_w_(%w+)%.png$") or c.file]=c.color[4]
+            end
+        end
+        return t
+    end
+    for mode=1,2 do
+        local low=show(false,mode)
+        local clear=show(true,mode)
+        for _,name in ipairs(mode==1 and {"tgt","gate","primary","ground"} or {"tgt","blocked"}) do
+            assert(low[name]>0 and math.abs(low[name]-clear[name]*.4)<.6,name)
+        end
+    end
+end
+-- Landmarks measured on the 516 px north-up radar. The larger inset
+-- follows the aircraft, so use relative positions there. Do not make
+-- individual vehicles chase a subpixel cluster fit.
+do
+    make(1)
+    local map=P.overview
+    local function check(x,y,u,v,tolerance)
+        assert((x-u)^2+(y-v)^2<=tolerance^2,"radar drift: "..x..", "..y)
+    end
+    local function overview(x,z,u,v,tolerance)
+        check(258+(x-map.x)*516/map.span,258+(map.z-z)*516/map.span,u,v,tolerance)
+    end
+    overview(P.bounds.west,P.bounds.north,64,64,1)
+    overview(P.bounds.east,P.bounds.south,429,418,1)
+    local function line(y)
+        assert(math.abs(258+(map.z-P.returnLine(s))*516/map.span-y)<1)
+    end
+    local function centre(id,gate,group,n)
+        local x,z,k=0,0,0
+        for _,o in ipairs(s.targets) do
+            if o.kind=="ground" and o.zone==id and o.check==gate and (o.required or o.nextWave)
+                and (not group or o.formation==group) then
+                x,z,k=x+o.x,z+o.z,k+1
+            end
+        end
+        assert(k==n)
+        return x/n,z/n
+    end
+    -- 04:36. The two Quox lines include the supporting artillery.
+    line(366)
+    for _,v in ipairs({{1,1,8,184.6,259.5},{2,1,7,306.6,250.3},{1,2,8,207.3,229.7},{2,2,8,287.5,222.1}}) do
+        local x,z=centre(v[1],v[2],nil,v[3])
+        overview(x,z,v[4],v[5],3)
+    end
+    -- 09:01. Western gun position as origin. Second return line at 09:03.
+    O.skip(s,p,4)
+    line(270)
+    local x0,z0=centre(4,0,403,10)
+    for _,v in ipairs({{405,10,47.5,23.5},{407,4,79.3,-29.2},{409,6,47.2,-51.3}}) do
+        local x,z=centre(4,0,v[1],v[2])
+        check((x-x0)*516/P.medium,(z0-z)*516/P.medium,v[3],v[4],4)
+    end
+end
+-- Count units independently of reserve visibility, before any damage.
+do
+    make(1)
+    local ground,air,marked,hostiles,stations,groundTGT=0,0,0,{},0,0
+    for _,o in ipairs(s.friends) do
+        if o.kind=="ground" then ground=ground+1 else air=air+1 end
+    end
+    assert(ground==34 and air==20)
+    ground,air=0,0
+    for phase=1,2 do
+        if phase==2 then
+            O.skip(s,p,4)
+            s.tick=s.tick+12*120 F.step(s,p)
+        end
+        for _,o in ipairs(s.targets) do
+            if o.kind=="ground" then ground=ground+1 else air=air+1 end
+            if o.required or o.nextWave then
+                marked=marked+1
+                if o.kind=="ground" then groundTGT=groundTGT+1 end
+            end
+            if o.model=="radar4" then stations=stations+1 end
+            if o.zone==3 and o.required then
+                assert(o.model=="f14" and o.points==500 or o.model=="f18" and o.points==340)
+                hostiles[o.model]=(hostiles[o.model] or 0)+1
+            end
+        end
+        if phase==1 then assert(stations==4 and hostiles.f14==4 and hostiles.f18==4) end
+    end
+    assert(ground==162 and air==42 and marked==73 and groundTGT==61 and stations==5)
+end
+do
+    make(1)
+    local junction
+    for _,o in ipairs(s.targets) do if o.model=="bridge" then junction=o end end
+    local t=a.cars[1]
+    clear(1)
+    assert(junction.health>0 and t.health>0)
+    local x=t.x
+    advance(120)
+    assert(math.abs(t.x-x)>12)
+    assert(W.damage(p,junction,50,"player",false,1))
+    x=t.x
+    advance(120)
+    assert(a.railStopped and t.health>0 and t.vx==0 and t.x==x)
+end
+print("M04 terrain-dimmed HUD, 54/204 combatants, four radar sites and rail interdiction passed")
 -- Towers, bridge piers and deck are separate solid objects. The open
 -- space below a span and both flanking roads have to remain navigable.
 make(1)
 local function visible(x,y,z)
     return P.shot(x,4600,z,0,y-4600,0)>=1
 end
-local x=-9370+10*130
-local pierY=P.surface(x,2000)
-local y=pierY-24
-assert(y>P.height(x,2000)+5)
-assert(P.shot(x,y,1920,0,0,160)<.5)
-assert(P.shot(x+61,y,1920,0,0,160)==1)
-assert(P.shot(x+61,pierY+120,2000,0,-150,0)<.82)
-assert(P.arm({x=x+61,y=pierY+120,z=2000},0,-150,0)<.82)
-local function bridgeCrashTick(x,y,dir)
+local bridge=P.viaduct
+local pier=bridge.halfSpan/bridge.spans
+local px,pz=bridge.point(pier,-80)
+local y=bridge.y-24
+local q=1/math.sqrt(2)
+assert(y>P.height(px,pz)+5)
+assert(P.shot(px,y,pz,160*q,0,160*q)<.5)
+local x,z=bridge.point(0,-80)
+assert(P.shot(x,y,z,160*q,0,160*q)==1)
+-- The AI approach envelope must protect both ends as well as the centre.
+-- Player sweeps below use the actual narrow pillars, including on exit.
+for i=0,bridge.spans do
+    for offset=-80,80,10 do
+        local a,b=bridge.point(bridge.halfSpan*(2*i/bridge.spans-1),offset)
+        assert(P.flightFloor(a,b)>=bridge.y+7)
+    end
+end
+x,z=bridge.point(0,0)
+assert(P.height(x,z)<bridge.y-600)
+assert(P.shot(x,bridge.y+120,z,0,-150,0)<.82)
+assert(P.arm({x=x,y=bridge.y+120,z=z},0,-150,0)<.82)
+local function bridgeCrashTick(u,y,dir)
     local jet={mission=4}
     P.reset(jet)
-    jet.x,jet.y,jet.z=x,y,dir==1 and 1750 or 2220
-    jet.fy,jet.uy,jet.uz=0,1,0
-    jet.rx,jet.fz,jet.speed=dir,dir,430
+    jet.x,jet.z=bridge.point(u,-dir*240)
+    jet.y,jet.speed=y,430
+    jet.fx,jet.fy,jet.fz=dir*q,0,dir*q
+    jet.rx,jet.ry,jet.rz=dir*q,0,-dir*q
+    jet.ux,jet.uy,jet.uz=0,1,0
     for i=1,480 do
         if P.step(jet,{},1/120) then return i end
-        if (jet.z-1985)*dir>=235 then return false end
+        if (jet.x-x+jet.z-z)*dir*q>=225 then return false end
     end
     error("aircraft did not cross the span")
 end
 for _,dir in ipairs({1,-1}) do
-    assert(not bridgeCrashTick(x+64,194,dir)) -- inside the span
-    assert(not bridgeCrashTick(x+13,194,dir))
-    assert(not bridgeCrashTick(x,263,dir)) -- above the tracks
-    for _,v in ipairs({{x,194},{x+9,194},{x+64,234}}) do -- pier, wingtip, deck
+    assert(not bridgeCrashTick(0,y,dir))
+    assert(not bridgeCrashTick(pier+17,y,dir))
+    assert(not bridgeCrashTick(pier,bridge.y+32,dir))
+    for _,v in ipairs({{pier,y},{pier+11,y},{0,bridge.y-3}}) do
         local tick=bridgeCrashTick(v[1],v[2],dir)
         assert(tick and tick>90 and tick<165,"wrong contact point on the viaduct")
     end
 end
-local top=P.height(-505,11130)
-assert(P.shot(-505,top+52,10900,0,0,400)<.6)
-assert(P.shot(-505,top+200,10900,0,0,400)==1)
+local top=P.height(-840,21630)
+assert(P.shot(-840,top+52,21400,0,0,400)<.6)
+assert(P.shot(-840,top+200,21400,0,0,400)==1)
 for i,lane in ipairs(P.lanes) do
     for j=2,#lane do
         for side=-1,1 do
+            local lastHeight
             for d=lane[j-1].arc,lane[j].arc,6 do
                 local x,z=P.vehicle(lane,j,d,side*26)
-                assert(visible(x,P.surface(x,z)+1.8,z),"blocked route "..i.."/"..j.." at "..x..", "..z)
+                local y=P.height(x,z)
+                assert(not lastHeight or math.abs(y-lastHeight)<=6*.17,"steep route "..i.."/"..j.." at "..x..", "..z)
+                lastHeight=y
+                assert(P.shot(x,y+7,z,0,-6,0)==1,"blocked route "..i.."/"..j.." at "..x..", "..z)
             end
         end
     end
@@ -646,9 +934,10 @@ for i=1,2 do
     end
 end
 -- A full shuttle sweep on the rails, including both bridge abutments.
-for travel=-132,6000,4 do
-    local x,y,z,u,v=P.train(P.rail[8].start+travel)
+for travel=-P.shuttle.reach-132,P.shuttle.reach,4 do
+    local x,y,z,u,v=P.train(P.shuttle.mid+travel)
     assert(math.abs(u*u+v*v-1)<1e-6 and y+1e-6>=P.surface(x,z)+1.9)
+    assert(math.abs(y-bridge.y-2)<.01)
     assert(visible(x,y,z),"blocked rail at "..x..", "..z)
 end
 for i=1,1600 do

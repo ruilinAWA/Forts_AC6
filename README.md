@@ -18,6 +18,10 @@ Fly the F-16C in *Forts* and defend Gracemeria alone or with friends. In the sin
 
 **Local main mod.** Subscribe to the map and music packs above and let Steam finish downloading them. Copy only `AC6_main` to `Forts/data/mods/` and enable one copy of the main mod. Keep both Workshop IDs in `mod.lua`. The local main reads maps from `steamapps/workshop/content/410900/3861990452`. The repository’s `AC6_map` directory is for building the package.
 
+## Campaign progress
+
+During the same Forts match, **Resume campaign** continues your last campaign until you clear Mission 04. **New game with saved data** restarts at Mission 01 with your credits, equipment, purchase unlocks, mission records and gallery intact. **New game** clears that data when you confirm the difficulty. Backing out of difficulty selection keeps your progress. Free missions do not advance the campaign.
+
 ## Mission 01 · Fly together
 
 Join the same lobby as players. The host flies as **LEAD 01**. Other players fly their own aircraft as **WING 02**, **WING 03**, and so on. Players can share a fort or start on opposite Forts teams. Spectators do not spawn aircraft.
@@ -46,9 +50,15 @@ To resupply, cross the southern dashed line heading south. The mission and its m
 
 ## Mission 04 · Bartolomeo Fortress
 
-Choose one of three starting positions. In the first 40 minutes, complete two of the three operations. Cover Warlock along the railway (A), help Quox break through the eastern defenses (B), or defend Snake Pit from two fighter waves (C). Each success saves a checkpoint.
+Choose a starting point and complete any two operations within 40 minutes. Each success saves a checkpoint.
 
-When AWACS updates the mission, you have 20 minutes to destroy the 30 fortress **TGT** units. You can use the southern return line in either phase. Clearing Mission 04 in the campaign lets you buy the Mirage 2000-5 and A-10A in the hangar.
+- **A** Cover Warlock along the western railway. Destroying the armored train is optional.
+- **B** Help Quox breach the eastern defenses and shoot down the reinforcement helicopters marked **TGT**.
+- **C** Protect Snake Pit. Intercept two pairs of F-14Ds, followed by two pairs of F/A-18Fs.
+
+In A and B, clear the current group of **TGT** units to reveal the next group. Terrain dims obstructed target markers. Regain line of sight to lock on.
+
+When AWACS updates the mission, you have 20 minutes to destroy the 30 fortress **TGT** units. You can use the southern return line in either phase. Clearing Mission 04 in the campaign lets you buy the Mirage 2000-5 and A-10A in the hangar. Friendly and hostile ESM markers and pulses stay at full brightness on the radar when you select one operation.
 
 ## Mission results
 
@@ -102,7 +112,7 @@ In campaign missions 02–04 and every Free Mission, choose your aircraft and sp
 
 The F-16C carries one special weapon. XMA4 engages air targets. UGB bombs have a 297 m blast radius. RCL fires 12 rockets per salvo, each with a blast radius of 153 m. Aim unguided weapons with the central dot in the sight. SHAMROCK can use both against ground targets on attack orders. Damage falls off with distance. A green X marks incompatible targets. A red TGT label still identifies an objective.
 
-The Mirage 2000-5 rolls at 200°/s and can carry LASM, XMA4, GPB or SFFS. The A-10A has no afterburner and can carry RCL (24 rockets per salvo), FAEB or XAGM. Each weapon icon fills from the bottom as its mount reloads.
+The Mirage 2000-5 rolls at 200°/s and can carry LASM, XMA4, GPB or SFFS. The A-10A has no afterburner and can carry RCL (24 rockets per salvo), FAEB or XAGM. Each weapon icon fills from the bottom as its mount reloads. Unpowered bombs travel 50% faster. The impact predictor accounts for this change. The FAEB blast radius is 2,808 m.
 
 Allied attack assigns up to four targets near the issuing pilot’s aim when the command takes effect. Turning or changing locks keeps the assignments intact. Only aircraft whose target disappears, lands or is destroyed receive a new one. SHAMROCK uses MSSL at close range and compatible guided SP stores beyond 2.5 km, within the selected weapon’s range.
 

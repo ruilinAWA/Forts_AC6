@@ -20,7 +20,7 @@ def start(w,h):
     im=Image.new('RGBA',(w*S,h*S))
     d=ImageDraw.Draw(im)
 def save(name):
-    if '--barto' in sys.argv and not name.startswith('barto_lost') and name not in ("watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"): return
+    if '--barto' in sys.argv and not name.startswith('barto_lost') and name not in ("f14","watch","gate","pillbox","armory","barracks","antenna","water","bridge","train","gunpost","radar4","tunnel","radome","flak"): return
     if '--completed' in sys.argv and not name.startswith('sipli_done'): return
     if '--sipli' in sys.argv and name not in ('tank','launcher','aaa','howitzer','sam','tent','apc','tower','sub','container','storage','vehicle') and not name.startswith('sipli'): return
     if "--airlift" in sys.argv and name not in ("c17","abn","ifv"):return
@@ -117,12 +117,12 @@ start(183,28)
 text(1,13,'[DESTROYED]',25)
 save('destroyed')
 if alert:sys.exit(0)
-for name,label in [('b52','B-52'),('mir','MIR-2000-5'),('f18','F/A-18F'),('rafale','RAFALE M'),('uh9','UH-9'),
+for name,label in [('b52','B-52'),('mir','MIR-2000-5'),('f14','F-14D'),('f18','F/A-18F'),('rafale','RAFALE M'),('uh9','UH-9'),
                    ('ac130','AC-130'),('ah64','AH-64'),('f4e','F-4E'),('f16','F-16C'),('c17','C-17'),('abn','ABN TANK'),('ifv','IFV'),
                    ('tank','TANK'),('launcher','LAUNCHER'),('aaa','AA GUN'),('howitzer','HOWITZER'),('sam','SAM'),('tent','TENT'),
                    ('apc','APC'),('tower','ELEC. TOWER'),('sub','SUB STA'),
                    ('container','CONTAINER'),('storage','STORAGE'),('vehicle','VEHICLE'),
-                   ('watch','WATCH TOWER'),('gate','GATE'),('pillbox','PILLBOX'),('armory','ARMORY'),('barracks','BARRACKS'),('antenna','ANTENNA'),('water','WATER TANK'),('train','AMD TRAIN'),('gunpost','GUN TOWER'),('radar4','ESM')]:
+                   ('watch','WATCH TOWER'),('gate','GATE'),('pillbox','PILLBOX'),('armory','ARMORY'),('barracks','BARRACKS'),('antenna','ANTENNA'),('water','WATER TANK'),('bridge','BRIDGE'),('train','AMD TRAIN'),('gunpost','GUN TOWER'),('radar4','RADAR'),('tunnel','TUNNEL'),('radome','RADOME'),('flak','FLAK GUN')]:
     start(156,28)
     text(1,13,label,25,white)
     save(name)

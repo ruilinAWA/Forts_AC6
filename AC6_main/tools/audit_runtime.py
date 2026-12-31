@@ -40,11 +40,16 @@ for _,locale in ipairs({"zh","en","ru"}) do
     S.locale=locale
     M.free=true
     AC6Sortie.saved={}
-    for k,n in pairs({main=4,campaign=5,difficulty=6,prep=7,gallery=7,options=5,
+    M.profile.mission=nil
+    show("main") show("campaign",1)
+    M.profile.mission=5
+    show("main")
+    M.profile.mission=3
+    for k,n in pairs({main=4,campaign=6,difficulty=6,prep=7,gallery=7,options=5,
         controller=3,subtitles=5,language=4,display=2,audio=5,loadout=3,
         map=15,hangar=15,player=40,stats=1,online=1,intro=1}) do
         for r=1,n do
-            if not ((k=="campaign" or k=="prep") and r==4 or k=="gallery" and r~=7 and r~=3 and r~=4) then
+            if not (k=="campaign" and r==5 or k=="prep" and r==4 or k=="gallery" and r~=7 and r~=3 and r~=4) then
                 if k=="hangar" then H.enter(r)
                 elseif k=="loadout" then H.enter(1,r) end
                 show(k,r)
@@ -79,6 +84,7 @@ for _,locale in ipairs({"zh","en","ru"}) do
         show("battle",3)
     end
     log.missions[3]=nil
+    M.profile.mission=nil
     AC6Sortie.saved=nil
     show("main")
     AC6Coop.active=true show("main",2)

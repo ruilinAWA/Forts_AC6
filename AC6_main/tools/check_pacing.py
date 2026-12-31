@@ -50,4 +50,30 @@ local again=simulate(.003,.001,1)
 assert(fast>160 and heavy>55 and heavy<63 and again>160)
 assert(not AC6Menu.page and not AC6Crash.active)
 print('Mock fast / busy / recovered paints per second',fast,heavy,again)
+
+-- The fortress has a heavier engine pass, even when the camera is steady.
+-- Advance the real simulation, with the cost of rendering added to the
+-- next callback, just as in the M02 test above.
+delay=0
+local checkPilot=AC6Radio.hud
+AC6Radio.hud=speech
+AC6Menu.home=function() AC6Music.startMatch() end
+OnRestart()
+M.mission,M.view,M.level=4,1,2
+AC6Sortie.start()
+run(3)
+AC6Radio.hud=checkPilot
+assert(not M.page and p.mission==4 and C.scene==AC6Bartolomeo)
+local function sample(draw,poll)
+    simulate(draw,poll,.8)
+    return simulate(draw,poll,.8)
+end
+local cruise=sample(.0075,.002)
+local turn=sample(.010,.002)
+local combat=sample(.014,.002)
+local recover=sample(.005,.002)
+print('Mock M04 cruise / turn / combat / recovered',cruise,turn,combat,recover)
+assert(cruise>86 and cruise<94 and turn>68 and turn<76)
+assert(combat>55 and combat<63 and recover>114 and recover<126)
+assert(not M.page and not AC6Crash.active)
 """)

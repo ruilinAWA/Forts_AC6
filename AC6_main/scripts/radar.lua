@@ -26,8 +26,8 @@ local support={attack=tex("all_attack"),cover=tex("all_cover")}
 local request={attack=tex("ask_attack"),cover=tex("ask_cover")}
 local empty=tex("no_support")
 local models={}
-for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
-    "watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"}) do
+for _,name in ipairs({"b52","mir","uh9","f14","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
+    "watch","gate","pillbox","armory","barracks","antenna","water","bridge","train","gunpost","radar4","tunnel","radome","flak"}) do
     models[name]=tex(name)
 end
 local jets,digits,missiles,arrows={},{},{},{}
@@ -174,7 +174,7 @@ local function coverage(m,s,hostile)
             local first=(phase+(i-1)*7)%interval
             for age=first,travel-1,interval do
                 local fraction=age/travel
-                local ink=waves[round((AC6Orders.inScope(s,o) and 63 or 19)*(1-fraction))]
+                local ink=waves[round(63*(1-fraction))]
                 if ink then field(x,y,r*fraction,ink,l,t,side) end
             end
         end
@@ -192,7 +192,10 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
     local dx,dy,extent=project(map,o)
     if not dx then return end
     local x,y,ca,sa=map.cx,map.cy,map.ca,map.sa
-    local dim=s and not AC6Orders.inScope(s,o)
+    -- Operation filters affect combat contacts, never the transmitters
+    -- that define the ESM fields. Keep selection and locking independent.
+    local station=o.model=="esm" or o.model=="radar4" or o.model=="snake"
+    local dim=s and not station and not AC6Orders.inScope(s,o)
     local red=o.required and AC6Weapons.targetColor(o,dim)
     local ink=ally and (dim and dimAlly or blue) or red or (dim and dimEnemy or enemy)
     local outline,bar=ally and blue or green,white
@@ -226,8 +229,8 @@ local function contact(map,o,k,ally,selected,overviewMode,s)
         draw(ring,x-14*k,y-14*k,28*k,28*k,outline)
     end
     if o.kind and o.kind~="air" then
-        if (o.model=="esm" or o.model=="radar4") and not overviewMode and extent+15*k<map.side*.5 then
-            draw(bracket,x-14*k,y-14*k,28*k,28*k,not ally and ink or dim and dimAlly or stationInk)
+        if station and not overviewMode and extent+15*k<map.side*.5 then
+            draw(bracket,x-14*k,y-14*k,28*k,28*k,ally and stationInk or ink)
         end
         draw(1,x-6*unit,y-6*unit,12*unit,12*unit,ink)
         if ally then return end
@@ -271,7 +274,7 @@ local function clip(lo,hi,start,rate,h)
     local a,b=(-h-start)/rate,(h-start)/rate
     return max(lo,min(a,b)),min(hi,max(a,b))
 end
-function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small,region)
+function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small,region,state)
     local west,east,south,north=(region or AC6Region).limits(f)
     local half=side/2-2
     local thick=small and 2 or 1
@@ -309,7 +312,7 @@ function R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,paint,small,region)
         edge(f.returnX,south,0,1,north-south,true,true)
     end
     if region and region.returnZ and not f then
-        edge(west,region.returnZ,1,0,east-west,true,true)
+        edge(west,region.returnLine and region.returnLine(state) or region.returnZ,1,0,east-west,true,true)
     end
 end
 
@@ -410,6 +413,12 @@ local function collect(kind,v)
     for i=3,#v,2 do
         l,r=min(l,v[i]),max(r,v[i])
         b,t=min(b,v[i+1]),max(t,v[i+1])
+    end
+    -- Axis-aligned yards need one clipped sprite. Rail beds are oblique
+    -- and still follow the polygon path below.
+    if kind=="apron" and #v==8 and v[1]==v[7] and v[3]==v[5] and v[2]==v[4] and v[6]==v[8] then
+        terrain[#terrain+1]={ink=colors.apron,l=l,r=r,b=b,t=t}
+        return
     end
     -- Shore strips have a long straight interior and one sloping shore.
     -- Split once, so no thin diagonal masks run across the entire plain.
@@ -577,7 +586,7 @@ local function plot(p,x,y,k,mode,side,paused,alert,span,chart,ddi)
         end
     end
     -- Draw the playable boundary above contacts, salvos and hazard marks.
-    R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,draw,mode==1,region)
+    R.perimeter(f,cx,cy,ox,oz,ca,sa,scale,side,alert,draw,mode==1,region,s)
     if map.inland and paused then D.radarPass(false) end
 end
 function R.pause(p,x,y,side)

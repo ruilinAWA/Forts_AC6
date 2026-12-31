@@ -84,7 +84,53 @@ local flightSlots,bayParents,standby
 -- Two Thunderbolts plus masked standby slots need about 7,000 slots.
 -- Reserve the window order up front. Sprite controls still grow on demand.
 local groupSize,groupCount=96,96
+-- Bartolomeo regularly exceeds two thousand terrain masks before the
+-- first aircraft. Like the hangar, give each contiguous run a bounded
+-- native child list. Forts draws the first top-level window in front and
+-- its children back to front. A single frame never mixes these two pools.
+local ridge,flat
+local ridgeCount=68
+local function ridgePool()
+    if not ridge then
+        ridge={parents={},pool={}}
+        for i=1,ridgeCount do
+            local name=string.format("ac6_ridge_%04d",i)
+            AddTextControl("",name,"",ANCHOR_CENTER_CENTER,Vec3(0,0,0),false,"Normal")
+            SetControlSize("",name,Vec3(w,h))
+            ridge.parents[i]=name
+        end
+    end
+    return ridge.pool
+end
+local function ridgeParent(i)
+    return ridge.parents[max(1,#ridge.parents-floor((i-1)/groupSize))]
+end
+local function switchPool(mountain)
+    if (not not flat)==(not not mountain) then return end
+    for i=1,used do
+        local o=slots[i]
+        if not o.hidden then ShowControl(o.parent,o.id,false) end
+    end
+    if mountain then
+        flat,slots=slots,ridgePool()
+        ridge.opening=nil
+    else
+        slots,flat=flat,nil
+    end
+    used,count,gapStart,gapEnd=0,0,0,0
+    retainedEnd,retainedStart,spareFrames=0,0,0
+    radarStart,radarSpare=0,0
+    chartFrames,chartStops,bands,land={},{},{},{}
+    sceneRoot=sceneRoot+1
+end
+local function clearRidge()
+    if not ridge then return end
+    for i=#ridge.parents,1,-1 do DeleteControl("",ridge.parents[i]) end
+    ridge,flat=nil,nil
+end
+
 local function parentFor(i)
+    if flat then return ridgeParent(i) end
     if not flightSlots then return root end
     -- A larger scene can grow the frontmost batch without a hard cap.
     return bayParents[max(1,groupCount-floor((i-1)/groupSize))]
@@ -108,6 +154,7 @@ local function viewport(horizontal)
 end
 function D.create()
     leaveBay()
+    clearRidge()
     sceneRoot=sceneRoot+1
     chartFrames,chartStops={},{}
     bands,land={},{}
@@ -147,19 +194,25 @@ function D.resize()
     w,h,cx,cy,focal=a,b,a*.5,b*.465,b*.96
     D.w,D.h,D.cx,D.cy,D.focal=w,h,cx,cy,focal
     SetControlSize("",root,Vec3(w,h))
+    if ridge then
+        for _,name in ipairs(ridge.parents) do SetControlSize("",name,Vec3(w,h)) end
+    end
     if bayParents then
         for _,name in ipairs(bayParents) do SetControlSize("",name,Vec3(w,h)) end
     end
 end
 function D.destroy()
     leaveBay()
+    clearRidge()
     if ControlExists("",root) then DeleteControl("",root) end
     if ControlExists("",probe) then DeleteControl("",probe) end
     w,h,slots,used,count=nil,nil,{},0,0
 end
-function D.begin(inBay)
+function D.begin(inBay,mountain)
+    if flightSlots and not inBay then leaveBay() end
+    switchPool(mountain)
     if inBay and not flightSlots then
-        for i=1,used do ShowControl(root,slots[i].id,false) end
+        for i=1,used do ShowControl(slots[i].parent,slots[i].id,false) end
         -- Forts composites the first window in front, but siblings *inside*
         -- that window paint in insertion order. Create the front windows
         -- first. Populate them from back to front as the scene grows.
@@ -172,7 +225,7 @@ function D.begin(inBay)
         end
         gapStart,gapEnd=0,0
         sceneRoot=sceneRoot+1
-    elseif not inBay and flightSlots then leaveBay() end
+    end
     paintFrame=paintFrame+1
     count,padding,building,groundPass,radarPass=0,0,nil,false,false
     D.groundTime,D.submitTime,D.binds=0,0,0
@@ -205,28 +258,65 @@ function D.overlay(boundary)
     airspaceUsed=true
     return count
 end
-local function reserveSlot(i,name,kind,q)
-    local id="ac6_slot_"..i
+local function reserveSlot(i,name,kind,q,pool)
+    pool=pool or flightSlots or slots
+    local mountain=ridge and pool==ridge.pool
+    local parent=mountain and ridgeParent(i) or root
+    local id=(mountain and "ac6_range_" or "ac6_slot_")..i
     kind=kind or 1
     local size,pos=Vec3(q and q.w or 1,q and q.h or 1),Vec3(q and q.x or 0,q and q.y or 0,-44)
-    AddSpriteControl(root,id,name or (states[kind] and AC6FlightSpriteName or images[kind]),ANCHOR_TOP_LEFT,size,pos,false)
-    local pool=flightSlots or slots
-    pool[i]={id=id,parent=root,kind=kind,x=pos.x,y=pos.y,w=size.x,h=size.y,size=size,pos=pos,single=name}
-    if states[kind] and not name then SetSpriteState(root,id,states[kind]) end
-    ShowControl(root,id,false)
+    AddSpriteControl(parent,id,name or (states[kind] and AC6FlightSpriteName or images[kind]),ANCHOR_TOP_LEFT,size,pos,false)
+    pool[i]={id=id,parent=parent,kind=kind,x=pos.x,y=pos.y,w=size.x,h=size.y,size=size,pos=pos,single=name}
+    if states[kind] and not name then SetSpriteState(parent,id,states[kind]) end
+    ShowControl(parent,id,false)
 end
--- Adding hundreds of controls in one radar pass stalls the whole frame.
--- Allocate the usual M02 high water mark in small batches while staging.
--- A skipped paint may finish the pool if the briefing was skipped too.
-function D.prepareVitoze(staging)
-    local limit=AC6Settings.instruments==2 and 2752 or 2160
-    local allocated=#(flightSlots or slots)
-    if allocated>=limit then return end
+-- Collect the opening terrain's texture order without touching any visible
+-- controls, the player's pose, the combat clock or the current camera. A
+-- different start marker, view or viewport invalidates only this plan.
+local function openingPlan(point,view)
+    local plan=ridge.opening
+    if plan and plan.point==point and plan.view==view and plan.w==w and plan.h==h then return plan end
+    local cam={startPoint=point}
+    AC6Bartolomeo.reset(cam)
+    -- Both spawn cameras are clear of the mountains and have no look offset.
+    local back=view==1 and 15.5 or -2.8
+    local lift=view==1 and back*(.765*h-cy)/focal or .8
+    cam.y,cam.z=cam.y+cam.uy*lift-cam.fy*back,cam.z+cam.uz*lift-cam.fz*back
+    plan={point=point,view=view,w=w,h=h,cursor=0}
+    local previous,stops,n,oldPadding,active,pass=land,bands,count,padding,inland,groundPass
+    land,bands,building,count,padding={preview=plan},{},0,0,0
+    AC6Bartolomeo.draw(cam,false)
+    land,bands,building,count,padding,inland,groundPass=previous,stops,nil,n,oldPadding,active,pass
+    ridge.opening=plan
+    return plan
+end
+-- Allocate the usual high water mark over several staging frames. When the
+-- player changes starts late, update only hidden masks within the same budget.
+function D.prepareVitoze(staging,mountain,point,view)
+    local pool=mountain and ridgePool() or flat or flightSlots or slots
+    local limit=mountain and ridgeCount*groupSize or AC6Settings.instruments==2 and 2752 or 2160
+    local plan=staging and mountain and point and not flat and not building and openingPlan(point,view)
+    local allocated=#pool
+    local cursor=plan and plan.cursor or allocated
+    if cursor>=limit then return end
     local deadline=GetRealTime()+(staging and .002 or .001)
-    local n=min(limit,allocated+(staging and 12 or 2))
-    local name=groundNames[states[1]]
-    for i=allocated+1,n do
-        reserveSlot(i,name)
+    local n=min(limit,cursor+(staging and (mountain and 28 or 12) or 2))
+    for i=cursor+1,n do
+        local kind=plan and plan[i] or 1
+        local o=pool[i]
+        if not o then
+            reserveSlot(i,groundNames[states[kind] or images[kind]],kind,nil,pool)
+        elseif plan and plan[i] and o.kind~=kind then
+            local single=groundNames[states[kind] or images[kind]]
+            if single then
+                SetControlSpriteByParent(o.parent,o.id,single)
+                o.kind,o.single,o.col=kind,single,nil
+            end
+        end
+        if plan then
+            plan.cursor=i
+            if i>=#plan and allocated>i then plan.cursor=allocated break end
+        end
         if GetRealTime()>=deadline then break end
     end
 end
@@ -263,16 +353,16 @@ function D.prepareField(job,pilot,cam,art)
             reserveSlot(i,single,kind,q)
         else
             if o.kind~=kind or o.single~=single then
-                SetControlSpriteByParent(root,o.id,single or (states[kind] and AC6FlightSpriteName or images[kind]))
-                if states[kind] and not single then SetSpriteState(root,o.id,states[kind]) end
+                SetControlSpriteByParent(o.parent,o.id,single or (states[kind] and AC6FlightSpriteName or images[kind]))
+                if states[kind] and not single then SetSpriteState(o.parent,o.id,states[kind]) end
                 o.kind,o.single,o.col=kind,single,nil
             end
             if q then
                 o.w,o.h,o.x,o.y=q.w,q.h,q.x,q.y
                 o.size.x,o.size.y=q.w,q.h
                 o.pos.x,o.pos.y=q.x,q.y
-                SetControlSize(root,o.id,o.size)
-                SetControlRelativePos(root,o.id,o.pos)
+                SetControlSize(o.parent,o.id,o.size)
+                SetControlRelativePos(o.parent,o.id,o.pos)
             end
         end
         job.cursor=i
@@ -282,7 +372,7 @@ function D.prepareField(job,pilot,cam,art)
 end
 
 -- Keep the aircraft in the same sibling slots even if the ocean, islands
--- or clouds need a different number of controls. Never create a second root.
+-- or clouds need a different number of controls. Keep the active pool.
 function D.airspace(reuse)
     airspaceUsed=true
     -- The opening flight uses up to 206 scenery and world markers. Leave
@@ -305,10 +395,10 @@ function D.airspace(reuse)
     -- Only hide newly exposed edges of the gap. Existing hidden slots
     -- between those edges are already in the right state.
     for i=count+1,min(start,gapStart,used) do
-        ShowControl(root,slots[i].id,false)
+        ShowControl(slots[i].parent,slots[i].id,false)
     end
     for i=max(count,gapEnd)+1,min(start,used) do
-        ShowControl(root,slots[i].id,false)
+        ShowControl(slots[i].parent,slots[i].id,false)
     end
     -- Keep room for clipped ESM circles when the pilot turns toward a site.
     -- Reserved slots beyond the aircraft retain the general HUD sprite.
@@ -319,7 +409,7 @@ function D.airspace(reuse)
     -- A smaller reservation can move the jet/HUD into last frame's
     -- hidden gap. Restore its tail before the new gap overwrites it.
     for i=max(start,gapStart)+1,gapEnd do
-        if not slots[i].hidden then ShowControl(root,slots[i].id,true) end
+        if not slots[i].hidden then ShowControl(slots[i].parent,slots[i].id,true) end
     end
     gapStart,gapEnd=count,start
     if reuse and retainedStart==start and retainedEnd>start then
@@ -347,6 +437,18 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
     if width<=0 or height<=0 or x>=w or y>=h or x+width<=0 or y+height<=0 then return end
     count=count+1
     if building then
+        if land.preview then
+            local plan=land.preview
+            -- Two triangles may become three as an edge enters the frustum.
+            -- Seed alternating corner masks in the spare positions so a small
+            -- movement at launch need not shift the whole preloaded scene.
+            if plan.start and (count-plan.start)%3==0 then
+                plan[count]=2+count%2
+                count=count+1
+            end
+            plan[count]=kind
+            return
+        end
         local q=batch[count]
         if not q then q={} batch[count]=q end
         q.kind,q.x,q.y,q.w,q.h,q.col,q.hidden=kind,x,y,width,height,color,hidden
@@ -357,7 +459,7 @@ local function sprite(kind,x,y,width,height,layer,color,hidden)
     local o=slots[count]
     if not o then
         local parent=parentFor(count)
-        local id=(flightSlots and "ac6_piece_" or "ac6_slot_")..count
+        local id=(flat and "ac6_range_" or flightSlots and "ac6_piece_" or "ac6_slot_")..count
         -- Each slot owns two native vectors for its full lifetime. Reusing
         -- them avoids thousands of transient userdata objects during a roll.
         local size,pos=Vec3(width,height),Vec3(x,y,-44)
@@ -554,12 +656,21 @@ end
 -- Same-colour coverage commutes, including along a shared triangle edge.
 -- For any other pair keep their exact depth order wherever the two
 -- screen rectangles could touch, including a pixel of filter padding.
-local function canAdvance(cmd,first,last)
+local function canAdvance(cmd,first,last,queued)
+    -- A later slot may ask about the same mask. Earlier commands only
+    -- disappear from the queue: resume just after the last obstruction.
+    if queued and cmd.blocker then
+        if batch[cmd.blocker].ready then return false end
+        first=max(first,cmd.blocker+1)
+    end
     local l,t,r,b=cmd.x,cmd.y,cmd.r,cmd.b
     for i=first,last do
         local q=batch[i]
-        if not q.hidden and l<q.r and t<q.b and r>q.x and b>q.y and
-            (q.col~=cmd.col or not q.mask or not cmd.mask) then return false end
+        if (not queued or q.ready) and not q.hidden and l<q.r and t<q.b and r>q.x and b>q.y and
+            (q.col~=cmd.col or not q.mask or not cmd.mask) then
+            if queued then cmd.blocker=i end
+            return false
+        end
     end
     return true
 end
@@ -599,6 +710,77 @@ function D.endTraffic()
         sprite(q.kind,q.x,q.y,q.w,q.h,-61,q.col,q.hidden)
     end
     groundPass=false
+end
+
+-- Bartolomeo has many more fragments than the airfield. Index pending
+-- masks by material once instead of repeatedly scanning and shifting
+-- the batch. Leave capacity after the terrain for traffic and instruments.
+local byKind={}
+local function submitRange(first,last,spare)
+    if last<first then return end
+    for i=last,first,-1 do
+        local q=batch[i]
+        q.following,q.ready,q.blocker=byKind[q.kind],true,nil
+        byKind[q.kind]=i
+    end
+    local reach,depth,slack,slopes,cap=18,11,1.16,40,3392
+    if land.turning then
+        reach,depth,slack=25,15,1.66
+        -- During a bank, the sloped triangles change much more frequently
+        -- than the corner pieces. Spend only preallocated capacity, leaving
+        -- headroom for the aircraft, instruments and radar after the ground.
+        if not spare and land.rotating and #slots>=4608 then
+            reach,depth,slack,slopes=35,65,5,64
+            cap=min(5408,#slots-1120)
+        end
+    end
+    local room=spare or min(cap-last,floor((last-first)*slack))
+    local i,held=first,nil
+    while i<=last do
+        local q=batch[i]
+        local slot=slots[count+1]
+        local skip=false
+        if slot and slot.kind~=q.kind and not q.hidden then
+            local kind=slot.kind
+            local j=byKind[kind]
+            -- The sloped wedge masks recur less often than the four corners.
+            local limit=i+(kind>8 and slopes or reach)
+            while j and j<=limit do
+                local c=batch[j]
+                if not c.hidden and canAdvance(c,i,j-1,true) then q=c break end
+                j=c.following
+                while j and not batch[j].ready do j=batch[j].following end
+            end
+            if q.kind~=kind and room>0 then
+                -- Once the first pending mask has a slot ahead, keep
+                -- that reservation until it is consumed.
+                skip=held==i
+                if not skip then
+                    local radius=min(depth,room)
+                    -- Avoid consuming all spare slots on the distant
+                    -- terrain and forcing a mass rebind near the camera.
+                    if depth>15 then radius=min(radius,6+floor(room*13/(last-i+1))) end
+                    for k=count+2,count+1+radius do
+                        local candidate=slots[k]
+                        if not candidate then break end
+                        if candidate.kind==q.kind then skip,held=true,i break end
+                    end
+                end
+            end
+        end
+        if skip then
+            if slot.hidden then count=count+1 else sprite(1,0,0,1,1,-45,white,true) end
+            padding=padding+1
+            room=room-1
+        else
+            q.ready=nil
+            local j=byKind[q.kind]
+            while j and not batch[j].ready do j=batch[j].following end
+            byKind[q.kind]=j
+            sprite(q.kind,q.x,q.y,q.w,q.h,-45,q.col,q.hidden)
+            while i<=last and not batch[i].ready do i=i+1 end
+        end
+    end
 end
 
 -- Leave an existing slot idle when the next masks already occupy the
@@ -656,16 +838,20 @@ local function submit(first,last)
     end
 end
 function D.beginGround()
+    if land.preview then land.preview.start=count return end
     D.groundTime=GetRealTime()
     building=count
 end
 function D.endGround()
+    if land.preview then land.preview.start=nil return end
     local first,last=building+1,count
     count,building=building,nil
     if not land.flexible then arrange(first,last,land.y and land.y>2400) end
     local ready=GetRealTime()
     D.groundTime=ready-D.groundTime
-    if land.flexible then
+    if land.stations==AC6Bartolomeo then
+        submitRange(first,last)
+    elseif land.flexible then
         submit(first,last)
     else
         for i=first,last do
@@ -680,14 +866,14 @@ end
 -- consume a little slack *before* shifting the next batch. Only fill a hole
 -- when it opens. Bound both the gap and the lifetime of unused headroom.
 function D.landBand(key,fine)
-    if building and land.flexible then return end
+    if building and land.flexible and not land.preview then return end
     local band=bands[key]
     if not band then
         band={stop=0,age=0}
         bands[key]=band
     end
     if key=="traffic" and (count>band.stop or band.stop-count>168) then
-        band.stop=math.min(1472,64*floor((count+103)/64))
+        band.stop=min(land.stations==AC6Bartolomeo and 5600 or 1472,64*floor((count+103)/64))
     end
     local gap=band.stop-count
     if key~="traffic" and gap>(fine and 4 or 11) then band.age=band.age+1 else band.age=0 end
@@ -712,7 +898,16 @@ end
 function D.hudBand(key)
     -- The fixed loadout follows the seeker. A narrow gap absorbs NEXT
     -- and the capture cursor without pushing the radar into a new block.
-    if inland and airspaceUsed then D.landBand(key,key=="ammo") end
+    if not inland or not airspaceUsed then return end
+    -- Keep clipped contacts from shifting the rest of the HUD on rolls.
+    -- Finish this pass before the selected target and its fixed labels.
+    if flat and key=="primary" and building then
+        local first,last=building+1,count
+        count,building=building,nil
+        submitRange(first,last,8)
+    end
+    D.landBand(key,key=="ammo")
+    if flat and key=="contacts" then building=count end
 end
 
 -- Only the leading, static scenery pass may be replayed. Camera fields are
@@ -736,6 +931,7 @@ function D.landCached(cam,low,shadowZ,stations)
     a.w,a.h,a.low,a.shadow,a.stations=w,h,low,shadowZ,stations
     a.x,a.y,a.z=cam.x,cam.y,cam.z
     a.fx,a.fy,a.fz=cam.fx,cam.fy,cam.fz
+    a.rotating=turning and a.rx~=nil
     a.rx,a.ry,a.rz=cam.rx,cam.ry,cam.rz
     a.ux,a.uy,a.uz=cam.ux,cam.uy,cam.uz
     -- A fixed runway has persistent field and building boundaries.

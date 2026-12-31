@@ -48,11 +48,11 @@ end
 W.callsigns=callsigns
 local radarLabel=tex("radar")
 local modelLabels,labelWidths={},{}
-for _,entry in ipairs({{"b52",60},{"mir",134},{"uh9",60},{"f18",100},{"rafale",112},
+for _,entry in ipairs({{"b52",60},{"mir",134},{"uh9",60},{"f14",73},{"f18",100},{"rafale",112},
     {"ac130",86},{"ah64",74},{"f4e",60},{"f16",73},{"su33",76},{"c17",60},{"abn",114},{"ifv",48},
     {"tank",60},{"launcher",114},{"aaa",86},{"howitzer",114},{"sam",48},{"tent",60},
     {"apc",48},{"tower",156},{"sub",164},{"container",128},{"storage",100},{"vehicle",100},
-    {"watch",156},{"gate",60},{"pillbox",100},{"armory",87},{"barracks",113},{"antenna",100},{"water",140},{"train",140},{"gunpost",126},{"radar4",47}}) do
+    {"watch",156},{"gate",60},{"pillbox",100},{"armory",87},{"barracks",113},{"antenna",100},{"water",140},{"bridge",87},{"train",140},{"gunpost",126},{"radar4",73},{"tunnel",87},{"radome",87},{"flak",114}}) do
     modelLabels[entry[1]],labelWidths[entry[1]]=tex(entry[1]),entry[2]
 end
 local noticeTicks=3*120
@@ -117,7 +117,7 @@ local function rack(mode,slot,plane)
             profile.damage,profile.radius=4,144
         elseif code=="FAEB" then
             delay=12*120
-            profile.damage,profile.radius=5,585*6
+            profile.damage,profile.radius=5,2808 -- 80% of the previous 3,510 m blast
             profile.releaseRadius=585 -- preserve the wingman's original release window
         end
     elseif code=="RCL" then
@@ -796,6 +796,7 @@ function W.damage(p,victim,amount,source,shared,kind,blast)
         victim.hitBy=kind
     end
     victim.health=max(0,victim.health-amount)
+    if victim.barto and source~="skip" and not s.finale then AC6Fortress.damageEvent(s,victim) end
     if victim.barto and AC6Radar.optics and source=="player" then
         -- A bomb can hit a whole battery in one tick. Keep the primary
         -- contact in the monitor instead of cycling through splash victims.
@@ -829,7 +830,7 @@ function W.damage(p,victim,amount,source,shared,kind,blast)
     -- A surviving escort can still be hit during the return calls. The
     -- score, objectives, sortie statistics and support stop at victory.
     if s.finale and s.finale.phase=="egress" then return true end
-    if victim.required and not shared then
+    if (victim.required or victim.nextWave) and not shared then
         s.remaining=s.remaining-1
         if s.sipli then AC6Operations(s).destroyed(s,victim,blast)
         elseif not s.raid and s.remaining==0 and not AC6Mission.nextWave(p,s) then s.awaitingRetreat=true end
@@ -966,6 +967,8 @@ local function updateShot(a,s,p,scene,room)
         AC6Finale.shotSample(s,a,false)
     end
     if not gun and a.lit and a.age%6==0 then AC6Missile.sample(a) end
+    if a.age>=a.lifetime and s.sipli and s.sipli.barto and not a.wingGuided
+        and a.target and a.target.kind=="air" and a.target.health>0 then s.evadedAt=s.tick end
     return a.age>=a.lifetime
 end
 W.advanceWingMissile=updateShot
@@ -1387,7 +1390,20 @@ local function aircraft(c,o,tick)
             tri(skin,0,1,2,r,0,-7,0,0,8)
             tri(hull,0,-1,1,r,0,-7,0,0,8)
             tri(deck,0,1,2,r,0,-7,-r,0,-7)
-            if o.model=="f18" then
+            if o.model=="f14" then
+                -- Widely spaced nacelles, paired fins and swept outer panels.
+                local j=side*1.82
+                tri(skin,0,.3,4.4,j,0,-7.9,0,0,-7)
+                tri(deck,0,.3,4.4,j,0,-7.9,side*3.25,.1,1.2)
+                tri(skin,j,.15,1.45,side*7.7,0,-4.5,j,.1,-3.5)
+                tri(skin,j,.1,-3.5,side*7.7,0,-4.5,side*7.3,0,-5.5)
+                tri(hull,j,0,1.9,r,-.96,1.8,j,-.48,-8.1)
+                tri(deck,r,-.96,1.8,r,-.8,-7.86,j,-.48,-8.1)
+                tri(intake,j,0,1.9,r,-.96,1.8,r,.12,2)
+                tri(deck,j,0,-4.4,side*4.7,.06,-8.3,r,-.12,-8.1)
+                tri(hull,j,0,-7.9,side*2.26,3.3,-8.2,j,0,-3.8)
+                tri(skin,j,0,-3.8,side*2.26,3.3,-8.2,side*2.24,3.4,-6.73)
+            elseif o.model=="f18" then
                 tri(skin,r,0,2,side*6,0,-2,r,0,-4)
                 tri(hull,r,0,-7,side*2.1,3,-7,r,0,-3)
                 tri(deck,0,0,-4,side*3.5,0,-7,0,0,-7)
@@ -1449,7 +1465,7 @@ local function vehicle(c,o,x,y,k)
         dome(5,-3,16)
         dome(0,5,18)
     end
-    local size=o.barto and AC6Bartolomeo.sizes[o.model]
+    local size=o.pit and 31 or o.barto and AC6Bartolomeo.sizes[o.model]
     if size and k*size<5 then
         mark(1,x,y,max(2,k*size),max(1,k*size*.32),olive)
         return
@@ -1700,59 +1716,28 @@ end
 -- or swaps its side. The bounding box alone follows the world projection.
 -- The panel halves all markers. Range attenuation applies to the frame only.
 -- These tints never apply to the gunsight, flight HUD or radar contacts.
+-- Terrain visibility is sampled by acquire, never per symbol / render.
+-- The same obstruction dims all parts of an enemy contact together.
+local cover=.4
 local fadedWhite=Colour(255,255,255,128)
-local fadedRed=Colour(255,121,113,125)
-local dimWhite,dimRed=Colour(255,255,255,76),Colour(255,121,113,75)
-local dimPanelWhite,dimPanelRed=Colour(255,255,255,38),Colour(255,121,113,38)
-local function contactTint(s,o,panel)
-    if not AC6Orders.inScope(s,o) then
-        return panel and dimPanelWhite or dimWhite,panel and dimPanelRed or dimRed
-    end
-    return panel and fadedWhite or white,panel and fadedRed or normalRed
+local tints={}
+for i=0,7 do
+    local amount=(i%2==1 and .5 or 1)*(i%4>=2 and .30 or 1)*(i>=4 and cover or 1)
+    tints[i]={Colour(255,255,255,round(255*amount)),Colour(255,121,113,round(250*amount))}
 end
--- Keep the nose-side default in open sky. In a tight four-lock group,
--- use nearby open space instead of painting several ranges on one another.
--- Screen coordinates are strictly local to the draw pass, never the save.
-local labelBoxes={{},{},{},{}}
-local shifts={0,-26,26,-52,52,-78,78,104,-104}
-local function available(left,top,w,h,k,n,o,s)
-    if left<0 or top<12*k or left+w>D.w or top+h>D.h then return false end
-    for i=1,n-1 do
-        local b=labelBoxes[i]
-        if left<b.r and left+w>b.l and top<b.b and top+h>b.t then return false end
-    end
-    for i=1,#s.salvo do
-        local t=s.salvo[i]
-        if t.hx then
-            local x,y=t.hx,t.hy
-            if t~=o and left<x+24*k and left+w>x-24*k and top<y+35*k and top+h>y-13*k then return false end
-            if t.required and left<x-24*k and left+w>x-66*k and top<y-3*k and top+h>y-25*k then return false end
-        end
-    end
-    return true
+local function contactTint(s,o,panel,enemy)
+    local pair=tints[(panel and 1 or 0)+(AC6Orders.inScope(s,o) and 0 or 2)
+        +(enemy and o.physical==false and 4 or 0)]
+    return pair[1],pair[2]
 end
-local function placement(o,s,k,n,w,h)
-    local right,other=o.hx+18*k,o.hx-18*k-w
-    for j=1,#shifts do
-        local y=o.hy+(shifts[j]-29)*k
-        if available(right,y,w,h,k,n,o,s) then return right,y end
-        if available(other,y,w,h,k,n,o,s) then return other,y end
-    end
-    return right+w<=D.w and right or other,max(12*k,min(D.h-h,o.hy-29*k))
-end
-local function label(p,o,k,main,c,n)
-    local tint=D.behindPanel(c,o.hx,o.hy) and fadedWhite or white
+-- Locked range and type stay on the right shoulder of the designator.
+-- A neighbouring lock (or a screen edge) must never move another label.
+local function label(p,o,k,main,c)
+    local tint=contactTint(p.weapons,o,D.behindPanel(c,o.hx,o.hy),true)
     local width=labelWidths[o.model]
     local dx,dy,dz=o.x-p.x,o.y-p.y,o.z-p.z
     local distance=W.hudDistance(sqrt(dx*dx+dy*dy+dz*dz))
     local left,top=o.hx+18*k,o.hy-29*k
-    local w=max(main and width or 0,distance>=100000 and 84 or 70)*k
-    local h=(main and 46 or 24)*k
-    if #p.weapons.salvo>1 or left+w>D.w or top<12*k or top+h>D.h then
-        left,top=placement(o,p.weapons,k,n,w,h)
-        local b=labelBoxes[n]
-        b.l,b.r,b.t,b.b=left-2*k,left+w+2*k,top-k,top+h
-    end
     -- A retained designation can be more than 99,999 feet away.
     for i=distance>=100000 and 5 or 4,0,-1 do
         mark(220+distance%10,left+(7+i*14)*k,top,14*k,22*k,tint)
@@ -1770,6 +1755,7 @@ local function frameTint(p,o,faded,locked,whiteMask,opacity)
     -- operation and cockpit dimming after the distance curve.
     if locked and p.weapons.mode==2 then visibility=.86+.14*visibility end
     if not AC6Orders.inScope(p.weapons,o) then visibility=visibility*.30 end
+    if o.physical==false then visibility=visibility*cover end
     local alpha=round((opacity or (locked and 250 or 255))*visibility*(faded and .5 or 1))
     local cache=locked and frameRed or whiteMask and frameWhite or frameGreen
     if not cache[alpha] then
@@ -1795,7 +1781,7 @@ end
 local function track(p,o,x,y,k,primaryBox,c,mode)
     local faded=D.behindPanel(c,x,y)
     local s=p.weapons
-    local tint,red=contactTint(s,o,faded)
+    local tint,red=contactTint(s,o,faded,true)
     local code=s.racks[mode].code
     local guidedBomb=primaryBox and code=="GPB"
     local upcoming=not primaryBox and s.nextId and s.nextId==o.id
@@ -1848,6 +1834,8 @@ end
 
 -- Keep the bearing in camera space even for negative depth. Perspective
 -- division here would flip left/right as a track crosses the wing line.
+local coveredBearing=Colour(108,255,165,round(245*cover))
+local coveredAlert=Colour(255,132,133,round(248*cover))
 local function pointer(c,o,k,wing)
     local softMint,mint=c.alert and D.warningInk or softMint,c.alert and D.warningInk or mint
     local x,y,z=o.x-c.x,o.y-c.y,o.z-c.z
@@ -1885,6 +1873,7 @@ local function pointer(c,o,k,wing)
         D.tri(x1,y1,x2,y2,round(x+4*k*a),round(y+4*k*b),-61,softMint)
         return
     end
+    if o.physical==false then mint=c.alert and coveredAlert or coveredBearing end
     local bx,by=u-a*length,v-b*length
     local w=min(11*k,length*.125)
     D.tri(round(u),round(v),round(bx-b*w),round(by+a*w),round(bx+b*w),round(by-a*w),-61,mint)
@@ -1896,7 +1885,7 @@ local function orderArrow(c,s,id,k)
     local x,y=project(c,o.x,o.y,o.z)
     if x and x>=0 and x<=D.w and y>=0 and y<D.h then
         local offset=(o==s.selected or o.secondary or o.required) and 49 or 32
-        mark(assigned,x,y+offset*k,14*k,25*k,contactTint(s,o,D.behindPanel(c,x,y)))
+        mark(assigned,x,y+offset*k,14*k,25*k,contactTint(s,o,D.behindPanel(c,x,y),true))
     end
 end
 
@@ -1995,13 +1984,9 @@ function W.hud(p,c)
             orderArrow(c,s,wingman.focus,k)
         end
     end
-    local labels=0
-    if current and current.hx then labels=1 label(p,current,k,true,c,labels) end
+    if current and current.hx then label(p,current,k,true,c) end
     for _,o in ipairs(s.salvo) do
-        if o.secondary and o.hx then
-            labels=labels+1
-            label(p,o,k,false,c,labels)
-        end
+        if o.secondary and o.hx then label(p,o,k,false,c) end
     end
     if s.network then
         -- Projected label positions are transient, never session state.

@@ -7,7 +7,7 @@ local store=AC6Hangar
 local galleryPages={[3]="results",[4]="battle",[7]="player"}
 local floor,min,max=math.floor,math.min,math.max
 local main={"campaign","online","options","stats"}
-local sizes={main=#main,campaign=5,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=5}
+local sizes={main=#main,campaign=6,difficulty=6,prep=7,gallery=7,options=5,controller=3,subtitles=5,language=4,display=2,audio=5}
 local hangarPages={store=true,hangar=true,loadout=true,wingplane=true,wingloadout=true}
 function M.inHangar() return hangarPages[M.page] end
 local function selectWing()
@@ -63,9 +63,60 @@ local function number(n,x,y)
     local s=string.format("%06d",n)
     for i=1,#s do box("num"..s:sub(i,i),x+36*i,y,36,60) end
 end
+-- Forts serialises data for this game. Persist only small records here,
+-- not aircraft, render controls or cyclic combat state. The in-session
+-- suspension in AC6Sortie can additionally restore the exact flight.
+local sipliRecords={[3]={},[4]={}}
+local function bindProfile(profile)
+    M.profile=profile
+    M.stats=profile.stats or {0,0,0,0,0}
+    sipliRecords=profile.records or {[3]={},[4]={}}
+    profile.stats,profile.records=M.stats,sipliRecords
+    store.load(profile)
+end
+function M.loadProfile(fresh)
+    AC6Sortie.reset()
+    M.free,M.mission,M.startPoint,M.level=false,1,1,2
+    M.activeLevel,M.activeWeapon=nil,nil
+    M.plane,M.slot,M.wingPlane,M.wingSlot,M.weapon=1,1,1,1,1
+    if AC6Coop.active then bindProfile({}) return end
+    data=data or {}
+    AC6Gallery.load(fresh)
+    data.ac6Profile=not fresh and data.ac6Profile or {}
+    bindProfile(data.ac6Profile)
+end
+function M.advanceCampaign(id)
+    if AC6Coop.active or M.free then return end
+    local profile=M.profile
+    profile.mission,profile.level=id+1,M.activeLevel or M.level
+end
+local function startCampaign(inherit,level)
+    if inherit then
+        AC6Sortie.reset()
+        M.activeLevel,M.activeWeapon=nil,nil
+    else
+        M.loadProfile(true)
+    end
+    M.profile.mission,M.profile.level=1,level
+    M.mission,M.level,M.startPoint,M.weapon,M.free=1,level,1,1,false
+    M.plane,M.slot,M.wingPlane,M.wingSlot=1,1,1,1
+end
+
+-- Stable asset IDs: 1 story resume, 2 reset, 3 free, 4 tutorial, 5 gallery,
+-- 6 inherit, 7 suspended free mission (only before starting a campaign).
+local firstMenu,activeMenu,clearedMenu,freeMenu={2,3,4,5},{1,2,6,3,4,5},{2,6,3,4,5},{7,2,3,4,5}
+local function campaignRows()
+    local nextMission=M.profile and M.profile.mission
+    if nextMission then return nextMission>4 and clearedMenu or activeMenu end
+    return AC6Sortie.saved and freeMenu or firstMenu
+end
+local function campaignRow(id)
+    for row,key in ipairs(campaignRows()) do if key==id then return row end end
+    return 1
+end
 local function count(page)
     if page=="battle" then return AC6Gallery.count() end
-    if page=="campaign" and not AC6Sortie.saved then return 4 end
+    if page=="campaign" then return #campaignRows() end
     if page=="pause" then return 5 end
     return sizes[page] or (page=="player" and 40) or (page=="map" and 15) or 1
 end
@@ -75,10 +126,9 @@ local function canRetry()
     return AC6Sortie.save
 end
 local function index(k,row)
-    return k=="campaign" and not AC6Sortie.saved and row+1 or row
+    return k=="campaign" and campaignRows()[row] or row
 end
 -- Use the same item ID for the mouse, keyboard, activation and tint.
--- Campaign rows shift by one when a previous sortie is available.
 local function disabled(k,row)
     local id=index(k,row)
     return (k=="main" and id==1 and AC6Coop.active)
@@ -186,7 +236,7 @@ function M.missionMenu(mission,brief,chartOnly)
     if brief and (mission==3 or mission==4) then M.startPoint=1 end
     if chartOnly or ((mission==2 or mission==3 or mission==4) and M.free and M.level==6) then
         -- Return to the map without replaying briefing or preparation.
-        history={{"main",1},{"campaign",AC6Sortie.saved and 3 or 2},{"difficulty",M.level}}
+        history={{"main",1},{"campaign",campaignRow(3)},{"difficulty",M.level}}
         page("map",mission)
     else
         page(brief and "brief" or "prep")
@@ -270,16 +320,27 @@ local function choose()
         if AC6Coop.active and r==2 then return "join" end
         push(main[r])
     elseif k=="campaign" then
-        if r==1 then
-            AC6Sortie.prepare()
-            if M.mission==2 or M.mission==3 or M.mission==4 then return "continue" end
-            continuing=true
+        if r==1 or r==7 then
+            continuing=AC6Sortie.prepare(r==7)
+            if continuing and M.mission~=1 then return "continue" end
             push("brief")
         elseif r==5 then push("gallery")
-        else M.free=r==3 push("difficulty",2) end
+        else
+            M.free=r==3
+            M.inherit=r==6
+            push("difficulty",2)
+        end
     elseif k=="difficulty" then
-        M.level,M.mission=r,1
-        if M.free then push("map") else push("intro") end
+        if M.free then
+            M.level,M.mission=r,1
+            push("map")
+        else
+            -- Browsing the menu and cancelling difficulty are non-destructive.
+            startCampaign(M.inherit,r)
+            local h=history[#history]
+            if h and h[1]=="campaign" then h[2]=campaignRow(M.inherit and 6 or 2) end
+            push("intro")
+        end
     elseif k=="map" then
         if r==1 then
             M.mission=1
@@ -535,13 +596,17 @@ local function standard(k,r)
     ui(h,202,820,1460,80,menuText)
     if tree then
         local preview=k..item.."s"
-        if k=="main" and item==1 and AC6Sortie.saved then preview="savedTree" end
+        if k=="main" and item==1 then
+            local rows=campaignRows()
+            if rows==activeMenu then preview="savedTree"
+            elseif rows==clearedMenu then preview="clearTree"
+            elseif rows==freeMenu then preview="freeTree" end
+        end
         ui(preview,830,207,970,500,pale)
     end
 end
 -- The free-mission chart keeps one completed sortie per map and difficulty
 -- for the current sandbox. Store numbers only, never the combat tables.
-local sipliRecords={[3]={},[4]={}}
 function M.recordSipli(f,grade,ranks)
     local points=f.sectorPoints
     local record={[0]={grade,f.score,f.endTick},[4]={ranks[4],points[4],f.endTick-f.sweepTick}}

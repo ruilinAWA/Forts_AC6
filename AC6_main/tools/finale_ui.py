@@ -13,7 +13,7 @@ def canvas(w,h,color=None):
     im=Image.new('RGBA',(w,h),color or (0,0,0,0))
     d=ImageDraw.Draw(im)
 def save(key):
-    if "--barto" in sys.argv and not (key.endswith(("barto","panel4","licenses","thanks","failed_ops")) or "breport" in key or key.startswith("track_")):return
+    if "--barto" in sys.argv and not (key.endswith(("barto","panel4","licenses","thanks","failed_ops")) or "breport" in key or key=='row_f14' or key.startswith("track_")):return
     if "--sipli" in sys.argv and not (key.endswith("sipli") or "sreport" in key or key=="row_grounds" or key.startswith("track_")):return
     if "--airlift" in sys.argv and key not in ("row_c17","row_abn","row_ifv"):return
     if '--vitoze' in sys.argv and not (key.endswith('thanks') or 'vreport' in key):
@@ -124,13 +124,13 @@ for g in 'SABCD':
     canvas(32,36)
     txt(16,18,g,30,width=32,mid=True,mono=True)
     save('grade'+g)
-for k,v in dict(b52='B-52',f4e='F-4E',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON',c17='C-17',abn='ABN TANK',ifv='IFV',grounds='GROUNDS').items():
+for k,v in dict(b52='B-52',f4e='F-4E',f14='F-14D',f18='F/A-18F',mir='MIR-2000-5',ac130='AC-130',f16='F-16C',ah64='AH-64',rafale='RAFALE M',su33='STRIGON',c17='C-17',abn='ABN TANK',ifv='IFV',grounds='GROUNDS').items():
     canvas(240,36)
     txt(1,18,v,30,mono=True)
     save('row_'+k)
 for k,v in dict(garuda1='GARUDA 1',garuda2='GARUDA 2',windhover='WINDHOVER',avalanche='AVALANCHE',mir='MIR-2000-5',ah64='AH-64',f4e='F-4E',
-                watch='WATCH TOWER',gate='GATE',pillbox='PILLBOX',armory='ARMORY',barracks='BARRACKS',
-                antenna='ANTENNA',water='WATER TANK',gunpost='GUN TOWER',radar4='ESM',aaa='AA GUN',
+                f14='F-14D',f18='F/A-18F',watch='WATCH TOWER',gate='GATE',pillbox='PILLBOX',armory='ARMORY',barracks='BARRACKS',
+                antenna='ANTENNA',water='WATER TANK',gunpost='GUN TOWER',bridge='BRIDGE',radar4='RADAR',aaa='AA GUN',tunnel='TUNNEL',radome='RADOME',flak='FLAK GUN',
                 howitzer='HOWITZER',sam='SAM',apc='APC',tank='TANK',tent='TENT',container='CONTAINER',
                 launcher='LAUNCHER',vehicle='VEHICLE',snake='SNAKE PIT',warlock='WARLOCK',quox='QUOX',train='AMD TRAIN',su33='STRIGON',f16='F-16C').items():
     canvas(160,22)
@@ -311,7 +311,7 @@ for lang,code in enumerate(['zh','en','ru']):
         d.rectangle((x,34,x+14,45),fill='#85e1ff' if j<4 else '#38456b')
     lines=[
         '你已完成当前开放的全部战役任务（4/15）。|You’ve completed all available campaign missions (4/15).|Вы прошли все доступные задания кампании (4/15).',
-        '进度仅在本次 Forts 对局中保留。|Progress is kept only for this Forts session.|Прогресс сохраняется только в текущей сессии Forts.',
+        '本局可选「继承存档开始新游戏」，保留金钱、装备和记录。|Start again with saved data to keep your credits, gear and records this session.|В этой сессии можно начать заново, сохранив деньги, технику и статистику.',
         '感谢你一路飞到这里，Garuda 1！后续任务将陆续开放。|Thanks for flying with us, Garuda 1! More missions are coming.|Спасибо за полёт, Garuda 1! Впереди новые задания.']
     for j,line in enumerate(lines):
         txt(560,145+j*63,line,35,'#e3e7f6',1040,True)

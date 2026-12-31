@@ -252,7 +252,7 @@ end
 -- FAEB has one delayed pulse, decreasing damage across its radius.
 do
     local p,s,r=spawn(3,2)
-    assert(r.profile.radius==3510 and r.profile.damage==5)
+    assert(r.profile.radius==2808 and r.profile.damage==5)
     step(p,4)
     local aim=s.solution
     local centre=contact(s,aim.ix,0,aim.iz,"ground",10)

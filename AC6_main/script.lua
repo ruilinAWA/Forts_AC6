@@ -104,6 +104,19 @@ local function chargePaint(duration)
     b.draws,b.busy=b.draws+1,b.busy+duration
     if b.age<.5 then return end
     local overhead=math.max(0,(b.age-b.sim-b.busy)/b.n)
+    if scene==AC6Bartolomeo then
+        -- A callback that only polls the controls costs less than one
+        -- that paints the fortress. Budget *one* engine pass per paint,
+        -- not 180, and keep a little headroom when moving up a tier.
+        local fit=(b.age-b.sim)/b.age/(overhead+math.max(.0001,b.busy/b.draws))
+        if fit>=192 or rate==180 and fit>=170 then rate=180
+        elseif fit>=130 or rate>=120 and fit>=114 then rate=120
+        elseif fit>=98 or rate>=90 and fit>=86 then rate=90
+        elseif fit>=79 or rate>=72 and fit>=69 then rate=72
+        else rate=BASE_RATE end
+        resetBudget()
+        return
+    end
     local available=1-b.sim/b.age-overhead*180
     local capacity=available*b.draws/math.max(.001,b.busy)
     -- Require spare time to move up. Fall back promptly during sustained
@@ -269,7 +282,7 @@ local function action(command)
     end
     if command=="nextMission" then
         sortie.clear()
-        menu.missionMenu(finishedMission+1,true)
+        menu.missionMenu(menu.profile.mission,true)
         return
     end
     if command=="complete" then
@@ -400,7 +413,8 @@ local function update(callbackTime)
     local page=menu.page
     local ui=page=="brief" or page=="departure" or menu.inHangar()
     if not suspended and (menu.mission==2 or menu.mission==3 or menu.mission==4) and (ui or page=="intro" or page=="prep") then
-        draw.prepareVitoze(true)
+        local point=page=="departure" and AC6Departure.ready and menu.row or menu.startPoint
+        draw.prepareVitoze(true,menu.mission==4,point,menu.view)
     end
     local phase=ui and page or (not page and not crash.active and "flight" or nil)
     if menu.standby then phase="standby" end
@@ -522,7 +536,7 @@ local function update(callbackTime)
     lookTime=lookTime+dt
     local interval=limitOrbit and not scene.nearBridge and 1/30 or 1/rate
     if not overlay and credit+1e-7<interval then
-        if not suspended and inland and not p.practice then draw.prepareVitoze(false) end
+        if not suspended and inland and not p.practice then draw.prepareVitoze(false,scene==AC6Bartolomeo) end
         return
     end
     credit=math.max(0,math.min(interval,credit-interval))
@@ -539,7 +553,7 @@ local function update(callbackTime)
         end
     end
     if painted==1 or painted==4 then draw.resize() end
-    draw.begin()
+    draw.begin(false,scene==AC6Bartolomeo)
     local hudTime=(paused or overlay) and 0 or lookTime
     if not overlay then camera.look(keys,lookTime,mode) end
     lookTime=0
@@ -620,8 +634,8 @@ local function update(callbackTime)
         t.frames,t.binds=t.frames+1,t.binds+draw.binds
         if t.age>=5 then
             local ms=1000/t.frames
-            Log(string.format("[AC6] M0%d reuse draw=%.1f/s callbacks=%.1f/s avg ms sim=%.2f world=%.2f build=%.2f submit=%.2f air=%.2f hud=%.2f radar=%.2f binds=%.1f over25ms=%d",
-                p.mission,t.frames/t.age,t.n/t.age,t.sim*ms,t.land*ms,t.build*ms,t.submit*ms,t.air*ms,t.hud*ms,t.rad*ms,t.binds/t.frames,t.slow))
+            Log(string.format("[AC6] M0%d %s draw=%.1f/s callbacks=%.1f/s avg ms sim=%.2f world=%.2f build=%.2f submit=%.2f air=%.2f hud=%.2f radar=%.2f binds=%.1f over25ms=%d",
+                p.mission,p.mission==4 and "prepared" or "reuse",t.frames/t.age,t.n/t.age,t.sim*ms,t.land*ms,t.build*ms,t.submit*ms,t.air*ms,t.hud*ms,t.rad*ms,t.binds/t.frames,t.slow))
             cost=nil
         end
     end
@@ -737,7 +751,7 @@ function Load(gameStart)
     if InReplay and InReplay() then return end
     AC6Settings.refresh()
     coop.start(gameStart)
-    AC6Gallery.load(gameStart)
+    menu.loadProfile(gameStart)
     -- Forts only permits dofile at script initialization. Load also runs
     -- on restart, when we need a fresh editor but must not reload the file.
     console=AC6CreateConsole()

@@ -90,9 +90,10 @@ assert(s.selected==tank and not tank.locked and not air.locked and #s.salvo==0)
 local sol=s.solution
 local x,y,z,t=sol.ix,sol.iy,sol.iz,sol.time
 local expected=(-3+math.sqrt(9+2*9.81*sol.oy))/9.81
-near(t,expected,.001)
+near(t,expected/1.5,.001)
+near(sol.vy,-4.5,.001)
 near(y,0,.001)
-near(z,sol.oz+t*p.speed*AC6Flight.speedScale,.001)
+near(z,sol.oz+t*p.speed*AC6Flight.speedScale*1.5,.001)
 tank.x,tank.z=x,z
 local other=contact(s,x+148,y,z)
 local damaged=contact(s,x+149,y,z)
@@ -272,7 +273,7 @@ W.respawn(pilot) assert(pilot.weapons.racks[2].code=="RCL" and pilot.weapons.rac
 
 -- Exercise all real collision maps, including mountain passes and bridges.
 local worst=0
-for _,scene in ipairs({AC6Bay,AC6Vitoze,AC6Sipli}) do
+for _,scene in ipairs({AC6Bay,AC6Vitoze,AC6Sipli,AC6Bartolomeo}) do
     for j=1,12 do
         local q={score=0}
         scene.reset(q)
@@ -290,10 +291,10 @@ for _,scene in ipairs({AC6Bay,AC6Vitoze,AC6Sipli}) do
         local y0,x0,z0=b.oy,b.ox,b.oz
         for tick=1,14400 do
             local t=tick/120
-            local x1,y1,z1=b.ox+t*b.vx,b.oy+(b.vy-4.905*t)*t,b.oz+t*b.vz
+            local x1,y1,z1=b.ox+t*b.vx,b.oy+(b.vy-4.905*1.5^2*t)*t,b.oz+t*b.vz
             local f=scene.shot(x0,y0,z0,x1-x0,y1-y0,z1-z0)
             if f<1 then
-                worst=math.max(worst,math.abs(b.time-(tick-1+f)/120)*q.speed*AC6Flight.speedScale)
+                worst=math.max(worst,math.abs(b.time-(tick-1+f)/120)*q.speed*AC6Flight.speedScale*1.5)
                 break
             end
             x0,y0,z0=x1,y1,z1

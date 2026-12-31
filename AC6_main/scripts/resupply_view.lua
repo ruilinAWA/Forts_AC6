@@ -199,7 +199,7 @@ local function banner(id,y,color)
     box("resupply/"..id,x,y-21,w,42,color and night or green)
 end
 function B.cue(p)
-    if not p.returnAt or p.weapons.finale or p.fz>=0 or p.z-(p.mission==4 and AC6Bartolomeo or AC6Sipli).returnZ>3000 then return end
+    if not p.returnAt or p.weapons.finale or p.fz>=0 or p.z-AC6Resupply.returnLine(p)>3000 then return end
     layout()
     banner("return",755)
 end
@@ -300,7 +300,8 @@ function B.render(p,b,delta,k,overlay)
     local cinematic=id=="request" or id=="departure" or id=="climb" or id=="failed"
     local view=cinematic and 1 or b.mode
     D.resize()
-    D.begin()
+    -- Reuse the same controls the approach preloaded before crossing the line.
+    D.begin(false,p.mission==4)
     layout()
     local cam
     if b.impact then

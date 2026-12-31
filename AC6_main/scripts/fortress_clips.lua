@@ -100,17 +100,11 @@ AC6RadioClips.btEastReport={length=4.0,
     {0.0,"btEastReport1","awacs"},
     {2.61,"btEastReport2","awacs"},
 }
-AC6RadioClips.btSnakeTask={length=3.45,textOnly=true,
-    {0.0,"btSnakeTask1","awacs"},
-}
 AC6RadioClips.btSnakeFire={length=3.05,textOnly=true,
     {0.0,"btSnakeFire1","snake"},
 }
 AC6RadioClips.btSnakeHurt={length=3.28,textOnly=true,
     {0.0,"btSnakeHurt1","snake"},
-}
-AC6RadioClips.btSnakeWin={length=3.4,textOnly=true,
-    {0.0,"btSnakeWin1","snake"},
 }
 AC6RadioClips.btWestLost={length=3.4,textOnly=true,
     {0.0,"btWestLost1","awacs"},
@@ -245,4 +239,92 @@ AC6RadioClips.btWing={length=1.62,
 }
 AC6RadioClips.btFollow={length=3.34,
     {0.0,"btFollow1","forces"},
+}
+AC6RadioClips.btFoxThree={length=1.86,
+    {0.0,"btFoxThree1","awacs"},
+}
+AC6RadioClips.btShaken={length=1.61,
+    {0.0,"btShaken1","enemy"},
+}
+AC6RadioClips.btSnakeInbound={length=5.13,
+    {0.0,"btSnakeInbound1","snake"},
+    {3.08,"btSnakeInbound2","snake"},
+}
+AC6RadioClips.btSnakeTask={length=2.4,
+    {0.0,"btSnakeTask1","awacs"},
+}
+AC6RadioClips.btThreeDown={length=1.72,
+    {0.0,"btThreeDown1","enemy"},
+}
+AC6RadioClips.btFuelLeak={length=3.13,
+    {0.0,"btFuelLeak1","enemy"},
+}
+AC6RadioClips.btEastNear={length=2.79,
+    {0.0,"btEastNear1","awacs"},
+}
+AC6RadioClips.btOpenFire={length=1.72,
+    {0.0,"btOpenFire1","redunit"},
+}
+AC6RadioClips.btNoSupport={length=3.71,
+    {0.0,"btNoSupport1","redradar"},
+}
+AC6RadioClips.btCanopy={length=2.83,
+    {0.0,"btCanopy1","enemy"},
+}
+AC6RadioClips.btIncoming={length=1.66,
+    {0.0,"btIncoming1","awacs"},
+}
+AC6RadioClips.btSnakeWin={length=4.5,
+    {0.0,"btSnakeWin1","snake"},
+}
+AC6RadioClips.btSnakeReport={length=4.87,
+    {0.0,"btSnakeReport1","awacs"},
+    {3.41,"btSnakeReport2","awacs"},
+}
+AC6RadioClips.btRailHold={length=2.24,
+    {0.0,"btRailHold1","redtrain"},
+}
+AC6RadioClips.btTargetHit={length=1.13,
+    {0.0,"btTargetHit1","awacs"},
+}
+AC6RadioClips.btClosing={length=3.78,
+    {0.0,"btClosing1","redunit"},
+}
+AC6RadioClips.btPairFox={length=1.85,
+    {0.0,"btPairFox1","forces"},
+}
+AC6RadioClips.btHuntESM={length=5.49,
+    {0.0,"btHuntESM1","enemy"},
+    {3.73,"btHuntESM2","enemy"},
+}
+AC6RadioClips.btRailReturn={length=3.71,
+    {0.0,"btRailReturn1","redtrain"},
+}
+AC6RadioClips.btNearMiss={length=1.22,
+    {0.0,"btNearMiss1","forces"},
+}
+AC6RadioClips.btFewRotors={length=3.61,
+    {0.0,"btFewRotors1","redrotor"},
+}
+AC6RadioClips.btMedic={length=3.56,
+    {0.0,"btMedic1","ground"},
+}
+AC6RadioClips.btRocketsShort={length=1.85,
+    {0.0,"btRocketsShort1","awacs"},
+}
+AC6RadioClips.btLostLock={length=1.23,
+    {0.0,"btLostLock1","enemy"},
+}
+AC6RadioClips.btRadarLock={length=1.56,
+    {0.0,"btRadarLock1","awacs"},
+}
+AC6RadioClips.btStubborn={length=3.34,
+    {0.0,"btStubborn1","redunit"},
+}
+AC6RadioClips.btPullOut={length=3.14,
+    {0.0,"btPullOut1","redunit"},
+    {1.78,"btPullOut2","redunit"},
+}
+AC6RadioClips.btEvasion={length=1.58,
+    {0.0,"btEvasion1","awacs"},
 }

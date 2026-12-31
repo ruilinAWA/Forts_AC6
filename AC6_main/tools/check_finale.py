@@ -310,7 +310,7 @@ OnKey('enter',true) run(2)
 OnKey('enter',true) run(2)
 OnKey('enter',false)
 local M=AC6Menu
-assert(not E.phase and M.page=="brief" and M.mission==2 and not M.free and not AC6Sortie.saved)
+assert(not E.phase and M.page=="brief" and M.mission==2 and M.profile.mission==2 and not M.free and not AC6Sortie.saved)
 assert(not active("finale/zhthanks") and not active("finale/zhreport8"))
 assert(stopped[streams] and AC6Hangar.credits==f.score)
 run(145)
@@ -375,7 +375,7 @@ snap('campaign02-report')
 lua.execute("""
 local M=AC6Menu
 tap('mouse left')
-assert(not E.phase and M.page=='brief' and M.mission==3 and not M.free)
+assert(not E.phase and M.page=='brief' and M.mission==3 and M.profile.mission==3 and not M.free)
 assert(not active('finale/zhthanks') and not active('finale/zhvreport2'))
 assert(M.level==2 and not AC6Sortie.saved and AC6Hangar.credits==expectedCredits)
 run(350)
@@ -437,7 +437,7 @@ snap('campaign03-report')
 lua.execute("""
 local M=AC6Menu
 tap('mouse left')
-assert(not E.phase and M.page=="brief" and M.mission==4 and not M.free)
+assert(not E.phase and M.page=="brief" and M.mission==4 and M.profile.mission==4 and not M.free)
 assert(not active("finale/zhthanks") and not active("finale/zhsreport4"))
 tap("space")
 assert(M.page=="prep" and active("menu/m04/zh/campaign2"))
@@ -456,7 +456,7 @@ run(80)
 assert(E.phase=="report" and E.mission==4 and active("finale/zhbarto") and active("finale/zhbreport0"))
 assert(AC6Hangar.credits==expectedCredits+b.finale.score)
 expectedCredits=AC6Hangar.credits
-assert(AC6Gallery.log.missions[4].score==b.finale.score)
+assert(AC6Gallery.log.missions[4].score==b.finale.score and M.profile.mission==5)
 assert(AC6Hangar.aircraftState("Mirage2000-5")=="available" and AC6Hangar.aircraftState("A-10A")=="available")
 tap('space')
 assert(E.done and active("finale/zhbreport2"))
@@ -485,7 +485,10 @@ local G,M=AC6Gallery,AC6Menu
 local log=G.log
 assert(G.count()==4 and log.sorties>=4 and log.ticks>0)
 local ticks,sorties=log.ticks,log.sorties
-tap("enter","up","enter","enter")
+tap("enter")
+assert(active("menu/ui/zh/campaign2line") and active("menu/ui/zh/campaign6")
+    and not active("menu/ui/zh/campaign1") and not active("menu/ui/zh/campaign1line"))
+tap("up","enter","enter")
 assert(M.page=="results" and active("menu/logbook/zh/results"))
 run(30)
 assert(log.ticks==ticks and log.sorties==sorties)
@@ -553,4 +556,4 @@ end
 assert(s.finale.phase=="clear" and s.finale.endTick==at and sim.x>F.west)
 print("Evacuated with damage",sim.damage,"seconds remaining",s.finale.left/120)
 """)
-print("M01 checkpoint and evacuation, campaign 01 to 02 to 03, briefings, sorties, reports and completion passed")
+print("M01 checkpoint and evacuation, campaign 01 to 02 to 03 to 04, briefings, sorties, reports and completion passed")

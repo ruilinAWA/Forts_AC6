@@ -20,9 +20,9 @@ LEVELS=[s for s,_ in pages['difficulty'][1]]
 
 @lru_cache(None)
 def layout(key):
-    base = Path('../AC6_map') / ROOT if key.startswith(('m01/', 'm02/', 'm03/', 'm04/')) else ROOT
+    base = Path('../AC6_map') / ROOT if key == 'chart' or key.startswith(('m01/', 'm02/', 'm03/', 'm04/')) else ROOT
     with Image.open(base/(key+'.png')) as src:
-        assert src.size==(1920,1080), key
+        assert src.size==(1920,960 if key=='chart' else 1080), key
         return np.asarray(src.convert('RGB'))
 
 
@@ -51,6 +51,28 @@ def stencil(im,origin,source,area,color,*,video=False,button=False):
     stamp=Image.fromarray(np.rint(np.array(color)+grain[...,None]).astype('uint8'))
     stamp.putalpha(shape)
     im.alpha_composite(stamp,(x-origin[0],y-origin[1]))
+
+
+def chart(out,lang):
+    # The chart already contains all three rows of chevrons. Never redraw
+    # the rails or cover the map rectangle to change a single word.
+    colour=(161,181,189)
+    for i,s in enumerate(LEVELS,1):
+        im=blank(285,31)
+        stencil(im,(317,120),'chart',(371,120,493,151),(21,21,50))
+        label(im,61,15,tr(s,lang),20,colour,219,9 if not lang else 2,blur=.86)
+        im.save(out/f'maplevel{i}.png')
+    if lang:
+        im=blank(1920,960)
+        for y,x,end,c,s in [(75,345,402,(17,16,41),MODE[0]),
+                            (105,362,476,(18,18,46),pages['campaign'][1][2][0])]:
+            stencil(im,(0,0),'chart',(x-7,y-15,end,y+15),c)
+            label(im,x,y,tr(s,lang),20,colour,510,2,blur=.86)
+        for y,right,c,s in [(294,307,(20,31,80),'选择|[ SELECT ]|[ ВЫБОР ]'),
+                            (575,370,(12,31,80),'通关数据|[ RECORD ]|[ РЕЗУЛЬТАТЫ ]')]:
+            stencil(im,(0,0),'chart',(198,y-16,right,y+16),c)
+            label(im,205,y,tr(s,lang),20,BLUE,415,2,blur=.73)
+        im.save(out/'chartlabels.png')
 
 
 def mission_name(n,lang):

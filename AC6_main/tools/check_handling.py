@@ -158,7 +158,7 @@ do
     end
     step(p,90)
     assert(markers(p,"ground_sp",225)==4 and #s.salvo==4)
-    -- A tight four-lock group still has four independent readouts.
+    -- Every readout stays pinned to its own lock, even with four overlapping locks.
     for j=1,4 do
         local t=s.targets[j]
         t.x,t.z=(j-2)*18,5710+j*52
@@ -180,11 +180,12 @@ do
         assert(markers(p,"ground_sp",225)==4)
         D.sprite=draw
         assert(n==20 and #boxes==4)
+        local order={s.selected}
+        for _,o in ipairs(s.salvo) do if o.secondary then order[#order+1]=o end end
         for j,v in ipairs(boxes) do
-            for m=1,j-1 do
-                local other=boxes[m]
-                assert(math.abs(v.y-other.y)>=21*k or math.abs(v.x-other.x)>=69*k)
-            end
+            local o=order[j]
+            -- The least significant digit is painted first, 4 places to the right.
+            assert(v.x==math.floor(o.hx+(18+4*14)*k+.5) and v.y==math.floor(o.hy-40*k+.5),j)
         end
     end
     step(p,10,wall)

@@ -99,17 +99,11 @@ btEastReport 444.47 448.47
 0 awacs|Quox 营到达目标点。|Quox has reached the objective.|Quox достиг цели.
 2.61 awacs|任务完成。|Mission accomplished.|Задача выполнена.
 
-btSnakeTask - 3.45
-0 awacs|Garuda 队，保护电子支援机 Snake Pit。|Garuda Team, protect Snake Pit, our ESM aircraft.|Группа Гаруда, прикройте самолёт РЭБ Snake Pit.
-
 btSnakeFire - 3.05
 0 snake|这里是 Snake Pit。/拦截机已经进入射程，请求掩护！|Snake Pit here. Interceptors in range./We need cover!|Это Snake Pit. Перехватчики уже близко./Нужно прикрытие!
 
 btSnakeHurt - 3.28
 0 snake|我们中弹了！/Garuda 队，快把它们赶走！|We're hit! Garuda, get them off us!|В нас попали! Гаруда, отгони их от нас!
-
-btSnakeWin - 3.4
-0 snake|拦截机已被消灭。/我们将继续提供电子支援。|The interceptors are down./We'll keep providing electronic support.|Перехватчики сбиты./Продолжаем электронную поддержку.
 
 btWestLost - 3.4
 0 awacs|Warlock 营已经失去战斗力。/西侧突破行动失败。|Warlock can no longer fight./The western assault has failed.|Warlock выведен из боя./Наступление на западе сорвано.

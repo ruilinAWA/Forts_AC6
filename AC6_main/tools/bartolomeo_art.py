@@ -21,8 +21,10 @@ def terrain():
 def relief(scene, side=768, blue=False):
     step = scene.overview.span/side
     height = scene.height
+    # Deployment crosses use the planner origin, independent of the radar crop.
+    ox, oz = (0, 0) if blue else (scene.overview.x, scene.overview.z)
     coords = (np.arange(side)-(side-1)*.5)*step
-    z = np.asarray([[height(x, -y) for x in coords] for y in coords])
+    z = np.asarray([[height(x+ox, oz-y) for x in coords] for y in coords])
     rng = np.random.default_rng(12272015)
     grain = np.zeros_like(z)
     for width, strength in [(10, 1.1), (32, 1.3), (90, 2), (196, 1.7), (side, 1.35)]:
@@ -42,7 +44,7 @@ def relief(scene, side=768, blue=False):
     brush = ImageDraw.Draw(img)
     def route(kind, vertices):
         if kind in inks:
-            points=[(round(side/2+vertices[i]/step), round(side/2-vertices[i+1]/step))
+            points=[(round(side/2+(vertices[i]-ox)/step), round(side/2-(vertices[i+1]-oz)/step))
                     for i in range(1, len(vertices)+1, 2)]
             brush.polygon(points, fill=inks[kind])
     scene.chart(route)

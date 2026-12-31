@@ -16,9 +16,13 @@ end
 local function battlefield(p)
     return p.mission==4 and AC6Bartolomeo or AC6Sipli
 end
+function B.returnLine(p)
+    if p.mission==4 then return AC6Bartolomeo.returnLine(p.weapons) end
+    return AC6Sipli.returnZ
+end
 function B.stepLine(p,z,mode)
     if (p.mission~=3 and p.mission~=4) or p.weapons.finale or p.weapons.network or p.service then return false end
-    local line=battlefield(p).returnZ
+    local line=B.returnLine(p)
     local distance=p.z-line
     if distance>3250 then
         p.returnAt=nil
@@ -81,7 +85,7 @@ function B.requestCamera(t)
 end
 function B.prepare(p)
     local s=p.weapons
-    local d=p.z-battlefield(p).returnZ
+    local d=p.z-B.returnLine(p)
     if d>8500 or s.finale then staging=nil return end
     if d<=0 or d>8000 or p.fz>=0 then return end
     if not staging or staging.mission~=s.mission or staging.plane~=s.plane or staging.slot~=s.slot or staging.level~=s.level then
@@ -147,7 +151,7 @@ local function returnToBattle(p,b)
     local s=p.weapons
     local x,easy=p.x,p.easyFlight
     F.reset(p)
-    p.x,p.z=clamp(x,battlefield(p).bounds.east-600),battlefield(p).returnZ+1800
+    p.x,p.z=clamp(x,battlefield(p).bounds.east-600),B.returnLine(p)+1800
     p.altScale,p.easyFlight,p.speed=F.feetPerMetre,easy,322
     p.y=max(F.worldY(8202,p),battlefield(p).surface(p.x,p.z)+500)
     W.service(p,b.slot)

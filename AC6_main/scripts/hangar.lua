@@ -92,6 +92,29 @@ local function resetPanel()
     H.dialog,H.notice,H.choice,H.timeout,H.order=nil,nil,1,0,nil
 end
 
+-- Only the ledger is persisted. Camera, selection and pending trades
+-- belong to the current menu, never to a campaign or checkpoint.
+local ledger
+function H.load(profile)
+    ledger=profile.hangar or {}
+    profile.hangar=ledger
+    unlocked=ledger.unlocked or {[1]=true}
+    liveries=ledger.liveries or {}
+    for i=1,#H.planes do
+        liveries[i]=liveries[i] or {[2]="locked",[3]="locked"}
+    end
+    H.inventory=ledger.inventory or {[1]={}}
+    ledger.unlocked,ledger.liveries,ledger.inventory=unlocked,liveries,H.inventory
+    H.credits=ledger.credits or 0
+    H.index,H.storeIndex,H.slot,H.page=1,nil,nil,1
+    H.wing,H.inspect,H.sortie=nil,false,false
+    resetPanel()
+end
+function H.setCredits(value)
+    H.credits=value
+    if ledger then ledger.credits=value end
+end
+
 function H.enter(plane,slot,wing)
     resetPanel()
     H.inspect=false
@@ -143,7 +166,7 @@ local function commit()
     else
         H.inventory[H.index]=delta<0 and {} or nil
     end
-    H.credits=H.credits+delta
+    H.setCredits(H.credits+delta)
     notify(delta<0 and "bought" or "sold")
 end
 local function cancel()

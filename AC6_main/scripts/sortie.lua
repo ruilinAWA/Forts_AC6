@@ -10,6 +10,38 @@ local function copy(v,memo)
     for k,value in pairs(v) do t[copy(k,memo)]=copy(value,memo) end
     return t
 end
+-- Only a campaign requires its own suspended world. The normal active
+-- checkpoint remains available in Free Mission and during a field service.
+local parked
+local fields={"save","saved","mission","startPoint","level","weapon","free",
+    "plane","slot","wingPlane","wingSlot"}
+function R.reset()
+    parked=nil
+    for _,key in ipairs(fields) do R[key]=nil end
+end
+local function park()
+    parked={kills=AC6Menu.stats[3],gallery=copy(AC6Gallery.log.kills)}
+    for _,key in ipairs(fields) do parked[key]=R[key] end
+end
+-- A campaign rewind must not undo kills made in intervening free sorties.
+-- Add the free-play delta to *both* snapshots once, including weapon types.
+local function addDelta(dest,now,before)
+    for k,v in pairs(now) do
+        if type(v)=="table" then addDelta(dest[k],v,before[k])
+        else dest[k]=dest[k]+v-before[k] end
+    end
+end
+local function unpark()
+    local function adjust(state)
+        if not state or state.restart then return end
+        state.kills=state.kills+AC6Menu.stats[3]-parked.kills
+        addDelta(state.gallery,AC6Gallery.log.kills,parked.gallery)
+    end
+    for _,key in ipairs(fields) do R[key]=parked[key] end
+    adjust(R.saved)
+    if R.save~=R.saved then adjust(R.save) end
+    parked=nil
+end
 function R.clear()
     R.save,R.saved=nil,nil
 end
@@ -19,6 +51,13 @@ function R.final(s)
     return s.objectives>0 and s.remaining==0 and s.awaitingRetreat
 end
 function R.start()
+    if AC6Menu.free then
+        if R.saved and not R.free then park() end
+    elseif not AC6Coop.active then
+        parked=nil
+        local profile=AC6Menu.profile
+        profile.mission,profile.level=AC6Menu.mission,AC6Menu.level
+    end
     R.clear()
     R.mission=AC6Menu.mission
     R.startPoint=AC6Menu.startPoint
@@ -57,7 +96,15 @@ function R.leave(p,view,failed)
     else R.saved={pilot=p,view=view,kills=AC6Menu.stats[3],gallery=copy(AC6Gallery.log.kills)} end
 end
 -- Browsing the briefing, mission directory or loadout never consumes the save.
-function R.prepare()
+function R.prepare(free)
+    if free==nil then free=R.free end
+    if not free and parked then unpark() end
+    if not free and (not R.saved or R.free) then
+        local profile=AC6Menu.profile
+        AC6Menu.mission,AC6Menu.level,AC6Menu.free=profile.mission,profile.level,false
+        AC6Menu.startPoint,AC6Menu.weapon=1,1
+        return false
+    end
     AC6Menu.mission=R.mission or 1
     AC6Menu.startPoint=R.startPoint
     local pilot=R.saved.pilot
@@ -65,6 +112,7 @@ function R.prepare()
     AC6Menu.weapon=pilot and pilot.weapons.mode or R.weapon
     AC6Menu.plane,AC6Menu.slot=R.plane or 1,R.slot
     AC6Menu.wingPlane,AC6Menu.wingSlot=R.wingPlane or 1,R.wingSlot or 1
+    return true
 end
 function R.restore(resume)
     local state=resume and R.saved or R.save

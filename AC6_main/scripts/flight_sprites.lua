@@ -69,8 +69,8 @@ function AC6FlightSprites(emit)
             add(w..name)
         end
     end
-    for _,name in ipairs({"b52","mir","uh9","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
-        "watch","gate","pillbox","armory","barracks","antenna","water","train","gunpost","radar4"}) do
+    for _,name in ipairs({"b52","mir","uh9","f14","f18","rafale","ac130","ah64","f4e","f16","su33","c17","abn","ifv","tank","launcher","aaa","howitzer","sam","tent","apc","tower","sub","container","storage","vehicle",
+        "watch","gate","pillbox","armory","barracks","antenna","water","bridge","train","gunpost","radar4","tunnel","radome","flak"}) do
         add("hud_w_"..name)
         add("hud_r_"..name)
     end
@@ -163,6 +163,9 @@ function AC6FlightSprites(emit)
     add("bay/barto/sun")
     add("bay/barto/overview")
     series("bay/barto/scrub",30)
+    for _,code in ipairs({"mssl","ugb","rcl","lasm","gpb","sffs","faeb","xagm"}) do
+        series("hud_reload/"..code,47,1)
+    end
     -- Generic light/shadow coverage, shared by every inspection view.
     emit("BayLight","menu/hangar_ui/falloff","AC6_BayLight")
 end

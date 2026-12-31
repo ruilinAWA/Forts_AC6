@@ -6,11 +6,13 @@ pages={
 ('选项|Options|Настройки','调整操作、字幕、语言、显示和声音。|Set controls, subtitles, language, graphics and sound.|Управление, субтитры, язык, графика и звук.'),
 ('游戏数据|Game data|Данные игры','查看本局飞行记录和最高得分。|View this session’s records and high score.|Журнал полётов и лучший результат этой игры.')]),
 'campaign':('战役|Campaign|Кампания',[
-('继续先前的战役|Resume campaign|Продолжить кампанию','重看简报，选择出击配置后恢复上次进度。|Review the briefing and select your loadout to resume the sortie.|Просмотрите инструктаж и выберите вооружение, чтобы продолжить вылет.'),
-('新游戏|New game|Новая игра','确认出击后重置任务进度。|Launching a new sortie resets mission progress.|В начале нового вылета прогресс задания будет сброшен.'),
-('自由任务|Free mission|Выбор задания','选择关卡和难度。|Select a mission and difficulty.|Выберите задание и сложность.'),
+('继续先前的战役|Resume campaign|Продолжить кампанию','从上次中断的位置继续战役。|Continue the campaign where you left off.|Продолжите кампанию с места остановки.'),
+('新游戏|New game|Новая игра','确认难度后将清空战役进度、金钱、机库和画廊记录。|Confirming difficulty clears campaign progress, credits, hangar items and gallery records.|После выбора сложности прогресс, деньги, ангар и записи галереи будут сброшены.'),
+('自由关卡|Free mission|Выбор задания','选择关卡和难度。|Select a mission and difficulty.|Выберите задание и сложность.'),
 ('教学模式|Tutorial|Обучение','查看当前操作，在无敌军的空域训练。|Check your controls and practise without enemies.|Посмотрите управление и потренируйтесь без противников.'),
-('画廊|Gallery|Галерея','查看战果和各关战斗统计，或播放音乐。|View results, mission records and music.|Итоги, статистика заданий и музыка.')]),
+('画廊|Gallery|Галерея','查看战果和各关战斗统计，或播放音乐。|View results, mission records and music.|Итоги, статистика заданий и музыка.'),
+('继承存档开始新游戏|New game with saved data|Новая игра с переносом','从任务 01 重新开始，保留金钱、机库、解锁内容和全部记录。|Start at Mission 01 with all credits, equipment, unlocks and records.|Начните с задания 01, сохранив деньги, технику, доступ к покупкам и все записи.'),
+('继续自由任务|Resume free mission|Продолжить вылет','继续上次中断的自由任务。|Resume the suspended free mission.|Продолжите прерванный свободный вылет.')]),
 'difficulty':('任务难度|Difficulty|Сложность',[
 ('简单|Easy|Легко','无限机炮，导弹伤害 24%，无失速，减速下限 220，触地反弹并受损 5%。|Unlimited gun, 24% missile damage, no stalls. Braking stops at 220. Ground bounce costs 5%.|Пушка без лимита, урон ракет 24%, без сваливания. Торможение до 220. Отскок от земли наносит 5% урона.'),
 ('普通|Normal|Обычно','无限机炮，导弹伤害 24%。|Unlimited gun and 24% damage per missile hit.|Пушка без лимита. Урон от попадания ракеты 24%.'),

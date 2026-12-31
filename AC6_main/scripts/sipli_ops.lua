@@ -187,7 +187,7 @@ function O.withdraw(s)
     local zones=s.sipli.zones
     if zones[s.operation] and zones[s.operation].cleared then s.operation=0 end
     for _,t in ipairs(s.targets) do
-        if zones[t.zone] and zones[t.zone].cleared then
+        if not t.railway and zones[t.zone] and zones[t.zone].cleared then
             if not t.required then t.health=0 end
             t.visible,t.physical=false,false
         end

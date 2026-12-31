@@ -74,40 +74,43 @@ def tree(key,variant=False):
     def node(x,y,s=None,disabled=False):
         cross(x-842,y-219,23,False)
         if s:
-            limit=244 if variant and y==231 else 201
+            limit=226
             text(x-801,y-207,s,21,'#414e78' if disabled else '#8998b9',width=limit if key=='main1' and x==915 else 327 if x==915 else 388,gap=6 if not lang else 0)
         else:
             a,b=x-802,y-226
             d.rectangle((a,b,a+37,b+37),outline='#8895bb',width=3)
             d.polygon([(a+6,b+23),(a+16,b+13),(a+11,b+8),(a+29,b+8),(a+29,b+26),(a+24,b+21),(a+14,b+31)],fill='#94a4c3')
     child={'main1':'campaign','main3':'options','campaign2':'difficulty','campaign3':'difficulty',
-           'campaign5':'gallery','prep5':'gallery',
+           'campaign5':'gallery','campaign6':'difficulty','prep5':'gallery',
            'options1':'controller','options2':'subtitles','options3':'language',
            'options4':'display','options5':'audio','prep6':'options'}.get(key)
     rows=pages[child][1] if child else [(None,None)]
-    if key=='main1' and not variant:rows=rows[1:]
+    if key=='main1':
+        # Keep the preview in the same order as the active campaign menu.
+        ids={False:[2,3,4,5],'savedTree':[1,2,6,3,4,5],
+             'clearTree':[2,6,3,4,5],'freeTree':[7,2,3,4,5]}[variant]
+        rows=[rows[i-1] for i in ids]
     path((841,231),(841,231+45*(len(rows)-1)))
     for j,(entry,_) in enumerate(rows):
         y=231+45*j
         path((841,y),(896,y))
-        inactive=(key=='main1' and j==len(rows)-2) or (key=='campaign2' and j==5) or (child=='gallery' and j not in (2,3,6))
+        inactive=(key=='main1' and ids[j]==4) or (key in ('campaign2','campaign6') and j==5) or (child=='gallery' and j not in (2,3,6))
         node(915,y,entry,inactive)
     if key=='main1':
-        # Free flight is only available through Free Mission.
-        top=231+45*int(variant)
-        for y in (top,top+45):path((1154,y),(1245,y))
-        path((1245,top+45),(1245,231),(1307,231),(1307,456))
+        top=231+45*ids.index(2)
+        for j,index in enumerate(ids):
+            y=231+45*j
+            if index in (2,3,6): path((1180,y),(1250,y),(1250,top))
+            if index in (1,7): path((1180,y),(1280,y),(1280,502),(1324,502))
+            if index==5: path((1180,y),(1210,y),(1210,636),(1324,636))
+        path((1250,top),(1307,top),(1307,231),(1307,456))
         for j,(entry,_) in enumerate(pages['difficulty'][1]):
             y=231+45*j
             path((1307,y),(1324,y))
             node(1342,y,entry)
-        y=top+135
-        path((1154,y),(1202,y),(1202,636),(1324,636))
         node(1342,636)
-        if variant:
-            path((1195,231),(1266,231),(1266,499),(1324,499))
-            node(1342,499)
-    save('savedTree' if variant else key+'s')
+        if 1 in ids or 7 in ids:node(1342,502)
+    save(variant or key+'s')
 
 def fixed_art():
     import numpy as np
@@ -210,7 +213,8 @@ def menus():
                 d.line((right+20,32,638,32),fill=(171,191,224,65),width=2)
                 save(key+'line')
                 tree(key)
-                if key=='main1':tree(key,True)
+                if key=='main1':
+                    for variant in ('savedTree','clearTree','freeTree'): tree(key,variant)
             single(key+'h',hint,1460,80,30)
     for key,s in [('controllervalue1','普通|Normal|Обычное'),('controllervalue2','反向|Reversed|Обратное'),
                   ('buildingvalue1','标准|Standard|Стандартная'),('buildingvalue2','更高|Higher|Повышенная'),
@@ -225,9 +229,8 @@ def menus():
         single('val'+str(i),s,500,54)
     for i,(s,_) in enumerate(pages['difficulty'][1],1):
         single('val'+str(20+i if i<6 else 20),s,500,54)
-        begin(285,31,navy)
-        text(6,15,'>>> '+t(s),21)
-        save('maplevel'+str(i))
+    menu_type.chart(dest,lang)
+
 def card(key,title,lines):
     begin(1490,680,(3,9,29,226))
     d.rectangle((0,0,1489,679),outline='#667895',width=2)
@@ -274,13 +277,6 @@ def panels():
     text(32,24,'正在重新加入编队|Rejoining formation|Возвращение в строй',28)
     save('return')
 def maps():
-    begin(1920,960)
-    for rect in [(308,44,820,153),(189,266,435,318),(196,556,577,597)]:d.rectangle(rect,fill=navy)
-    text(317,71,'战役|Campaign|Кампания',21)
-    text(317,102,'自由任务|Free mission|Выбор задания',21)
-    text(203,292,'选择|SELECT|ВЫБОР',22)
-    text(205,575,'通关数据|RECORD|РЕЗУЛЬТАТЫ',21,blue)
-    save('chartlabels')
     for i,s in enumerate(missions,1):
         no=f'{i:02}'
         key=t('任务|Mission|Задание')+'  '+no
@@ -295,7 +291,7 @@ def maps():
         for i in range(n):text(4+(i%2)*502,66+i//2*40,'OBJ '+chr(65+i)+'     —     0     --:--',23,blue)
         save('records'+str(n))
     single('hint','仅供预览|Preview only|Только просмотр',670,42,24)
-    single('locked','当前开放任务 01 和 02|Missions 01 and 02 are available|Доступны задания 01 и 02',670,42,24)
+    single('locked','当前开放任务 01 至 04|Missions 01 to 04 are available|Доступны задания 01–04',670,42,24)
     single('takeoff','机场试飞   按住 Shift 加速起飞，Ctrl 刹车|Free flight   Hold Shift to take off, Ctrl to brake|Полёт   Shift — разгон и взлёт, Ctrl — тормоз',970,42,24,blue)
 def music():
     # Use the previous menu's Consolas / Microsoft YaHei pair. Centre each

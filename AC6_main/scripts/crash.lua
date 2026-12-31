@@ -270,8 +270,8 @@ function C.draw(dt)
     C.nextPaint=t+1/60
     local age=min(t,4)
     camera(C.eventData,age)
-    D.begin()
     local scene=AC6Camera.scene or AC6Bay
+    D.begin(false,scene==AC6Bartolomeo)
     scene.draw(cam,true)
     D.sprite(1,0,0,w,h,-60,tint(17,13,21,.12+.26*sat(age-1)))
     blast(C.eventData,age,debris)

@@ -311,14 +311,17 @@ for stock=0,8 do
             assert(#gauges==4)
             table.sort(gauges,function(a,b) return a.pos.x<b.pos.x end)
             for i,icon in ipairs(gauges) do
-                local area=0
+                local fill=0
                 for _,c in pairs(controls) do
-                    if c.show and c.file=="./media/solid.png" and c.pos.x>=icon.pos.x and c.pos.y>=icon.pos.y
-                        and c.pos.x+c.size.x<=icon.pos.x+icon.size.x and c.pos.y+c.size.y<=icon.pos.y+icon.size.y then
-                        area=area+c.size.x*c.size.y
+                    if c.show and c.file and c.file:find("/hud_reload/mssl%d+%.png$")
+                        and c.pos.x==icon.pos.x and c.pos.y==icon.pos.y then
+                        assert(c.size.x==icon.size.x and c.size.y==icon.size.y)
+                        local level=math.floor(48*(1-rack[i]/rack.delay)+.5)
+                        assert(c.file=="./media/hud_reload/mssl"..level..".png")
+                        fill=fill+1
                     end
                 end
-                assert((area>0)==(rack[i]>0),"wrong XMA4 station refilling at stock "..stock)
+                assert(fill==(rack[i]>0 and 1 or 0),"wrong XMA4 station refilling at stock "..stock)
             end
         elseif tick==1020 then
             assert(loaded==rack.ammo and loading==0)

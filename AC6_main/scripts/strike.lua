@@ -4,7 +4,13 @@
 -- stations from the tips inward, port before starboard on each pair.
 local B={bombMount={3,5,6,4}}
 local sqrt,min,max,abs=math.sqrt,math.min,math.max,math.abs
-local gravity=9.81
+-- Speed the entire unpowered trajectory up together. Scaling the
+-- velocity by rate and acceleration by rate² preserves the CCIP range.
+-- Physical timers (rack, fuse, moving targets) stay in simulation seconds.
+local rate=1.5
+local gravity=9.81*rate*rate
+local bombTurn=2.8*rate
+local straightTicks=12/rate
 local depression=.102
 local function station(p,slot,tube)
     local m=AC6Flight.mount(p,slot)
@@ -28,7 +34,7 @@ local function freeFall(a,scene)
     local limit=a.lifetime/120
     local t=0
     while t<limit do
-        local dt=min(limit-t,y>4000 and 1 or .25)
+        local dt=min(limit-t,(y>4000 and 1 or .25)/rate)
         local dx,dy,dz=vx*dt,(vy-gravity*(t+dt*.5))*dt,vz*dt
         local h=scene.shot(x,y,z,dx,dy,dz)
         if h<1 then
@@ -115,8 +121,8 @@ local function forecast(a,p,o,scene)
     while t<limit do
         local gx,gz=o.x+(o.vx or 0)*t,o.z+(o.vz or 0)*t
         local near=(gx-x)^2+(gz-z)^2<220^2
-        local dt=min(limit-t,t<.4 and .05 or near and not path.dive and .025 or .2)
-        local dx,dy,dz,done=B.topStep(path,x,y,z,gx,o.y,gz,a.cruise*dt,t<.099 and 0 or 2.8*dt)
+        local dt=min(limit-t,(t*rate<.4 and .05 or near and not path.dive and .025 or .2)/rate)
+        local dx,dy,dz,done=B.topStep(path,x,y,z,gx,o.y,gz,a.cruise*dt,t*120<straightTicks-1e-6 and 0 or bombTurn*dt)
         local hit=scene.shot(x,y,z,dx,dy,dz)
         if hit<1 or done then
             a.time=t+dt*hit
@@ -133,14 +139,14 @@ local function solve(a,p,slot,g,scene,carrierSpeed,target)
     local x,y,z=station(p,g.code=="UGB" and B.bombMount[slot] or 4+slot)
     local speed=carrierSpeed or p.speed*AC6Flight.speedScale
     a.ox,a.oy,a.oz=x,y,z
-    a.vx=(p.trackX or p.fx)*speed-p.ux*g.drop
-    a.vy=(p.trackY or p.fy)*speed-p.uy*g.drop
-    a.vz=(p.trackZ or p.fz)*speed-p.uz*g.drop
+    a.vx=((p.trackX or p.fx)*speed-p.ux*g.drop)*rate
+    a.vy=((p.trackY or p.fy)*speed-p.uy*g.drop)*rate
+    a.vz=((p.trackZ or p.fz)*speed-p.uz*g.drop)*rate
     a.eta,a.target,a.split,a.lifetime=nil,nil,nil,g.lifetime
     if g.code=="GPB" and target and target.health>0 and target.kind~="air" and target.y<y then
         a.target=target
         a.gx,a.gy,a.gz=target.x,target.y,target.z
-        a.cruise=max(165,speed)
+        a.cruise=max(165,speed)*rate
         a.vx,a.vy,a.vz=p.fx*a.cruise,p.fy*a.cruise,p.fz*a.cruise
         forecast(a,p,target,scene)
         return
@@ -149,7 +155,7 @@ local function solve(a,p,slot,g,scene,carrierSpeed,target)
     freeFall(a,scene)
     if g.code=="SFFS" and a.time then
         -- Low drops produce a concentrated pattern and high drops a long strip.
-        a.split=a.time-min(3.2,a.time*.40)
+        a.split=a.time-min(3.2/rate,a.time*.40)
     end
 end
 
@@ -349,7 +355,8 @@ local function scatter(a,s,scene,t)
             lifetime=a.lifetime-a.age,ally=a.ally,source=a.source,weapon=a.weapon,
             x=a.x,y=a.y,z=a.z,ox=a.x,oy=a.y,oz=a.z,travel=0,
             rx=a.rx,ry=a.ry,rz=a.rz,ux=a.ux,uy=a.uy,uz=a.uz,
-            vx=a.vx+fx*i*29+fz*side,vy=a.vy-gravity*t+i*2.5,vz=a.vz+fz*i*29-fx*side}
+            vx=a.vx+(fx*i*29+fz*side)*rate,vy=a.vy-gravity*t+i*2.5*rate,
+            vz=a.vz+(fz*i*29-fx*side)*rate}
         freeFall(b,scene)
         attitude(b,b.vx,b.vy,b.vz)
         list[#list+1]=b
@@ -364,7 +371,7 @@ local function guided(a,scene)
         a.gx,a.gy,a.gz=o.x,o.y,o.z
     end
     local dx,dy,dz,done=B.topStep(a.topPath,a.x,a.y,a.z,a.gx,a.gy,a.gz,
-        a.cruise/120,a.age<=12 and 0 or 2.8/120)
+        a.cruise/120,a.age<=straightTicks and 0 or bombTurn/120)
     local h=scene.shot(a.x,a.y,a.z,dx,dy,dz)
     a.x,a.y,a.z=a.x+h*dx,a.y+h*dy,a.z+h*dz
     attitude(a,120*dx,120*dy,120*dz)
@@ -489,75 +496,17 @@ function B.reticle(p,c,k,project,mark)
     -- Locked GPB uses the contact's red circle, with no second green ring.
     if not designation then mark(c.alert and D.red[ring] or ring,x,y,84*k,84*k) end
 end
--- Right-hand contours of the HUD artwork in tools/weapon_art.py.
--- Each pair is (half width, row), measured from the centre of the icon.
--- The two air-to-air racks share the slightly wider 26x100 source.
-local missile={0,2,4,13,4,19,12,26,4,25,4,77,9,88,9,96,3,96,3,99}
-local contours={
-    MSSL=missile,XMA4=missile,
-    UGB ={0,2,4,7,7,18,8,33,8,65,5,80,9,96,9,98},
-    RCL ={10,2,10,98},
-    LASM={0,2,4,7,5,16,5,46,11,60,11,66,5,64,5,86,9,94,9,98},
-    GPB ={0,2,3,3,3,9,8,15,8,20,4,19,7,31,7,67,4,81,9,91,9,98},
-    SFFS={0,2,4,4,7,12,7,85,10,94,10,98},
-    FAEB={0,2,6,4,10,14,10,69,5,82,9,85,9,97},
-    XAGM={0,2,6,5,7,15,7,53,11,78,11,88,8,88,8,98}
-}
+-- The mask uses the same source contour and pixel-aligned rectangle as
+-- the empty rack. A single transparent sprite replaces the row strips.
+local gauges={}
+for _,code in ipairs({"MSSL","UGB","RCL","LASM","GPB","SFFS","FAEB","XAGM"}) do
+    local frames={}
+    for i=1,47 do frames[i]=D.texture("hud_reload/"..string.lower(code)..i) end
+    gauges[code]=frames
+end
+gauges.XMA4=gauges.MSSL
 local charge=Colour(99,255,162,190)
 local hotCharge=Colour(255,116,102,204)
-local floor=math.floor
--- Compile adjacent rows of equal width once per silhouette and HUD size.
--- The tint fits inside the existing outline, including the gaps under fins.
-local function gauge(shape,w,h)
-    if shape.w==w and shape.h==h then return shape.runs end
-    local runs={}
-    local scale=w/(shape==missile and 26 or 24)
-    for row=h-1,0,-1 do
-        local y=(row+.5)*100/h
-        local half
-        if y>=shape[2]+1 and y<=shape[#shape]-1 then
-            for i=1,#shape-3,2 do
-                local a,b=shape[i+1],shape[i+3]
-                if a<=y and y<b then
-                    local t=(y-a)/(b-a)
-                    half=shape[i]+(shape[i+2]-shape[i])*t
-                    -- First crossing from the centre, including the thin
-                    -- cut-outs where the trailing edge doubles back.
-                    if shape[i+5] and shape[i+5]<b and y>=shape[i+5] then half=shape[i+4] end
-                    break
-                end
-            end
-        end
-        if half and half>1 then
-            local left=floor(w*.5-(half-1)*scale+.5)
-            if left*2<w then
-                local last=runs[#runs]
-                if last and last[1]==left and last[2]==row+1 then
-                    last[2]=row
-                else
-                    runs[#runs+1]={left,row,row+1}
-                end
-            end
-        end
-    end
-    shape.w,shape.h,shape.runs=w,h,runs
-    return runs
-end
-local function reload(code,x,y,k,remaining,red)
-    local w,h=max(1,floor(24*k+.5)),max(1,floor(100*k+.5))
-    local runs=gauge(contours[code] or missile,w,h)
-    if #runs==0 then return end
-    local l,t=floor(x-12*k+.5),floor(y-50*k+.5)
-    local first,last=runs[#runs][2],runs[1][3]
-    local top=first+floor((last-first)*remaining+.5)
-    local color=red and hotCharge or charge
-    for i=1,#runs do
-        local band=runs[i]
-        if band[3]<=top then break end
-        local a=max(band[2],top)
-        D.sprite(1,l+band[1],t+a,w-2*band[1],band[3]-a,-61,color)
-    end
-end
 function B.indicator(r,art,x,y,k,red,mark,queue)
     local wide=r.plane==3
     local inner,outer=wide and 103 or 81,wide and 140 or 117
@@ -578,7 +527,8 @@ function B.indicator(r,art,x,y,k,red,mark,queue)
         local icon=ready and art.ready or art.empty
         mark(red and red[icon] or icon,u,v,24*k,100*k)
         if r[i]>0 and r[i]<r.delay then
-            reload(r.code,u,v,k,r[i]/r.delay,red)
+            local level=max(1,min(47,math.floor(48*(1-r[i]/r.delay)+.5)))
+            mark(gauges[r.code][level],u,v,24*k,100*k,red and hotCharge or charge)
         end
     end
 end

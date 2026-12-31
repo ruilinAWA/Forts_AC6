@@ -35,14 +35,17 @@ local front={
     {"quoxWin",.25,"btEastWin",16},
     {"quoxWin",4.82,"btEastReport",19},
     {"snakeWin",.25,"btSnakeWin",14},
+    {"snakeWin",5.12,"btSnakeReport",20},
     {"snakeLost",.1,"btSnakeLost",20},
     {"warlockLost",.1,"btWestLost",20},
     {"quoxLost",.1,"btEastLost",20},
     {"snakeHurt",.2,"btSnakeHurt",25,3},
+    {"westDeploy",.20,"btWestFirst",20,1},
     {"warlockStart",.2,"btWestFirst",20,1},
     {"warlockStart",5.1,"btWestTask",21,1},
     {"quoxStart",.25,"btEastTask",20,2},
-    {"snakeStart",.2,"btSnakeTask",18,3},
+    {"snakeApproach",.2,"btSnakeInbound",18,3,"snake"},
+    {"snakeApproach",8.4,"btSnakeTask",26,3,"snake"},
     {"warlockGate",.5,"btWestGate",23,1},
     {"quoxGate",.5,"btEastGate",23,2},
     {"rotors",.4,"btRotors",35,2,"ah64"},
@@ -51,14 +54,26 @@ local front={
     {"quoxMove",.35,"btEastMove",30,2},
     {"quoxFinal",.15,"btEastFinal",12,2},
     {"warlockNear",.25,"btWestNear",16,1},
+    {"quoxNear",.25,"btEastNear",18,2},
+    {"railHit",.5,"btRailReturn",18,1,"train"},
+    {"rotorsLow",.2,"btFewRotors",20,2,"ah64"},
     {"warlockStart",10.4,"btRail",35,1,"train"},
     {"snakeFire",.3,"btSnakeFire",28,3},
     {"trainFire",1,"btRailFire",75,1,"train"},
+    {"warlockGate",8,"btRailHold",38,1,"train"},
+    {"quoxNear",3.4,"btOpenFire",18,2},
+    {"westHit",.5,"btClosing",20,1},
+    {"eastHit",1,"btMedic",22,2},
+    {"interceptors",14,"btHuntESM",38,3,"snake"},
+    {"thirdDown",.3,"btThreeDown",10},
+    {"jetFuel",.3,"btFuelLeak",8},
+    {"jetCanopy",.4,"btCanopy",8},
     {"warlockStart",24,"btNeedAir",52,1},
     {"warlockStart",34,"btSpacing",53,1},
     {"warlockStart",47,"btScatter",65,1},
     {"warlockNear",4.3,"btESMRed",40,1,"radar4"},
     {"warlockNear",10.3,"btSaker",31,1,"saker"},
+    {"warlockGate",18,"btNoSupport",42,1,"radar4"},
     {"warlockMove",9,"btGroundFire",26,1},
     {"quoxStart",20,"btGrenade",41,2},
     {"quoxMove",12,"btCharge",44,2},
@@ -76,6 +91,8 @@ local second={
     {"weak",.1,"btWeak",16},
     {"weak",5,"btQuoxPush",21,nil,"quox"},
     {"weakened",.3,"btWeakened",18},
+    {"weakened",11,"btStubborn",30},
+    {"withdrawal",.5,"btPullOut",23},
     {"gunsReady",.2,"btGuns",28},
     {"strigon",28,"btHold",40},
     {"strigon",48,"btShock",67},
@@ -90,11 +107,12 @@ local function relevant(s,a,key,tag,id)
         if id then
             local zone=a.zones[id]
             if zone.cleared or zone.failed then return false end
-            if id==1 and zone.gate and (key=="warlockNear" or tag=="btWestFirst") then return false end
+            if zone.gate and (key=="warlockNear" or key=="quoxNear" or tag=="btWestFirst" or key=="westHit") then return false end
+            if key=="snakeApproach" and a.zones[3].left==0 then return false end
             if key=="trainFire" and not zone.started then return false end
         end
     else
-        if a.events.capture and (key=="weak" or key=="weakened") then return false end
+        if a.events.capture and (key=="weak" or key=="weakened" or key=="withdrawal") then return false end
         if a.events.weak and key=="weakened" then return false end
         if tag=="btWind" and not operational(s.targets,"su33") then return false end
     end
@@ -159,26 +177,34 @@ function R.home(s)
 end
 -- Reuse the same threat and weapons sensors as the previous mission.
 -- The dispatcher still owns the shared eight-second Garuda 1 cooldown.
-local kill={mir="btAir",f4e="btAir",f16="btAir",su33="btAir",sam="btSAM",aaa="btAA",
+local kill={f14="btAir",f18="btAir",mir="btAir",f4e="btAir",f16="btAir",su33="btAir",sam="btSAM",aaa="btAA",
     tank="btVehicle",vehicle="btVehicle",ifv="btVehicle",apc="btVehicle",howitzer="btVehicle",
     launcher="btVehicle",train="btVehicle",watch="btFacility",water="btFacility",gate="btFacility",
-    radar4="btFacility",barracks="btFacility",armory="btFacility",container="btFacility",
+    bridge="btFacility",radar4="btFacility",radome="btFacility",tunnel="btFacility",flak="btAA",barracks="btFacility",armory="btFacility",container="btFacility",
     antenna="btFacility",tent="btFacility"}
-local alternate={spLock="btLock",spFox="btFox",spESM="btESM",spMiss="btMiss"}
+local alternate={spLock="btLock",spFox="btFox",spESM="btESM",spMiss="btMiss",
+    spLost="btLostLock",spEvade="btShaken",spHit="btTargetHit",vfox="btFoxThree"}
 function R.tactical(name,s,alive,ready)
     if alive then
         if name=="spSix" then return "btTail" end
         if name=="spLocked" or name=="spRadar" then return s.groundLock and "btGroundLock" or "btTracked" end
-        if name=="spEvadeOne" then return "btEvade" end
+        if name=="spEvadeOne" and s.groundLock then return "btEvade" end
     end
-    if name=="spAllyFox" then return s.wingFired and alive and "btWing" or "btAllyFox" end
+    if name=="spEvadeOne" then return "btIncoming" end
+    if name=="spAllyFox" then
+        if s.wingFired and alive then return "btWing" end
+        return (s.allyLaunch or 0)%2==0 and "btPairFox" or "btAllyFox"
+    end
+    if name=="spMiss" and (s.allyMissed or 0)%2==0 then return "btNearMiss" end
+    if name=="spLock" and s.selected and s.selected.kind=="ground" then return "btRadarLock" end
+    if ready and not name and s.evadedAt and s.tick-s.evadedAt<115 then return "btEvasion" end
     if name=="spArmour" or name=="spDown" or name=="spGround" or name=="spFacility" then
         return kill[s.feed[1].model] or "btGround"
     end
     if ready and not name and s.lastLaunch and s.lastRack==2 and s.tick-s.lastLaunch<115 then
         local code=s.racks[2].code
         if code=="FAEB" then return "btFAEB" end
-        if code=="RCL" then return "btRockets" end
+        if code=="RCL" then return s.sipli.sweepTick and "btRocketsShort" or "btRockets" end
     end
     return alternate[name] or name
 end

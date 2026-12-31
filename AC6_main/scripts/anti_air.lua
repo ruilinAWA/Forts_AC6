@@ -2,7 +2,7 @@
 -- per world. A round refers to an aircraft by ID, never to a HUD or camera.
 local A={}
 local min,max,sqrt,floor=math.min,math.max,math.sqrt,math.floor
-local range={aamg=1650,gun=1800,aaa=1900,gunpost=1850}
+local range={aamg=1650,gun=1800,aaa=1900,gunpost=1850,flak=1980}
 local function active(o)
     return o and o.kind=="air" and o.model~="abn" and o.health>0 and not o.hold and not o.unmarked and not o.reserve
 end
